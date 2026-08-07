@@ -253,8 +253,12 @@ namespace Viper.Controllers
         [SearchExclude]
         public IActionResult RefreshSession()
         {
-            SessionTimeoutService.UpdateSessionTimeout(_viperContext);
-            return Ok(SessionTimeoutService.GetSessionTimeout(_viperContext));
+            if (!SessionTimeoutService.UpdateSessionTimeout(_viperContext))
+            {
+                // Nothing was extended, so the dialog must not report a renewal.
+                return StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+            return Ok(SessionTimeoutService.GetStatus(_viperContext));
         }
 
         /// <summary>

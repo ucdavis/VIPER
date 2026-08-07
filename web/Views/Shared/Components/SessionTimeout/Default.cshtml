@@ -30,7 +30,6 @@
     createVueApp({
         data() {
             return {
-                sessionRefreshUrl: '@Html.Raw(ViewData["sessionRefreshUrl"] ?? "")',
                 showSessionTimeoutWarning: false,
                 sessionExpireTime: 0,
                 sessionExpired: false,
@@ -55,7 +54,7 @@
                 // One live timer, and only the newest poll may act: a renewal or later poll makes this one stale.
                 clearTimeout(this.sessionTimeoutCheckEventId)
                 var pollId = ++this.sessionPollId
-                this.fetchJson(this.sessionRefreshUrl)
+                this.fetchJson('@Url.Content("~/api/sessionTimeout")')
                     .then(r => {
                         if (pollId !== this.sessionPollId) { return }
                         var s = r.secondsUntilTimeout
@@ -67,22 +66,23 @@
                                 this.showSessionTimeoutWarning = true
                                 this.sessionExpired = s < 15
                                 this.sessionExpireTime = this.formatTime(r.sessionTimeoutDateTime)
-                                nextCheck = this.sessionExpired ? 0 : Math.max(s - 15, 5)
+                                // Keep checking after expiry, so signing in or refreshing in another tab clears this.
+                                nextCheck = this.sessionExpired ? 60 : Math.max(s - 15, 5)
                             } else {
+                                // Extended elsewhere, in another tab or by an API call, so stand the warning down.
+                                this.hideSessionTimeoutWarning()
                                 // Aim at the five-minute mark so one poll cannot skip the warning.
                                 nextCheck = Math.min(300, Math.max(s - 300, 5))
                             }
                         }
-                        if (nextCheck > 0) {
-                            this.sessionTimeoutCheckEventId = window.setTimeout(this.checkSessionTimeout, nextCheck * 1000)
-                        }
+                        this.sessionTimeoutCheckEventId = window.setTimeout(this.checkSessionTimeout, nextCheck * 1000)
                     })
                     // Silent, but reschedule so one failed poll cannot stop checks or sleep through the warning.
                     .catch(() => {
                         if (pollId !== this.sessionPollId) { return }
                         var retry = 300
                         if (this.showSessionTimeoutWarning) {
-                            retry = 15
+                            retry = this.sessionExpired ? 60 : 15
                         } else if (this.sessionDeadline) {
                             retry = Math.min(300, Math.max((this.sessionDeadline - Date.now()) / 1000 - 300, 15))
                         }
@@ -111,6 +111,7 @@
             },
             hideSessionTimeoutWarning: function() {
                 this.showSessionTimeoutWarning = false
+                this.sessionExpired = false
                 this.sessionReloaded = false
                 this.sessionExtendFailed = false
             },

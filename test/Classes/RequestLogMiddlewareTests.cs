@@ -89,7 +89,8 @@ public class RequestLogMiddlewareTests
     [Theory]
     [InlineData("/2", "/health")]
     [InlineData("/2", "/health/detail")]
-    public async Task SkipsHealthProbes(string pathBase, string path)
+    [InlineData("/2", "/api/sessionTimeout")]
+    public async Task SkipsHealthProbesAndSessionPolls(string pathBase, string path)
     {
         var context = new DefaultHttpContext();
         context.Request.PathBase = pathBase;
@@ -102,7 +103,8 @@ public class RequestLogMiddlewareTests
     [InlineData("/health/detail", 401)]
     [InlineData("/health", 503)]
     [InlineData("/health/other", 200)]
-    public async Task LogsFailedDeniedOrUnmappedHealthRequests(string path, int status)
+    [InlineData("/api/sessionTimeout", 500)]
+    public async Task LogsFailedDeniedOrUnmappedQuietRequests(string path, int status)
     {
         var context = new DefaultHttpContext();
         context.Request.PathBase = "/2";
