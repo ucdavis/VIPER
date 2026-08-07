@@ -16,6 +16,14 @@ namespace Viper.Classes
 
         private static readonly object StaticFileKey = new();
 
+        // Relative to PathBase, so these match under /2 too.
+        private static readonly HashSet<string> QuietPaths = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "/health",
+            "/health/detail",
+            "/api/sessionTimeout"
+        };
+
         private readonly RequestDelegate _next;
         private readonly ILogger _logger;
 
@@ -79,14 +87,13 @@ namespace Viper.Classes
             }
         }
 
-        // Successful load balancer health probes (failed or denied ones stay logged), and static
-        // assets a file handler served, which IIS already logs and would otherwise bury the page
-        // and API requests. appPath is relative to PathBase, so "/health" matches under /2 too.
+        // Successful load balancer health probes and session expiry polls, which every open tab
+        // repeats (failed or denied ones stay logged), and static assets a file handler served, which
+        // IIS already logs and would otherwise bury the page and API requests.
         private static bool IsNoise(HttpContext context, PathString appPath, int statusCode)
         {
             var succeeded = statusCode is >= 200 and < 300;
-            if (succeeded && (appPath.Equals("/health", StringComparison.OrdinalIgnoreCase)
-                || appPath.Equals("/health/detail", StringComparison.OrdinalIgnoreCase)))
+            if (succeeded && QuietPaths.Contains(appPath.Value ?? string.Empty))
             {
                 return true;
             }
