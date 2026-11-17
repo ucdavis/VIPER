@@ -1,4 +1,7 @@
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
+using NSubstitute;
 using Web.Authorization;
 
 namespace Viper.test.Classes
@@ -8,18 +11,105 @@ namespace Viper.test.Classes
     // negative here leaves a session alive for up to 12 hours after the user signed out.
     public class EntraSessionRevocationStoreTests
     {
-        private static EntraSessionRevocationStore Store() =>
-            new(new MemoryCache(new MemoryCacheOptions()), TimeSpan.FromHours(12));
+        private static IDistributedCache SharedCache() =>
+            new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+
+        // Each store gets its own memory cache, the way each blue/green slot is its own process.
+        private static EntraSessionRevocationStore Store(IDistributedCache? shared = null) =>
+            new(new MemoryCache(new MemoryCacheOptions()), shared ?? SharedCache(), TimeSpan.FromHours(12));
+
+        // The logout can reach a slot that has never served the session, and the slot that has
+        // must then stop honouring the cookie.
+        [Fact]
+        public async Task Revoke_OnAnotherInstance_IsSeenByTheInstanceThatServedTheSession()
+        {
+            var shared = SharedCache();
+            var servingSlot = Store(shared);
+            var otherSlot = Store(shared);
+            await servingSlot.NoteActiveAsync("session-a", TestContext.Current.CancellationToken);
+
+            await otherSlot.RevokeAsync("session-a", TestContext.Current.CancellationToken);
+
+            Assert.True(await servingSlot.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
+        }
+
+        // What a slot flip or restart does: the process is new, the shared store is not.
+        [Fact]
+        public async Task IsRevoked_OnAFreshInstance_StillSeesAnEarlierRevocation()
+        {
+            var shared = SharedCache();
+            var before = Store(shared);
+            await before.NoteActiveAsync("session-a", TestContext.Current.CancellationToken);
+            await before.RevokeAsync("session-a", TestContext.Current.CancellationToken);
+
+            Assert.True(await Store(shared).IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
+        }
+
+        // A sliding cookie is renewed after its active marker was written, so a revocation kept
+        // only for the cookie lifetime could lapse before the renewed cookie does.
+        [Fact]
+        public async Task Revoke_KeepsTheRevocationLongerThanTheCookieLifetime()
+        {
+            var shared = Substitute.For<IDistributedCache>();
+            shared.GetAsync("entra-active-sid:session-a", Arg.Any<CancellationToken>()).Returns([1]);
+            var store = new EntraSessionRevocationStore(
+                new MemoryCache(new MemoryCacheOptions()), shared, TimeSpan.FromHours(12));
+
+            await store.RevokeAsync("session-a", TestContext.Current.CancellationToken);
+
+            await shared.Received(1).SetAsync(
+                "entra-revoked-sid:session-a",
+                Arg.Any<byte[]>(),
+                Arg.Is<DistributedCacheEntryOptions>(o =>
+                    o.AbsoluteExpirationRelativeToNow > TimeSpan.FromHours(12)),
+                Arg.Any<CancellationToken>());
+        }
+
+        // A "not revoked" answer must not be remembered: the serving slot would keep accepting
+        // the cookie after the other slot records the logout.
+        [Fact]
+        public async Task IsRevoked_AfterAnEarlierNo_SeesARevocationFromAnotherInstanceAtOnce()
+        {
+            var shared = SharedCache();
+            var servingSlot = Store(shared);
+            var otherSlot = Store(shared);
+            await servingSlot.NoteActiveAsync("session-a", TestContext.Current.CancellationToken);
+            Assert.False(await servingSlot.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
+
+            await otherSlot.RevokeAsync("session-a", TestContext.Current.CancellationToken);
+
+            Assert.True(await servingSlot.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
+        }
+
+        [Fact]
+        public async Task RevokeLocally_SessionThisInstanceServed_IsRejectedHere()
+        {
+            var store = await StoreWith("session-a");
+
+            Assert.True(store.RevokeLocally("session-a"));
+            Assert.True(await store.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
+        }
+
+        // The fallback is reached from the same anonymous endpoint, so it must not admit ids
+        // either.
+        [Fact]
+        public async Task RevokeLocally_SessionNeverSeen_IsIgnored()
+        {
+            var store = Store();
+
+            Assert.False(store.RevokeLocally("never-issued"));
+            Assert.False(await store.IsRevokedAsync("never-issued", TestContext.Current.CancellationToken));
+        }
 
         // Only ids a live cookie has presented are revocable, so a test that expects a revocation
         // to stick has to establish the session first.
-        private static EntraSessionRevocationStore StoreWith(params string[] activeSessionIds)
+        private static async Task<EntraSessionRevocationStore> StoreWith(params string[] activeSessionIds)
         {
             var store = Store();
 
             foreach (var sessionId in activeSessionIds)
             {
-                store.NoteActive(sessionId);
+                await store.NoteActiveAsync(sessionId, TestContext.Current.CancellationToken);
             }
 
             return store;
@@ -28,39 +118,39 @@ namespace Viper.test.Classes
         // The endpoint is anonymous and takes the sid from the query string, so anyone can name
         // any id. A length cap alone would still let each distinct one cost a lasting cache entry.
         [Fact]
-        public void Revoke_SessionNeverSeenOnACookie_IsIgnored()
+        public async Task Revoke_SessionNeverSeenOnACookie_IsIgnored()
         {
             var store = Store();
 
-            store.Revoke("never-issued");
+            await store.RevokeAsync("never-issued", TestContext.Current.CancellationToken);
 
-            Assert.False(store.IsRevoked("never-issued"));
+            Assert.False(await store.IsRevokedAsync("never-issued", TestContext.Current.CancellationToken));
         }
 
         [Fact]
-        public void IsRevoked_AfterRevoke_ReturnsTrue()
+        public async Task IsRevoked_AfterRevoke_ReturnsTrue()
         {
-            var store = StoreWith("session-a");
+            var store = await StoreWith("session-a");
 
-            store.Revoke("session-a");
+            await store.RevokeAsync("session-a", TestContext.Current.CancellationToken);
 
-            Assert.True(store.IsRevoked("session-a"));
+            Assert.True(await store.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
         }
 
         [Fact]
-        public void IsRevoked_SessionNeverRevoked_ReturnsFalse()
+        public async Task IsRevoked_SessionNeverRevoked_ReturnsFalse()
         {
-            Assert.False(Store().IsRevoked("session-a"));
+            Assert.False(await Store().IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
         }
 
         [Fact]
-        public void Revoke_OneSession_LeavesOtherSessionsAlone()
+        public async Task Revoke_OneSession_LeavesOtherSessionsAlone()
         {
-            var store = StoreWith("session-a", "session-b");
+            var store = await StoreWith("session-a", "session-b");
 
-            store.Revoke("session-a");
+            await store.RevokeAsync("session-a", TestContext.Current.CancellationToken);
 
-            Assert.False(store.IsRevoked("session-b"));
+            Assert.False(await store.IsRevokedAsync("session-b", TestContext.Current.CancellationToken));
         }
 
         // A CAS login has no sid, so every request it makes asks about a blank one. Answering true
@@ -69,37 +159,37 @@ namespace Viper.test.Classes
         [InlineData(null)]
         [InlineData("")]
         [InlineData("   ")]
-        public void IsRevoked_BlankSessionId_ReturnsFalse(string? sessionId)
+        public async Task IsRevoked_BlankSessionId_ReturnsFalse(string? sessionId)
         {
-            var store = StoreWith("session-a");
-            store.Revoke("session-a");
+            var store = await StoreWith("session-a");
+            await store.RevokeAsync("session-a", TestContext.Current.CancellationToken);
 
-            Assert.False(store.IsRevoked(sessionId));
+            Assert.False(await store.IsRevokedAsync(sessionId, TestContext.Current.CancellationToken));
         }
 
         [Theory]
         [InlineData(null)]
         [InlineData("")]
         [InlineData("   ")]
-        public void Revoke_BlankSessionId_IsIgnored(string? sessionId)
+        public async Task Revoke_BlankSessionId_IsIgnored(string? sessionId)
         {
             var store = Store();
 
-            store.Revoke(sessionId);
+            await store.RevokeAsync(sessionId, TestContext.Current.CancellationToken);
 
-            Assert.False(store.IsRevoked(sessionId));
+            Assert.False(await store.IsRevokedAsync(sessionId, TestContext.Current.CancellationToken));
         }
 
         [Fact]
-        public void IsRevoked_IsCaseSensitive()
+        public async Task IsRevoked_IsCaseSensitive()
         {
-            var store = StoreWith("Session-A", "session-a");
+            var store = await StoreWith("Session-A", "session-a");
 
-            store.Revoke("Session-A");
+            await store.RevokeAsync("Session-A", TestContext.Current.CancellationToken);
 
             // Entra session ids are opaque, so nothing licenses folding case: treating two
             // different ids as one would revoke a session that was never signed out.
-            Assert.False(store.IsRevoked("session-a"));
+            Assert.False(await store.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
         }
     }
 }
