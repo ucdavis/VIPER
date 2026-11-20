@@ -74,6 +74,9 @@ public class ClinicalImportService : IClinicalImportService
     /// </summary>
     private HashSet<string>? _excludedTitleCodes;
 
+    /// <summary>Size of the effort Records.Notes column.</summary>
+    private const int NotesMaxLength = 500;
+
     /// <summary>
     /// Source instructors with a CAHFS appointment for the term, loaded once per import.
     /// </summary>
@@ -195,15 +198,25 @@ public class ClinicalImportService : IClinicalImportService
         var uniqueMothraIds = sourceData.Select(s => s.MothraId).Distinct().ToList();
         var validation = await ValidateImportableInstructorsAsync(uniqueMothraIds, termCode, ct);
 
+        // Execution also imports for anyone already in the term, valid AAUD data or not
+        // (EnsureEffortPersonAsync), so the preview has to count them too.
+        var existingPersonMothraIds = (await _context.Persons
+            .AsNoTracking()
+            .Where(p => p.TermCode == termCode)
+            .Join(_context.ViperPersons, p => p.PersonId, vp => vp.PersonId, (p, vp) => vp.MothraId)
+            .ToListAsync(ct))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         var filteredSourceData = sourceData
-            .Where(s => validation.ImportableMothraIds.Contains(s.MothraId))
+            .Where(s => validation.ImportableMothraIds.Contains(s.MothraId)
+                     || existingPersonMothraIds.Contains(s.MothraId))
             .ToList();
 
         // Get existing clinical records for comparison
         var existingRecords = await GetExistingClinicalRecordsAsync(termCode, ct);
 
         // Build preview based on mode
-        result.Assignments = BuildPreviewAssignments(filteredSourceData, existingRecords, mode);
+        result.Assignments = BuildPreviewAssignments(filteredSourceData, existingRecords, mode, result.Warnings);
 
         // Calculate counts
         result.AddCount = result.Assignments.Count(a => a.Status == "New");
@@ -441,7 +454,7 @@ public class ClinicalImportService : IClinicalImportService
                 personWeekCourses[schedule.MothraId][schedule.WeekId] = [];
             }
 
-            var courseKey = $"{schedule.SubjCode} {schedule.CrseNumb}";
+            var courseKey = BuildNormalizedCourseKey(schedule.SubjCode, schedule.CrseNumb);
             if (!personWeekCourses[schedule.MothraId][schedule.WeekId].Contains(courseKey))
             {
                 personWeekCourses[schedule.MothraId][schedule.WeekId].Add(courseKey);
@@ -454,7 +467,7 @@ public class ClinicalImportService : IClinicalImportService
         foreach (var schedule in clinicalData.Where(s =>
             !string.IsNullOrEmpty(s.MothraId) && !string.IsNullOrEmpty(s.SubjCode)))
         {
-            var courseKey = $"{schedule.SubjCode} {schedule.CrseNumb}";
+            var courseKey = BuildNormalizedCourseKey(schedule.SubjCode, schedule.CrseNumb);
 
             // Check if this course is the priority for this person/week
             var weekCourses = personWeekCourses[schedule.MothraId][schedule.WeekId];
@@ -467,9 +480,11 @@ public class ClinicalImportService : IClinicalImportService
                 MothraId = schedule.MothraId,
                 WeekId = schedule.WeekId,
                 WeekStart = schedule.WeekStart,
-                SubjCode = schedule.SubjCode ?? "",
-                CrseNumb = schedule.CrseNumb ?? "",
+                // Normalized like CourseKey so a padded or lowercase row finds the existing course
+                SubjCode = (schedule.SubjCode ?? "").Trim().ToUpperInvariant(),
+                CrseNumb = (schedule.CrseNumb ?? "").Trim().ToUpperInvariant(),
                 CourseKey = courseKey,
+                WeekCourses = weekCourses,
                 RotationName = schedule.RotationName ?? "",
                 ServiceName = schedule.ServiceName ?? "",
                 PersonName = schedule.PersonName ?? ""
@@ -500,7 +515,8 @@ public class ClinicalImportService : IClinicalImportService
                 SubjCode = r.Course.SubjCode,
                 CrseNumb = r.Course.CrseNumb,
                 Weeks = r.Weeks ?? 0,
-                PersonName = r.Person.LastName + ", " + r.Person.FirstName
+                PersonName = r.Person.LastName + ", " + r.Person.FirstName,
+                Notes = r.Notes
             })
             .ToListAsync(ct);
 
@@ -531,7 +547,8 @@ public class ClinicalImportService : IClinicalImportService
     private static List<ClinicalAssignmentPreview> BuildPreviewAssignments(
         List<ClinicalSourceRecord> sourceData,
         List<ExistingClinicalRecord> existingRecords,
-        ClinicalImportMode mode)
+        ClinicalImportMode mode,
+        List<string> warnings)
     {
         var assignments = new List<ClinicalAssignmentPreview>();
 
@@ -560,21 +577,30 @@ public class ClinicalImportService : IClinicalImportService
         switch (mode)
         {
             case ClinicalImportMode.AddNewOnly:
+                var displaced = GetDisplacedRecords(sourceData, existingLookup,
+                    sourceKeys.Where(k => !existingLookup.ContainsKey(k)).ToHashSet());
+
                 foreach (var source in sourceAggregated)
                 {
                     var key = (source.MothraId, source.CourseKey);
                     var hasExisting = existingLookup.TryGetValue(key, out var existing);
 
+                    var isDisplaced = hasExisting && existing != null && displaced.ContainsKey(existing.Id);
+                    var existingStatus = isDisplaced ? "Update" : "Skip";
+
                     assignments.Add(new ClinicalAssignmentPreview
                     {
-                        Status = hasExisting ? "Skip" : "New",
+                        Status = hasExisting ? existingStatus : "New",
                         ExistingRecordId = hasExisting && existing != null ? existing.Id : null,
                         MothraId = source.FirstRecord.MothraId,
                         InstructorName = source.FirstRecord.PersonName,
                         CourseNumber = source.FirstRecord.CourseKey,
-                        Weeks = hasExisting && existing != null ? existing.Weeks : source.Weeks
+                        Weeks = hasExisting && existing != null && !isDisplaced ? existing.Weeks : source.Weeks,
+                        ExistingWeeks = isDisplaced ? existing!.Weeks : null
                     });
                 }
+
+                AddRemovedRecordPreviews(displaced, assignments, warnings);
                 break;
 
             case ClinicalImportMode.ClearReplace:
@@ -657,6 +683,39 @@ public class ClinicalImportService : IClinicalImportService
         return assignments;
     }
 
+    /// <summary>
+    /// Preview rows for the records an AddNewOnly import removes. Their notes move to the added
+    /// course in the same order as the import, so the warnings show which notes get cut to fit.
+    /// </summary>
+    private static void AddRemovedRecordPreviews(
+        Dictionary<int, (ExistingClinicalRecord Existing, int Weeks, (string MothraId, string CourseKey) MovedTo)> displaced,
+        List<ClinicalAssignmentPreview> assignments,
+        List<string> warnings)
+    {
+        var movedNotes = new Dictionary<(string MothraId, string CourseKey), string?>();
+        foreach (var (removed, _, movedTo) in displaced.Values.Where(d => d.Weeks == 0).OrderBy(d => d.Existing.Id))
+        {
+            if (!string.IsNullOrWhiteSpace(removed.Notes))
+            {
+                var (merged, cut) = MergeNotes(movedNotes.GetValueOrDefault(movedTo), removed.Notes);
+                movedNotes[movedTo] = merged;
+                warnings.Add($"{removed.PersonName}: the notes on {removed.SubjCode} {removed.CrseNumb} will move to "
+                    + $"{movedTo.CourseKey}, which takes all of its weeks"
+                    + (cut ? $" (cut to the {NotesMaxLength}-character limit)" : ""));
+            }
+
+            assignments.Add(new ClinicalAssignmentPreview
+            {
+                Status = "Delete",
+                ExistingRecordId = removed.Id,
+                MothraId = removed.MothraId,
+                InstructorName = removed.PersonName,
+                CourseNumber = $"{removed.SubjCode} {removed.CrseNumb}",
+                Weeks = removed.Weeks
+            });
+        }
+    }
+
     private async Task<ClinicalImportResultDto> ExecuteImportInternalAsync(
         List<ClinicalSourceRecord> sourceData,
         List<ExistingClinicalRecord> existingRecords,
@@ -693,6 +752,7 @@ public class ClinicalImportService : IClinicalImportService
         switch (mode)
         {
             case ClinicalImportMode.AddNewOnly:
+                var addedKeys = new HashSet<(string MothraId, string CourseKey)>();
                 foreach (var source in sourceAggregated)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -709,12 +769,16 @@ public class ClinicalImportService : IClinicalImportService
                     if (created)
                     {
                         result.RecordsAdded++;
+                        addedKeys.Add(key);
                     }
                     else
                     {
                         result.RecordsSkipped++;
                     }
                 }
+
+                await ApplyDisplacedRecordsAsync(
+                    GetDisplacedRecords(sourceData, existingLookup, addedKeys), modifiedBy, result, ct);
                 break;
 
             case ClinicalImportMode.ClearReplace:
@@ -858,6 +922,7 @@ public class ClinicalImportService : IClinicalImportService
         switch (mode)
         {
             case ClinicalImportMode.AddNewOnly:
+                var added = new Dictionary<(string MothraId, string CourseKey), EffortRecord>();
                 foreach (var source in sourceAggregated)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -871,9 +936,10 @@ public class ClinicalImportService : IClinicalImportService
                     {
                         var created = await CreateClinicalRecordAsync(source.MothraId, source.SubjCode, source.CrseNumb,
                             source.Weeks, termCode, modifiedBy, ct);
-                        if (created)
+                        if (created != null)
                         {
                             result.RecordsAdded++;
+                            added[key] = created;
                         }
                         else
                         {
@@ -884,6 +950,9 @@ public class ClinicalImportService : IClinicalImportService
                     currentOperation++;
                     await progressChannel.WriteAsync(ClinicalImportProgressEvent.Importing(currentOperation, totalOperations), ct);
                 }
+
+                await ApplyDisplacedRecordsAsync(
+                    GetDisplacedRecords(sourceData, existingLookup, added.Keys.ToHashSet()), added, modifiedBy, result, ct);
                 break;
 
             case ClinicalImportMode.ClearReplace:
@@ -912,7 +981,7 @@ public class ClinicalImportService : IClinicalImportService
 
                     var created = await CreateClinicalRecordAsync(source.MothraId, source.SubjCode, source.CrseNumb,
                         source.Weeks, termCode, modifiedBy, ct);
-                    if (created)
+                    if (created != null)
                     {
                         result.RecordsAdded++;
                     }
@@ -956,7 +1025,7 @@ public class ClinicalImportService : IClinicalImportService
                     {
                         var created = await CreateClinicalRecordAsync(source.MothraId, source.SubjCode, source.CrseNumb,
                             source.Weeks, termCode, modifiedBy, ct);
-                        if (created)
+                        if (created != null)
                         {
                             result.RecordsAdded++;
                         }
@@ -996,6 +1065,116 @@ public class ClinicalImportService : IClinicalImportService
     }
 
     /// <summary>
+    /// AddNewOnly leaves existing records alone, with one exception. When it adds a course that
+    /// took a week from a course the person already has a record for (the priority winner
+    /// changed since that record was imported), the older record drops to its scheduled weeks.
+    /// Otherwise the same week is credited to both courses.
+    /// </summary>
+    /// <returns>
+    /// Affected records by ID with their scheduled weeks (0 means none are left) and the first
+    /// added course that took a week from them.
+    /// </returns>
+    private static Dictionary<int, (ExistingClinicalRecord Existing, int Weeks, (string MothraId, string CourseKey) MovedTo)> GetDisplacedRecords(
+        List<ClinicalSourceRecord> sourceData,
+        Dictionary<(string MothraId, string CourseKey), ExistingClinicalRecord> existingLookup,
+        HashSet<(string MothraId, string CourseKey)> addedKeys)
+    {
+        var scheduledWeeks = sourceData
+            .GroupBy(s => (MothraId: s.MothraId.ToUpperInvariant(), CourseKey: s.CourseKey.ToUpperInvariant()))
+            .ToDictionary(g => g.Key, g => g.Select(s => s.WeekId).Distinct().Count());
+
+        var displaced = new Dictionary<int, (ExistingClinicalRecord Existing, int Weeks, (string MothraId, string CourseKey) MovedTo)>();
+
+        // Sorted so preview and import pick the same added course for each record
+        foreach (var source in sourceData.OrderBy(s => s.WeekId).ThenBy(s => s.CourseKey, StringComparer.Ordinal))
+        {
+            var mothraId = source.MothraId.ToUpperInvariant();
+            var addedKey = (mothraId, source.CourseKey.ToUpperInvariant());
+            if (!addedKeys.Contains(addedKey))
+            {
+                continue;
+            }
+
+            foreach (var loserKey in source.WeekCourses
+                         .Where(c => c != source.CourseKey)
+                         .Select(c => (mothraId, c.ToUpperInvariant())))
+            {
+                if (!existingLookup.TryGetValue(loserKey, out var existing))
+                {
+                    continue;
+                }
+
+                // Only ever lowers weeks: a record at or below its schedule is not double-credited.
+                var weeks = scheduledWeeks.GetValueOrDefault(loserKey);
+                if (weeks < existing.Weeks)
+                {
+                    displaced.TryAdd(existing.Id, (existing, weeks, addedKey));
+                }
+            }
+        }
+
+        return displaced;
+    }
+
+    /// <returns>The notes joined on a new line, cut to the column size, and whether they were cut.</returns>
+    private static (string Notes, bool Cut) MergeNotes(string? existing, string notes)
+    {
+        var merged = string.IsNullOrWhiteSpace(existing) ? notes : $"{existing}\n{notes}";
+        return merged.Length > NotesMaxLength ? (merged[..NotesMaxLength], true) : (merged, false);
+    }
+
+    private async Task ApplyDisplacedRecordsAsync(
+        Dictionary<int, (ExistingClinicalRecord Existing, int Weeks, (string MothraId, string CourseKey) MovedTo)> displaced,
+        Dictionary<(string MothraId, string CourseKey), EffortRecord> added,
+        int modifiedBy,
+        ClinicalImportResultDto result,
+        CancellationToken ct)
+    {
+        foreach (var (id, (existing, weeks, movedTo)) in displaced.OrderBy(d => d.Key))
+        {
+            var record = await _context.Records.FindAsync([id], ct);
+            // Recheck: the record may have been deleted or changed to another effort type since the snapshot
+            if (record == null || record.EffortTypeId != ClinicalEffortTypes.Clinical)
+            {
+                continue;
+            }
+
+            if (weeks == 0)
+            {
+                // Recheck: only remove the record the preview showed, not one edited since
+                if ((record.Weeks ?? 0) != existing.Weeks)
+                {
+                    continue;
+                }
+
+                // Its weeks now belong to the added course, so its notes go there too
+                if (!string.IsNullOrWhiteSpace(record.Notes))
+                {
+                    var target = added[movedTo];
+                    var (merged, cut) = MergeNotes(target.Notes, record.Notes);
+                    target.Notes = merged;
+                    result.NotesMoved++;
+                    if (cut)
+                    {
+                        result.NotesCut++;
+                    }
+                }
+
+                _context.Records.Remove(record);
+                result.RecordsDeleted++;
+            }
+            else if (weeks < (record.Weeks ?? 0)) // recheck: the plan came from an earlier snapshot
+            {
+                record.Weeks = weeks;
+                record.ModifiedDate = DateTime.Now;
+                record.ModifiedBy = modifiedBy;
+                result.RecordsUpdated++;
+                result.RecordsSkipped--; // counted as skipped when the loop passed over it
+            }
+        }
+    }
+
+    /// <summary>
     /// Tag CAHFS on source instructors who already exist for the term with no report unit
     /// (e.g. added before the rule), whether or not their clinical records change.
     /// </summary>
@@ -1028,8 +1207,9 @@ public class ClinicalImportService : IClinicalImportService
     /// <summary>
     /// Create a clinical effort record for the given instructor and course.
     /// Creates EffortPerson and EffortCourse on the fly if they don't exist.
+    /// Returns the record, or null when the instructor or course is skipped.
     /// </summary>
-    private async Task<bool> CreateClinicalRecordAsync(
+    private async Task<EffortRecord?> CreateClinicalRecordAsync(
         string mothraId,
         string subjCode,
         string crseNumb,
@@ -1046,20 +1226,20 @@ public class ClinicalImportService : IClinicalImportService
         if (person == null)
         {
             _logger.LogWarning("Person not found for MothraId {MothraId} during clinical import", mothraId);
-            return false;
+            return null;
         }
 
         // Ensure person exists in effort system for this term (create if missing)
         if (!await EnsureEffortPersonAsync(mothraId, person.PersonId, termCode, ct))
         {
-            return false;
+            return null;
         }
 
         // Ensure course exists in effort system for this term (create if missing)
         var course = await EnsureEffortCourseAsync(subjCode, crseNumb, termCode, ct);
         if (course == null)
         {
-            return false;
+            return null;
         }
 
         // Check if record already exists (composite key: CourseId + PersonId + EffortTypeId)
@@ -1075,7 +1255,7 @@ public class ClinicalImportService : IClinicalImportService
             existingRecord.Weeks = weeks;
             existingRecord.ModifiedDate = DateTime.Now;
             existingRecord.ModifiedBy = modifiedBy;
-            return true;
+            return existingRecord;
         }
 
         // Create new record
@@ -1093,7 +1273,7 @@ public class ClinicalImportService : IClinicalImportService
         };
 
         _context.Records.Add(record);
-        return true;
+        return record;
     }
 
     /// <summary>
@@ -1203,9 +1383,9 @@ public class ClinicalImportService : IClinicalImportService
         int termCode,
         CancellationToken ct)
     {
-        // Check if course already exists
+        // Check if course already exists; trimmed so a padded legacy row still matches
         var course = await _context.Courses
-            .FirstOrDefaultAsync(c => c.TermCode == termCode && c.SubjCode == subjCode && c.CrseNumb == crseNumb, ct);
+            .FirstOrDefaultAsync(c => c.TermCode == termCode && c.SubjCode.Trim() == subjCode && c.CrseNumb.Trim() == crseNumb, ct);
 
         if (course != null)
         {
@@ -1261,7 +1441,7 @@ public class ClinicalImportService : IClinicalImportService
     /// <summary>
     /// Creates a normalized course key for case-insensitive lookups (uppercase, trimmed whitespace).
     /// </summary>
-    private static string BuildNormalizedCourseKey(string? subjCode, string? crseNumb) =>
+    internal static string BuildNormalizedCourseKey(string? subjCode, string? crseNumb) =>
         $"{subjCode?.Trim()} {crseNumb?.Trim()}".ToUpperInvariant();
 
     /// <summary>
@@ -1275,6 +1455,8 @@ public class ClinicalImportService : IClinicalImportService
         public string SubjCode { get; set; } = "";
         public string CrseNumb { get; set; } = "";
         public string CourseKey { get; set; } = "";
+        /// <summary>Every course the person is scheduled on that week, including this one.</summary>
+        public List<string> WeekCourses { get; set; } = [];
         public string RotationName { get; set; } = "";
         public string ServiceName { get; set; } = "";
         public string PersonName { get; set; } = "";
@@ -1293,5 +1475,6 @@ public class ClinicalImportService : IClinicalImportService
         public string CrseNumb { get; set; } = "";
         public int Weeks { get; set; }
         public string PersonName { get; set; } = "";
+        public string? Notes { get; set; }
     }
 }

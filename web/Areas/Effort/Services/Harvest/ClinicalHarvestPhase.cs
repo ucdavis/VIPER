@@ -84,7 +84,7 @@ public sealed class ClinicalHarvestPhase : HarvestPhaseBase
                 personWeekCourses[schedule.MothraId][schedule.WeekId] = [];
             }
 
-            var courseKey = $"{schedule.SubjCode} {schedule.CrseNumb}";
+            var courseKey = ClinicalImportService.BuildNormalizedCourseKey(schedule.SubjCode, schedule.CrseNumb);
             if (!personWeekCourses[schedule.MothraId][schedule.WeekId].Contains(courseKey))
             {
                 personWeekCourses[schedule.MothraId][schedule.WeekId].Add(courseKey);
@@ -113,12 +113,13 @@ public sealed class ClinicalHarvestPhase : HarvestPhaseBase
 
         // Build effort records with priority resolution (uses shared priority from ClinicalImportService)
         var effortByPersonCourse = new Dictionary<string, HarvestRecordPreview>();
+        var countedWeeks = new HashSet<(string EffortKey, int WeekId)>();
 
         foreach (var schedule in clinicalData.Where(s =>
             !string.IsNullOrEmpty(s.MothraId) && !string.IsNullOrEmpty(s.SubjCode)
             && (importableMothraIds.Contains(s.MothraId) || context.ClinicalPpsOnlyMothraIds.Contains(s.MothraId))))
         {
-            var courseKey = $"{schedule.SubjCode} {schedule.CrseNumb}";
+            var courseKey = ClinicalImportService.BuildNormalizedCourseKey(schedule.SubjCode, schedule.CrseNumb);
             var effortKey = $"{schedule.MothraId}-{courseKey}";
 
             // Check if this course is the priority for this person/week
@@ -143,15 +144,23 @@ public sealed class ClinicalHarvestPhase : HarvestPhaseBase
                 };
             }
 
-            effortByPersonCourse[effortKey].Weeks = (effortByPersonCourse[effortKey].Weeks ?? 0) + 1;
+            // Two rotations for one course in one week are still one week, as in the import.
+            if (countedWeeks.Add((effortKey, schedule.WeekId)))
+            {
+                effortByPersonCourse[effortKey].Weeks = (effortByPersonCourse[effortKey].Weeks ?? 0) + 1;
+            }
         }
 
         context.Preview.ClinicalEffort.AddRange(effortByPersonCourse.Values.Where(e => e.Weeks > 0));
 
-        // Get unique clinical courses
+        // Unique clinical courses, only those credited above: the import creates a course only
+        // with a record for it, so a course taught only by people it skips is not added
+        var creditedCourseKeys = context.Preview.ClinicalEffort.Select(e => e.CourseCode).ToHashSet();
         var clinicalCourses = clinicalData
-            .Where(c => !string.IsNullOrEmpty(c.SubjCode) && !string.IsNullOrEmpty(c.CrseNumb))
-            .Select(c => new { c.SubjCode, c.CrseNumb })
+            .Where(c => !string.IsNullOrEmpty(c.SubjCode) && !string.IsNullOrEmpty(c.CrseNumb)
+                && creditedCourseKeys.Contains(ClinicalImportService.BuildNormalizedCourseKey(c.SubjCode, c.CrseNumb)))
+            // Normalized like the effort record CourseKey so padded rows do not make a second course
+            .Select(c => new { SubjCode = c.SubjCode!.Trim().ToUpperInvariant(), CrseNumb = c.CrseNumb!.Trim().ToUpperInvariant() })
             .Distinct()
             .ToList();
 

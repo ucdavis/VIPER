@@ -18,8 +18,6 @@ namespace Viper.test.Effort;
 /// <summary>
 /// Unit tests for HarvestService harvest operations.
 /// Tests focus on preview generation, harvest execution, and error handling.
-/// Note: Clinical data tests are excluded as VIPERContext.Weeks/InstructorSchedules
-/// require cross-database access not available in unit tests.
 /// </summary>
 public sealed class HarvestServiceTests : IDisposable
 {
@@ -566,6 +564,65 @@ public sealed class HarvestServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ClinicalPhase_Preview_CreditsEachWeekOnceToPriorityCourse()
+    {
+        // Arrange: week 1 has DVM 463 on two rotations plus DVM 478; week 2 is DVM 478 alone,
+        // with padded lowercase codes that must still be the same course
+        var ct = TestContext.Current.CancellationToken;
+        const int semesterTerm = 202409;
+        const string mothraId = "00000030";
+        _viperContext.Weeks.AddRange(
+            new Viper.Models.CTS.Week { WeekId = 1, TermCode = semesterTerm },
+            new Viper.Models.CTS.Week { WeekId = 2, TermCode = semesterTerm });
+        var rows = new[] { (1, 1, "DVM", "463"), (1, 2, "DVM", "463"), (1, 1, "DVM", "478"), (2, 1, " dvm", "478 ") };
+        foreach (var (weekId, rotationId, subjCode, crseNumb) in rows)
+        {
+            _viperContext.InstructorSchedules.Add(new Viper.Models.CTS.InstructorSchedule
+            {
+                MothraId = mothraId,
+                WeekId = weekId,
+                RotationId = rotationId,
+                SubjCode = subjCode,
+                CrseNumb = crseNumb,
+                FirstName = "Cli",
+                LastName = "Nician",
+                FullName = "Nician, Cli",
+                RotationName = $"Rotation {rotationId}",
+                Abbreviation = $"R{rotationId}",
+                ServiceName = "Service"
+            });
+        }
+        await _viperContext.SaveChangesAsync(ct);
+
+        var validation = new ImportValidationResult();
+        validation.ImportableMothraIds.Add(mothraId);
+        validation.TitleCodeByMothraId[mothraId] = "001901";
+        _clinicalImportServiceMock
+            .ValidateImportableInstructorsAsync(Arg.Any<List<string>>(), semesterTerm, Arg.Any<CancellationToken>())
+            .Returns(validation);
+        _instructorServiceMock.GetTitleCodesAsync(Arg.Any<CancellationToken>())
+            .Returns([new TitleCodeDto { Code = "001901", Name = "PROF-SFT-VM" }]);
+        _instructorServiceMock
+            .BatchResolveDepartmentsAsync(Arg.Any<List<string>>(), semesterTerm, Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<string, string> { [mothraId] = "VMB" });
+
+        var context = CreateHarvestContext(semesterTerm);
+
+        // Act
+        await new ClinicalHarvestPhase(_clinicalImportServiceMock).GeneratePreviewAsync(context, ct);
+
+        // Assert
+        Assert.Equal(
+            [("DVM 463", 1), ("DVM 478", 1)],
+            context.Preview.ClinicalEffort.OrderBy(e => e.CourseCode).Select(e => (e.CourseCode, e.Weeks ?? 0)));
+        Assert.Equal(
+            [("DVM", "463"), ("DVM", "478")],
+            context.Preview.ClinicalCourses.OrderBy(c => c.CrseNumb).Select(c => (c.SubjCode, c.CrseNumb)));
+        var instructor = Assert.Single(context.Preview.ClinicalInstructors);
+        Assert.Equal(("001901", "PROF-SFT-VM", "VMB"), (instructor.TitleCode, instructor.TitleDescription, instructor.Department));
+    }
+
+    [Fact]
     public async Task ClinicalPhase_Preview_CreditsScheduledPpsFacultyWithNoAaudTermRow()
     {
         // Arrange: nobody here is AAUD-valid for the term
@@ -580,7 +637,7 @@ public sealed class HarvestServiceTests : IDisposable
         {
             ("00000040", 1, "491"), ("00000040", 2, "492"), ("00000040", 3, "492"), // on leave
             ("00000041", 1, "491"), // PPS job is fine, AAUD effort title is emeritus
-            ("00000042", 1, "491")  // not faculty, no AAUD term row
+            ("00000042", 1, "493")  // not faculty, no AAUD term row, so DVM 493 is not added
         };
         foreach (var (mothraId, weekId, crseNumb) in rows)
         {
@@ -656,6 +713,7 @@ public sealed class HarvestServiceTests : IDisposable
         Assert.Equal(
             [("00000040", "DVM 491", 1), ("00000040", "DVM 492", 2)],
             context.Preview.ClinicalEffort.OrderBy(e => e.CourseCode).Select(e => (e.MothraId, e.CourseCode, e.Weeks ?? 0)));
+        Assert.Equal(["491", "492"], context.Preview.ClinicalCourses.Select(c => c.CrseNumb).Order());
         Assert.Equal(["00000040"], context.ClinicalPpsOnlyMothraIds);
 
         // Only the faculty member with no schedule is left for Other Faculty
