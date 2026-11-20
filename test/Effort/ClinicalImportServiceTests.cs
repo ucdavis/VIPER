@@ -300,6 +300,244 @@ public sealed class ClinicalImportServiceTests : IDisposable
 
     #endregion
 
+    #region AddNewOnly Displaced Record Tests
+
+    // An earlier import credited DVM 478 for weeks that DVM 463 now wins (the tie-break changed).
+    // soloWeeks are DVM 478 weeks with no competing course, so they stay with DVM 478.
+    [Theory]
+    [InlineData(0, "Delete", null, false)] // every DVM 478 week went to DVM 463: the record is removed
+    [InlineData(1, "Update", 1, false)]    // one week is still DVM 478's alone: the record drops to it
+    [InlineData(0, "Delete", null, true)]
+    [InlineData(1, "Update", 1, true)]
+    public async Task AddNewOnly_ReconcilesRecord_WhenAddedCourseTookItsWeeks(
+        int soloWeeks, string expectedStatus, int? expectedWeeks, bool withProgress)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const int sharedWeeks = 2;
+        var staleRecordId = await SeedDisplacedScenarioAsync(sharedWeeks, soloWeeks);
+
+        var preview = await _service.GetPreviewAsync(TermCode, ClinicalImportMode.AddNewOnly, ct);
+
+        var added = Assert.Single(preview.Assignments, a => a.Status == "New");
+        Assert.Equal("DVM 463", added.CourseNumber);
+        Assert.Equal(sharedWeeks, added.Weeks);
+        var stale = Assert.Single(preview.Assignments, a => a.ExistingRecordId == staleRecordId);
+        Assert.Equal(expectedStatus, stale.Status);
+
+        var result = await ExecuteAddNewOnlyAsync(withProgress, ct);
+
+        Assert.True(result.Success);
+        Assert.Equal(1, result.RecordsAdded);
+        Assert.Equal(expectedWeeks == null ? 1 : 0, result.RecordsDeleted);
+        Assert.Equal(expectedWeeks == null ? 0 : 1, result.RecordsUpdated);
+        Assert.Equal(0, result.RecordsSkipped);
+
+        var records = await _context.Records.AsNoTracking()
+            .Where(r => r.TermCode == TermCode)
+            .ToDictionaryAsync(r => r.CourseId, r => r.Weeks, ct);
+        Assert.Equal(sharedWeeks, records[Dvm463CourseId]);
+        Assert.Equal(expectedWeeks, records.GetValueOrDefault(Dvm478CourseId));
+    }
+
+    [Fact]
+    public async Task AddNewOnly_LeavesExistingRecordAlone_WhenNoCourseIsAdded()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var staleRecordId = await SeedDisplacedScenarioAsync(sharedWeeks: 2, soloWeeks: 1);
+        // DVM 463 already has its record, so nothing is added and nothing may be reconciled
+        await SeedExistingClinicalRecordAsync(DisplacedMothraId, DisplacedPersonId, Dvm463CourseId, weeks: 2);
+
+        var result = await _service.ExecuteImportAsync(TermCode, ClinicalImportMode.AddNewOnly, modifiedBy: 1, ct);
+
+        Assert.Equal(0, result.RecordsAdded);
+        Assert.Equal(0, result.RecordsUpdated);
+        Assert.Equal(0, result.RecordsDeleted);
+        var stale = await _context.Records.AsNoTracking().SingleAsync(r => r.Id == staleRecordId, ct);
+        Assert.Equal(3, stale.Weeks);
+    }
+
+    // Execution imports for anyone already in the term even with no valid AAUD data, so the
+    // preview must show the same additions and removals for them.
+    [Fact]
+    public async Task AddNewOnly_PreviewMatchesExecution_ForExistingPersonWithoutAaudData()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var staleRecordId = await SeedDisplacedScenarioAsync(sharedWeeks: 2, soloWeeks: 0, seedAaud: false);
+
+        var preview = await _service.GetPreviewAsync(TermCode, ClinicalImportMode.AddNewOnly, ct);
+        var result = await _service.ExecuteImportAsync(TermCode, ClinicalImportMode.AddNewOnly, modifiedBy: 1, ct);
+
+        Assert.Equal("DVM 463", Assert.Single(preview.Assignments, a => a.Status == "New").CourseNumber);
+        Assert.Equal(staleRecordId, Assert.Single(preview.Assignments, a => a.Status == "Delete").ExistingRecordId);
+        Assert.Equal(preview.AddCount, result.RecordsAdded);
+        Assert.Equal(preview.DeleteCount, result.RecordsDeleted);
+    }
+
+    // A fresh import credits each shared week to the priority course only, and the losing
+    // course having no record yet must not stop the reconcile step.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AddNewOnly_FreshImport_CreditsSharedWeeksToPriorityCourseOnly(bool withProgress)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedDisplacedScenarioAsync(sharedWeeks: 2, soloWeeks: 1);
+        _context.Records.RemoveRange(_context.Records.Where(r => r.CourseId == Dvm478CourseId));
+        await _context.SaveChangesAsync(ct);
+
+        var result = await ExecuteAddNewOnlyAsync(withProgress, ct);
+
+        Assert.Equal((2, 0, 0), (result.RecordsAdded, result.RecordsUpdated, result.RecordsDeleted));
+        var records = await _context.Records.AsNoTracking()
+            .Where(r => r.TermCode == TermCode)
+            .ToDictionaryAsync(r => r.CourseId, r => r.Weeks, ct);
+        Assert.Equal(2, records[Dvm463CourseId]);
+        Assert.Equal(1, records[Dvm478CourseId]);
+    }
+
+    // A removed record's notes follow its weeks to the added course; a record that keeps
+    // some weeks keeps its notes.
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public async Task AddNewOnly_MovesNotesToAddedCourse_WhenRecordIsRemoved(int soloWeeks, bool expectMoved)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var staleRecordId = await SeedDisplacedScenarioAsync(sharedWeeks: 2, soloWeeks);
+        (await _context.Records.SingleAsync(r => r.Id == staleRecordId, ct)).Notes = "ICU block";
+        await _context.SaveChangesAsync(ct);
+        _context.ChangeTracker.Clear();
+
+        var preview = await _service.GetPreviewAsync(TermCode, ClinicalImportMode.AddNewOnly, ct);
+        var result = await _service.ExecuteImportAsync(TermCode, ClinicalImportMode.AddNewOnly, modifiedBy: 1, ct);
+
+        var notes = await _context.Records.AsNoTracking()
+            .Where(r => r.TermCode == TermCode)
+            .ToDictionaryAsync(r => r.CourseId, r => r.Notes, ct);
+        if (expectMoved)
+        {
+            var warning = Assert.Single(preview.Warnings);
+            Assert.Contains("DVM 478 will move to DVM 463", warning);
+            Assert.Equal(1, result.NotesMoved);
+            Assert.Equal("ICU block", notes[Dvm463CourseId]);
+            Assert.False(notes.ContainsKey(Dvm478CourseId));
+        }
+        else
+        {
+            Assert.Empty(preview.Warnings);
+            Assert.Equal(0, result.NotesMoved);
+            Assert.Null(notes[Dvm463CourseId]);
+            Assert.Equal("ICU block", notes[Dvm478CourseId]);
+        }
+    }
+
+    [Fact]
+    public async Task AddNewOnly_CutsMovedNotes_WhenTheyDoNotFit()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedDisplacedScenarioAsync(sharedWeeks: 2, soloWeeks: 0);
+        // A second displaced record (DVM 499) for the same person, also fully taken by DVM 463
+        _context.Courses.Add(new EffortCourse
+        {
+            Id = 4,
+            TermCode = TermCode,
+            SubjCode = "DVM",
+            CrseNumb = "499",
+            SeqNumb = "001",
+            Crn = "CRN499",
+            Enrollment = 20,
+            Units = 1,
+            CustDept = "DVM"
+        });
+        await _context.SaveChangesAsync(ct);
+        await SeedExistingClinicalRecordAsync(DisplacedMothraId, DisplacedPersonId, 4, weeks: 2);
+        var rows = await _viperContext.InstructorSchedules.AsNoTracking()
+            .Where(s => s.MothraId == DisplacedMothraId && s.CrseNumb == "463")
+            .ToListAsync(ct);
+        foreach (var row in rows)
+        {
+            row.InstructorScheduleId = 0;
+            row.CrseNumb = "499";
+            _viperContext.InstructorSchedules.Add(row);
+        }
+        await _viperContext.SaveChangesAsync(ct);
+        foreach (var record in _context.Records.Where(r => r.PersonId == DisplacedPersonId))
+        {
+            record.Notes = new string('x', 300);
+        }
+        await _context.SaveChangesAsync(ct);
+        _context.ChangeTracker.Clear();
+
+        var preview = await _service.GetPreviewAsync(TermCode, ClinicalImportMode.AddNewOnly, ct);
+        var result = await _service.ExecuteImportAsync(TermCode, ClinicalImportMode.AddNewOnly, modifiedBy: 1, ct);
+
+        // Both records go and both notes move; the second is cut to the 500-character column
+        Assert.Equal((2, 0), (preview.DeleteCount, preview.SkipCount));
+        Assert.Single(preview.Warnings, w => w.Contains("cut to the 500-character limit"));
+        Assert.True(result.Success);
+        Assert.Equal((2, 1, 2, 0), (result.NotesMoved, result.NotesCut, result.RecordsDeleted, result.RecordsSkipped));
+        var kept = await _context.Records.AsNoTracking().SingleAsync(r => r.TermCode == TermCode, ct);
+        Assert.Equal((Dvm463CourseId, 2, 500), (kept.CourseId, kept.Weeks, kept.Notes!.Length));
+    }
+
+    private Task<ClinicalImportResultDto> ExecuteAddNewOnlyAsync(bool withProgress, CancellationToken ct) =>
+        withProgress
+            ? _service.ExecuteImportWithProgressAsync(TermCode, ClinicalImportMode.AddNewOnly, modifiedBy: 1,
+                Channel.CreateUnbounded<ClinicalImportProgressEvent>().Writer, ct)
+            : _service.ExecuteImportAsync(TermCode, ClinicalImportMode.AddNewOnly, modifiedBy: 1, ct);
+
+    private const string DisplacedMothraId = "INST0030";
+    private const int DisplacedPersonId = 30;
+    private const int Dvm463CourseId = 2;
+    private const int Dvm478CourseId = 3;
+
+    /// <summary>
+    /// One instructor on DVM 463 and DVM 478 in the same weeks (plus DVM 478 alone for
+    /// soloWeeks), holding a DVM 478 record that counts every one of those weeks.
+    /// </summary>
+    /// <returns>The ID of the existing DVM 478 record.</returns>
+    private async Task<int> SeedDisplacedScenarioAsync(int sharedWeeks, int soloWeeks, bool seedAaud = true)
+    {
+        await SeedTermAndCourseAsync();
+        foreach (var (id, crseNumb) in new[] { (Dvm463CourseId, "463"), (Dvm478CourseId, "478") })
+        {
+            _context.Courses.Add(new EffortCourse
+            {
+                Id = id,
+                TermCode = TermCode,
+                SubjCode = "DVM",
+                CrseNumb = crseNumb,
+                SeqNumb = "001",
+                Crn = $"CRN{crseNumb}",
+                Enrollment = 20,
+                Units = 1,
+                CustDept = "DVM"
+            });
+        }
+        await _context.SaveChangesAsync();
+
+        await SeedSourceDataAsync(DisplacedMothraId, "DVM", "478", weekCount: sharedWeeks + soloWeeks, seedAaud);
+
+        // Put DVM 463 on the first sharedWeeks of those same weeks
+        var rows = await _viperContext.InstructorSchedules.AsNoTracking()
+            .Where(s => s.MothraId == DisplacedMothraId)
+            .OrderBy(s => s.WeekId)
+            .Take(sharedWeeks)
+            .ToListAsync();
+        foreach (var row in rows)
+        {
+            row.InstructorScheduleId = 0;
+            row.CrseNumb = "463";
+            _viperContext.InstructorSchedules.Add(row);
+        }
+        await _viperContext.SaveChangesAsync();
+
+        await SeedExistingClinicalRecordAsync(DisplacedMothraId, DisplacedPersonId, Dvm478CourseId, weeks: sharedWeeks + soloWeeks);
+        return await _context.Records.Where(r => r.CourseId == Dvm478CourseId).Select(r => r.Id).SingleAsync();
+    }
+
+    #endregion
+
     #region GetPreviewAsync Count Tests
 
     [Fact]
@@ -539,6 +777,36 @@ public sealed class ClinicalImportServiceTests : IDisposable
         Assert.NotNull(course);
         Assert.Equal("CRN491", course.Crn);
         Assert.Equal(EffortConstants.DefaultClinicalEnrollment, course.Enrollment);
+    }
+
+    [Fact]
+    public async Task ExecuteImportAsync_UsesExistingCourse_WhenScheduleCourseCodeIsPadded()
+    {
+        // Arrange - DVM 453 exists with a padded legacy code; the schedule row has padded, lowercase codes
+        await SeedTermAndCourseAsync();
+        (await _context.Courses.SingleAsync(TestContext.Current.CancellationToken)).SubjCode = " DVM";
+        await SeedSourceDataAsync("INST0023", " dvm", "453 ", weekCount: 2);
+        _context.ViperPersons.Add(new ViperPerson { PersonId = 23, FirstName = "Padded", LastName = "Course", MothraId = "INST0023" });
+        _context.Persons.Add(new EffortPerson
+        {
+            PersonId = 23,
+            TermCode = TermCode,
+            FirstName = "PADDED",
+            LastName = "COURSE",
+            EffortDept = "VME",
+            EffortTitleCode = "1234"
+        });
+        await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await _service.ExecuteImportAsync(TermCode, ClinicalImportMode.AddNewOnly, modifiedBy: 1, TestContext.Current.CancellationToken);
+
+        // Assert - credited to the existing course, no duplicate created
+        Assert.True(result.Success);
+        Assert.Equal(1, result.RecordsAdded);
+        Assert.Equal(1, await _context.Courses.CountAsync(TestContext.Current.CancellationToken));
+        var record = await _context.Records.AsNoTracking().SingleAsync(r => r.PersonId == 23, TestContext.Current.CancellationToken);
+        Assert.Equal(1, record.CourseId);
     }
 
     [Fact]
