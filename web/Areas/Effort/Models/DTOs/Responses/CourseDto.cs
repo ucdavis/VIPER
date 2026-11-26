@@ -27,6 +27,11 @@ public class CourseDto : ICourseClassificationFlags
     /// </summary>
     public int? ParentCourseId { get; set; }
 
+    /// <summary>
+    /// Child effort an import left in place because it differs from the cross-list parent's. Empty otherwise.
+    /// </summary>
+    public List<string> CrossListWarnings { get; set; } = [];
+
     // ICourseClassificationFlags implementation
     // Populated by CourseClassificationService.Classify() to ensure consistency with backend validation
     public bool IsDvm { get; set; }

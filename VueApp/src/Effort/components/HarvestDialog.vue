@@ -161,6 +161,10 @@
                         name="faculty"
                         label="Other Faculty"
                     />
+                    <q-tab
+                        name="crosslist"
+                        :label="`Cross-Lists (${preview.crossListLinks.length})`"
+                    />
                 </q-tabs>
 
                 <q-separator />
@@ -175,121 +179,24 @@
                         name="crest"
                         class="q-pa-none q-pt-md"
                     >
-                        <div class="row items-center justify-between q-mb-sm">
-                            <div class="text-subtitle2">Instructors ({{ preview.crestInstructors.length }})</div>
-                            <q-input
-                                v-model="crestInstructorFilter"
-                                placeholder="Search..."
-                                dense
-                                outlined
-                                clearable
-                                class="compact-search"
-                            >
-                                <template #prepend>
-                                    <q-icon
-                                        name="search"
-                                        size="xs"
-                                    />
-                                </template>
-                            </q-input>
-                        </div>
-                        <q-table
+                        <HarvestPreviewTable
+                            title="Instructors"
                             :rows="preview.crestInstructors"
                             :columns="instructorColumns"
                             row-key="personId"
-                            :filter="crestInstructorFilter"
-                            dense
-                            flat
-                            bordered
-                            v-model:pagination="crestInstructorPagination"
-                            class="q-mb-md"
-                        >
-                            <template #body-cell-status="slotProps">
-                                <q-td :props="slotProps">
-                                    <StatusBadge
-                                        :color="getStatusColor(slotProps.value)"
-                                        :label="slotProps.value"
-                                    />
-                                </q-td>
-                            </template>
-                        </q-table>
-
-                        <div class="row items-center justify-between q-mb-sm">
-                            <div class="text-subtitle2">Courses ({{ preview.crestCourses.length }})</div>
-                            <q-input
-                                v-model="crestCourseFilter"
-                                placeholder="Search..."
-                                dense
-                                outlined
-                                clearable
-                                class="compact-search"
-                            >
-                                <template #prepend>
-                                    <q-icon
-                                        name="search"
-                                        size="xs"
-                                    />
-                                </template>
-                            </q-input>
-                        </div>
-                        <q-table
+                        />
+                        <HarvestPreviewTable
+                            title="Courses"
                             :rows="preview.crestCourses"
                             :columns="courseColumns"
                             row-key="crn"
-                            :filter="crestCourseFilter"
-                            dense
-                            flat
-                            bordered
-                            v-model:pagination="crestCoursePagination"
-                            class="q-mb-md"
-                        >
-                            <template #body-cell-status="slotProps">
-                                <q-td :props="slotProps">
-                                    <StatusBadge
-                                        :color="getStatusColor(slotProps.value)"
-                                        :label="slotProps.value"
-                                    />
-                                </q-td>
-                            </template>
-                        </q-table>
-
-                        <div class="row items-center justify-between q-mb-sm">
-                            <div class="text-subtitle2">Effort Records ({{ preview.crestEffort.length }})</div>
-                            <q-input
-                                v-model="crestEffortFilter"
-                                placeholder="Search..."
-                                dense
-                                outlined
-                                clearable
-                                class="compact-search"
-                            >
-                                <template #prepend>
-                                    <q-icon
-                                        name="search"
-                                        size="xs"
-                                    />
-                                </template>
-                            </q-input>
-                        </div>
-                        <q-table
+                        />
+                        <HarvestPreviewTable
+                            title="Effort Records"
                             :rows="preview.crestEffort"
                             :columns="effortColumns"
                             :row-key="(row) => `${row.mothraId}-${row.crn}-${row.effortType}`"
-                            :filter="crestEffortFilter"
-                            dense
-                            flat
-                            bordered
-                            v-model:pagination="crestEffortPagination"
-                        >
-                            <template #body-cell-status="slotProps">
-                                <q-td :props="slotProps">
-                                    <StatusBadge
-                                        :color="getStatusColor(slotProps.value)"
-                                        :label="slotProps.value"
-                                    />
-                                </q-td>
-                            </template>
-                        </q-table>
+                        />
                     </q-tab-panel>
 
                     <!-- Non-CREST Tab -->
@@ -297,121 +204,24 @@
                         name="noncrest"
                         class="q-pa-none q-pt-md"
                     >
-                        <div class="row items-center justify-between q-mb-sm">
-                            <div class="text-subtitle2">Instructors ({{ preview.nonCrestInstructors.length }})</div>
-                            <q-input
-                                v-model="nonCrestInstructorFilter"
-                                placeholder="Search..."
-                                dense
-                                outlined
-                                clearable
-                                class="compact-search"
-                            >
-                                <template #prepend>
-                                    <q-icon
-                                        name="search"
-                                        size="xs"
-                                    />
-                                </template>
-                            </q-input>
-                        </div>
-                        <q-table
+                        <HarvestPreviewTable
+                            title="Instructors"
                             :rows="preview.nonCrestInstructors"
                             :columns="instructorColumns"
                             row-key="personId"
-                            :filter="nonCrestInstructorFilter"
-                            dense
-                            flat
-                            bordered
-                            v-model:pagination="nonCrestInstructorPagination"
-                            class="q-mb-md"
-                        >
-                            <template #body-cell-status="slotProps">
-                                <q-td :props="slotProps">
-                                    <StatusBadge
-                                        :color="getStatusColor(slotProps.value)"
-                                        :label="slotProps.value"
-                                    />
-                                </q-td>
-                            </template>
-                        </q-table>
-
-                        <div class="row items-center justify-between q-mb-sm">
-                            <div class="text-subtitle2">Courses ({{ preview.nonCrestCourses.length }})</div>
-                            <q-input
-                                v-model="nonCrestCourseFilter"
-                                placeholder="Search..."
-                                dense
-                                outlined
-                                clearable
-                                class="compact-search"
-                            >
-                                <template #prepend>
-                                    <q-icon
-                                        name="search"
-                                        size="xs"
-                                    />
-                                </template>
-                            </q-input>
-                        </div>
-                        <q-table
+                        />
+                        <HarvestPreviewTable
+                            title="Courses"
                             :rows="preview.nonCrestCourses"
                             :columns="courseColumns"
                             row-key="crn"
-                            :filter="nonCrestCourseFilter"
-                            dense
-                            flat
-                            bordered
-                            v-model:pagination="nonCrestCoursePagination"
-                            class="q-mb-md"
-                        >
-                            <template #body-cell-status="slotProps">
-                                <q-td :props="slotProps">
-                                    <StatusBadge
-                                        :color="getStatusColor(slotProps.value)"
-                                        :label="slotProps.value"
-                                    />
-                                </q-td>
-                            </template>
-                        </q-table>
-
-                        <div class="row items-center justify-between q-mb-sm">
-                            <div class="text-subtitle2">Effort Records ({{ preview.nonCrestEffort.length }})</div>
-                            <q-input
-                                v-model="nonCrestEffortFilter"
-                                placeholder="Search..."
-                                dense
-                                outlined
-                                clearable
-                                class="compact-search"
-                            >
-                                <template #prepend>
-                                    <q-icon
-                                        name="search"
-                                        size="xs"
-                                    />
-                                </template>
-                            </q-input>
-                        </div>
-                        <q-table
+                        />
+                        <HarvestPreviewTable
+                            title="Effort Records"
                             :rows="preview.nonCrestEffort"
                             :columns="effortColumns"
                             :row-key="(row) => `${row.mothraId}-${row.crn}-${row.effortType}`"
-                            :filter="nonCrestEffortFilter"
-                            dense
-                            flat
-                            bordered
-                            v-model:pagination="nonCrestEffortPagination"
-                        >
-                            <template #body-cell-status="slotProps">
-                                <q-td :props="slotProps">
-                                    <StatusBadge
-                                        :color="getStatusColor(slotProps.value)"
-                                        :label="slotProps.value"
-                                    />
-                                </q-td>
-                            </template>
-                        </q-table>
+                        />
                     </q-tab-panel>
 
                     <!-- Clinical Tab -->
@@ -419,83 +229,18 @@
                         name="clinical"
                         class="q-pa-none q-pt-md"
                     >
-                        <div class="row items-center justify-between q-mb-sm">
-                            <div class="text-subtitle2">Instructors ({{ preview.clinicalInstructors.length }})</div>
-                            <q-input
-                                v-model="clinicalInstructorFilter"
-                                placeholder="Search..."
-                                dense
-                                outlined
-                                clearable
-                                class="compact-search"
-                            >
-                                <template #prepend>
-                                    <q-icon
-                                        name="search"
-                                        size="xs"
-                                    />
-                                </template>
-                            </q-input>
-                        </div>
-                        <q-table
+                        <HarvestPreviewTable
+                            title="Instructors"
                             :rows="preview.clinicalInstructors"
                             :columns="instructorColumns"
                             row-key="mothraId"
-                            :filter="clinicalInstructorFilter"
-                            dense
-                            flat
-                            bordered
-                            v-model:pagination="clinicalInstructorPagination"
-                            class="q-mb-md"
-                        >
-                            <template #body-cell-status="slotProps">
-                                <q-td :props="slotProps">
-                                    <StatusBadge
-                                        :color="getStatusColor(slotProps.value)"
-                                        :label="slotProps.value"
-                                    />
-                                </q-td>
-                            </template>
-                        </q-table>
-
-                        <div class="row items-center justify-between q-mb-sm">
-                            <div class="text-subtitle2">Courses ({{ preview.clinicalCourses.length }})</div>
-                            <q-input
-                                v-model="clinicalCourseFilter"
-                                placeholder="Search..."
-                                dense
-                                outlined
-                                clearable
-                                class="compact-search"
-                            >
-                                <template #prepend>
-                                    <q-icon
-                                        name="search"
-                                        size="xs"
-                                    />
-                                </template>
-                            </q-input>
-                        </div>
-                        <q-table
+                        />
+                        <HarvestPreviewTable
+                            title="Courses"
                             :rows="preview.clinicalCourses"
                             :columns="courseColumns"
                             :row-key="(row) => `${row.subjCode}-${row.crseNumb}-${row.seqNumb}`"
-                            :filter="clinicalCourseFilter"
-                            dense
-                            flat
-                            bordered
-                            v-model:pagination="clinicalCoursePagination"
-                            class="q-mb-md"
-                        >
-                            <template #body-cell-status="slotProps">
-                                <q-td :props="slotProps">
-                                    <StatusBadge
-                                        :color="getStatusColor(slotProps.value)"
-                                        :label="slotProps.value"
-                                    />
-                                </q-td>
-                            </template>
-                        </q-table>
+                        />
 
                         <ClinicalEffortPreviewTable
                             :rows="preview.clinicalEffort"
@@ -515,43 +260,32 @@
                             Clinical. They are added with no teaching effort (at most a zero-hour generic R-course
                             placeholder) so they can verify "no effort".
                         </div>
-                        <div class="row items-center justify-between q-mb-sm">
-                            <div class="text-subtitle2">Instructors ({{ preview.facultyInstructors.length }})</div>
-                            <q-input
-                                v-model="facultyInstructorFilter"
-                                placeholder="Search..."
-                                dense
-                                outlined
-                                clearable
-                                class="compact-search"
-                            >
-                                <template #prepend>
-                                    <q-icon
-                                        name="search"
-                                        size="xs"
-                                    />
-                                </template>
-                            </q-input>
-                        </div>
-                        <q-table
+                        <HarvestPreviewTable
+                            title="Instructors"
                             :rows="preview.facultyInstructors"
                             :columns="instructorColumns"
                             row-key="personId"
-                            :filter="facultyInstructorFilter"
-                            dense
-                            flat
-                            bordered
-                            v-model:pagination="facultyInstructorPagination"
-                        >
-                            <template #body-cell-status="slotProps">
-                                <q-td :props="slotProps">
-                                    <StatusBadge
-                                        :color="getStatusColor(slotProps.value)"
-                                        :label="slotProps.value"
-                                    />
-                                </q-td>
-                            </template>
-                        </q-table>
+                        />
+                    </q-tab-panel>
+
+                    <!-- Cross-Lists Tab -->
+                    <q-tab-panel
+                        name="crosslist"
+                        class="q-pa-none q-pt-md"
+                    >
+                        <div class="text-caption text-grey-8 q-mb-sm">
+                            Cross-listed courses from Banner are linked automatically. Effort is entered on the parent
+                            course only, so effort harvested onto a child course moves to its parent. Child effort that
+                            differs from the parent's stays on the child and is listed as a warning after the harvest.
+                            Links added by hand are removed by a harvest.
+                        </div>
+                        <HarvestPreviewTable
+                            title="Links"
+                            :rows="preview.crossListLinks"
+                            :columns="crossListColumns"
+                            row-key="id"
+                            no-data-label="No cross-list links are planned for the harvested courses"
+                        />
                     </q-tab-panel>
                 </q-tab-panels>
             </q-card-section>
@@ -581,9 +315,9 @@
 import { ref, computed, watch } from "vue"
 import { useQuasar } from "quasar"
 import { harvestService } from "../services/harvest-service"
-import type { HarvestPreviewDto } from "../types"
+import type { HarvestPreviewDto, HarvestResultDto } from "../types"
 import type { QTableColumn } from "quasar"
-import StatusBadge from "@/components/StatusBadge.vue"
+import HarvestPreviewTable from "./HarvestPreviewTable.vue"
 import StatusBanner from "@/components/StatusBanner.vue"
 import AsyncOperationDialog from "./AsyncOperationDialog.vue"
 import { inflect } from "inflection"
@@ -597,7 +331,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     "update:modelValue": [value: boolean]
-    harvested: []
+    harvested: [warnings: HarvestResultDto["warnings"]]
 }>()
 
 const $q = useQuasar()
@@ -627,28 +361,6 @@ const warningToggleLabel = computed(() =>
 const harvestProgress = ref(0)
 const harvestPhase = ref("")
 const harvestDetail = ref("")
-
-// Each table needs its own pagination object to avoid shared state
-const crestInstructorPagination = ref({ rowsPerPage: 5 })
-const crestCoursePagination = ref({ rowsPerPage: 5 })
-const crestEffortPagination = ref({ rowsPerPage: 5 })
-const nonCrestInstructorPagination = ref({ rowsPerPage: 5 })
-const nonCrestCoursePagination = ref({ rowsPerPage: 5 })
-const nonCrestEffortPagination = ref({ rowsPerPage: 5 })
-const clinicalInstructorPagination = ref({ rowsPerPage: 5 })
-const clinicalCoursePagination = ref({ rowsPerPage: 5 })
-const facultyInstructorPagination = ref({ rowsPerPage: 5 })
-
-// Table filters
-const crestInstructorFilter = ref("")
-const crestCourseFilter = ref("")
-const crestEffortFilter = ref("")
-const nonCrestInstructorFilter = ref("")
-const nonCrestCourseFilter = ref("")
-const nonCrestEffortFilter = ref("")
-const clinicalInstructorFilter = ref("")
-const clinicalCourseFilter = ref("")
-const facultyInstructorFilter = ref("")
 
 // Computed for removed items warning
 const hasRemovedItems = computed(
@@ -705,18 +417,18 @@ const effortColumns: QTableColumn[] = [
     },
 ]
 
-function getStatusColor(status: string): string {
-    switch (status) {
-        case "New":
-            return "positive"
-        case "Exists":
-            return "grey-6"
-        case "In CREST":
-            return "info"
-        default:
-            return "grey"
-    }
-}
+const crossListColumns: QTableColumn[] = [
+    { name: "parentCourse", label: "Parent", field: "parentCourse", align: "left", sortable: true },
+    { name: "childCourse", label: "Child", field: "childCourse", align: "left", sortable: true },
+    {
+        name: "relationshipType",
+        label: "Type",
+        field: (row) => (row.relationshipType === "CrossList" ? "Cross-List" : row.relationshipType),
+        align: "left",
+        sortable: true,
+    },
+    { name: "reason", label: "Parent chosen by", field: "reason", align: "left" },
+]
 
 // Load preview when dialog opens
 watch(
@@ -730,19 +442,6 @@ watch(
             loadError.value = null
             activeTab.value = "crest"
             showAllWarnings.value = false
-            for (const filter of [
-                crestInstructorFilter,
-                crestCourseFilter,
-                crestEffortFilter,
-                nonCrestInstructorFilter,
-                nonCrestCourseFilter,
-                nonCrestEffortFilter,
-                clinicalInstructorFilter,
-                clinicalCourseFilter,
-                facultyInstructorFilter,
-            ]) {
-                filter.value = ""
-            }
         }
     },
 )
@@ -821,6 +520,7 @@ function commitHarvest() {
             result: {
                 success: boolean
                 summary: { totalInstructors: number; totalCourses: number; totalEffortRecords: number }
+                warnings?: HarvestResultDto["warnings"]
                 errorMessage?: string
             }
         }
@@ -838,7 +538,7 @@ function commitHarvest() {
                     message: `Harvest completed: ${data.result.summary.totalInstructors} instructors, ${data.result.summary.totalCourses} courses, ${data.result.summary.totalEffortRecords} effort records`,
                 })
                 emit("update:modelValue", false)
-                emit("harvested")
+                emit("harvested", data.result.warnings ?? [])
             } else {
                 $q.notify({
                     type: "negative",
@@ -876,30 +576,3 @@ function resetCommitState() {
     harvestDetail.value = ""
 }
 </script>
-
-<style scoped>
-.compact-search {
-    width: 10rem;
-}
-
-.compact-search :deep(.q-field__control) {
-    height: 1.75rem;
-    min-height: 1.75rem;
-}
-
-.compact-search :deep(.q-field__native) {
-    font-size: 0.75rem;
-    padding: 0;
-}
-
-.compact-search :deep(.q-field__prepend) {
-    height: 1.75rem;
-    padding-left: 0;
-    padding-right: 0.25rem;
-}
-
-.compact-search :deep(.q-field__append) {
-    height: 1.75rem;
-    padding: 0 0.25rem;
-}
-</style>

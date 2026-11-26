@@ -8,6 +8,7 @@ using Viper.Areas.Effort.Models.DTOs.Responses;
 using Viper.Areas.Effort.Models.Entities;
 using Viper.Areas.Effort.Services;
 using Viper.Classes.SQLContext;
+using Viper.Models.Courses;
 
 namespace Viper.test.Effort;
 
@@ -47,7 +48,8 @@ public sealed class CourseServiceTests : IDisposable
         _auditServiceMock
             .AddCourseChangeAudit(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<object?>(), Arg.Any<object?>());
 
-        _courseService = new CourseService(_context, _coursesContext, _auditServiceMock, _classificationService, _loggerMock);
+        _courseService = new CourseService(_context, _coursesContext, _auditServiceMock, _classificationService,
+            new CrossListService(_context, _coursesContext, _auditServiceMock, Substitute.For<ILogger<CrossListService>>()), _loggerMock);
     }
 
     public void Dispose()
@@ -138,6 +140,28 @@ public sealed class CourseServiceTests : IDisposable
 
         // Assert
         Assert.Null(course);
+    }
+
+    #endregion
+
+    #region ImportCourseForSelfAsync Tests
+
+    [Fact]
+    public async Task ImportCourseForSelfAsync_ReturnsParent_WhenExistingCourseIsCrossListChild()
+    {
+        // Arrange
+        _context.Courses.AddRange(
+            new EffortCourse { Id = 1, TermCode = 202410, Crn = "11111", SubjCode = "VME", CrseNumb = "200", SeqNumb = "001", Enrollment = 10, Units = 4, CustDept = "VME" },
+            new EffortCourse { Id = 2, TermCode = 202410, Crn = "22222", SubjCode = "PMI", CrseNumb = "200", SeqNumb = "001", Enrollment = 5, Units = 4, CustDept = "PMI" });
+        _context.CourseRelationships.Add(new CourseRelationship { Id = 1, ParentCourseId = 1, ChildCourseId = 2, RelationshipType = "CrossList" });
+        await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await _courseService.ImportCourseForSelfAsync(202410, "22222", ct: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(result.Success);
+        Assert.Equal(1, result.Course?.Id);
     }
 
     #endregion
@@ -609,6 +633,48 @@ public sealed class CourseServiceTests : IDisposable
         Assert.Equal(4, course.Units);
         // DVM is a valid SVM subject code, so it becomes the custodial department directly
         Assert.Equal("DVM", course.CustDept);
+    }
+
+    [Theory]
+    [InlineData("22222", "NPB", "123", true)]
+    [InlineData("11111", "APC", "100", false)]
+    public async Task ImportCourseFromBannerAsync_LinksCrossListPartner(string crn, string subj, string crse, bool importedIsChild)
+    {
+        // Arrange: the partner is already in the term; APC (SVM subject) is always the parent
+        var ct = TestContext.Current.CancellationToken;
+        var (partnerCrn, partnerSubj, partnerCrse) = importedIsChild ? ("11111", "APC", "100") : ("22222", "NPB", "123");
+        _context.Courses.Add(new EffortCourse { Id = 1, TermCode = 202410, Crn = partnerCrn, SubjCode = partnerSubj, CrseNumb = partnerCrse, SeqNumb = "001", Enrollment = 10, Units = 4, CustDept = "APC" });
+        foreach (var (c, s, n) in new[] { ("11111", "APC", "100"), ("22222", "NPB", "123") })
+        {
+            _coursesContext.Baseinfos.Add(new Baseinfo
+            {
+                BaseinfoPkey = c,
+                BaseinfoTermCode = "202410",
+                BaseinfoCrn = c,
+                BaseinfoSubjCode = s,
+                BaseinfoCrseNumb = n,
+                BaseinfoSeqNumb = "001",
+                BaseinfoTitle = "Course",
+                BaseinfoUnitType = "F",
+                BaseinfoUnitLow = 4,
+                BaseinfoUnitHigh = 4,
+                BaseinfoCollCode = "VM",
+                BaseinfoDeptCode = s,
+                BaseinfoXlistFlag = "Y",
+                BaseinfoXlistGroup = "A0"
+            });
+        }
+        await _context.SaveChangesAsync(ct);
+        await _coursesContext.SaveChangesAsync(ct);
+        var bannerCourse = new BannerCourseDto { Crn = crn, SubjCode = subj, CrseNumb = crse, SeqNumb = "001", Enrollment = 20, UnitType = "F", UnitLow = 4, UnitHigh = 4 };
+
+        // Act
+        var course = await _courseService.ImportCourseFromBannerAsync(new ImportCourseRequest { TermCode = 202410, Crn = crn }, bannerCourse, ct);
+
+        // Assert
+        var link = Assert.Single(_context.CourseRelationships.AsNoTracking());
+        Assert.Equal(importedIsChild ? (1, course.Id) : (course.Id, 1), (link.ParentCourseId, link.ChildCourseId));
+        Assert.Equal(importedIsChild ? 1 : null, course.ParentCourseId);
     }
 
     // Note: GetBannerCourseAsync tests are skipped because the method now uses

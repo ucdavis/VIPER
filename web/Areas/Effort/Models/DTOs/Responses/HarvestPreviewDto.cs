@@ -25,6 +25,8 @@ public class HarvestPreviewDto
 
     // Phase 4: PPS faculty with no effort in the phases above
     public List<HarvestPersonPreview> FacultyInstructors { get; set; } = [];
+    // Phase 5: Cross-listed course links from Banner
+    public List<HarvestCrossListPreview> CrossListLinks { get; set; } = [];
 
     // Items that exist but won't be re-imported (will be deleted)
     public List<HarvestPersonPreview> RemovedInstructors { get; set; } = [];
@@ -130,6 +132,18 @@ public class HarvestRecordPreview
     /// False if a matching record (same person, course, effort type) already exists.
     /// </summary>
     public bool IsNew { get; set; }
+}
+
+/// <summary>
+/// A parent/child course link the harvest will create, and why that parent was chosen.
+/// </summary>
+public class HarvestCrossListPreview
+{
+    public int Id { get; set; }
+    public string ParentCourse { get; set; } = string.Empty;
+    public string ChildCourse { get; set; } = string.Empty;
+    public string RelationshipType { get; set; } = string.Empty;
+    public string Reason { get; set; } = string.Empty;
 }
 
 /// <summary>
