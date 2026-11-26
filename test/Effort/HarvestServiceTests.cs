@@ -11,6 +11,7 @@ using Viper.Areas.Effort.Models.Entities;
 using Viper.Areas.Effort.Services;
 using Viper.Areas.Effort.Services.Harvest;
 using Viper.Classes.SQLContext;
+using Viper.Models.Courses;
 using Viper.Models.VIPER;
 
 namespace Viper.test.Effort;
@@ -278,7 +279,7 @@ public sealed class HarvestServiceTests : IDisposable
         // Arrange: R-course whose CREST row has 0 units while Banner lists it at 2 units
         const string crn = "90517";
         var termStr = TestTermCode.ToString();
-        _coursesContext.Baseinfos.Add(new Models.Courses.Baseinfo
+        _coursesContext.Baseinfos.Add(new Baseinfo
         {
             BaseinfoPkey = "BK1",
             BaseinfoTermCode = termStr,
@@ -1226,6 +1227,58 @@ public sealed class HarvestServiceTests : IDisposable
         Assert.Single(result.Warnings);
         Assert.Contains("2 instructors", result.Warnings[0].Details);
         Assert.Contains("3 courses", result.Warnings[0].Details);
+    }
+
+    #endregion
+
+    #region Cross-List Phase Tests
+
+    [Fact]
+    public async Task CrossListPhase_Preview_NamesThePriorTermThatChoseTheParent()
+    {
+        // Arrange: Banner cross-lists EPI 277 with PHR 277, and EPI 277 was the parent last term
+        var ct = TestContext.Current.CancellationToken;
+        const int priorTerm = 202403;
+        foreach (var (crn, subj) in new[] { ("40001", "EPI"), ("40002", "PHR") })
+        {
+            _coursesContext.Baseinfos.Add(new Baseinfo
+            {
+                BaseinfoPkey = crn,
+                BaseinfoTermCode = TestTermCode.ToString(),
+                BaseinfoSubjCode = subj,
+                BaseinfoCrseNumb = "277",
+                BaseinfoSeqNumb = "001",
+                BaseinfoCrn = crn,
+                BaseinfoTitle = "Course",
+                BaseinfoUnitType = "F",
+                BaseinfoCollCode = "VM",
+                BaseinfoDeptCode = subj,
+                BaseinfoXlistFlag = "Y",
+                BaseinfoXlistGroup = "K5"
+            });
+        }
+        _context.CourseRelationships.Add(new CourseRelationship
+        {
+            RelationshipType = "CrossList",
+            ParentCourse = new EffortCourse { Id = 901, Crn = "30001", TermCode = priorTerm, SubjCode = "EPI", CrseNumb = "277", SeqNumb = "001", CustDept = "APC" },
+            ChildCourse = new EffortCourse { Id = 902, Crn = "30002", TermCode = priorTerm, SubjCode = "PHR", CrseNumb = "277", SeqNumb = "001", CustDept = "APC" }
+        });
+        await _coursesContext.SaveChangesAsync(ct);
+        await _context.SaveChangesAsync(ct);
+
+        var context = CreateHarvestContext();
+        context.Preview.NonCrestCourses.Add(new HarvestCoursePreview { Crn = "40001", SubjCode = "EPI", CrseNumb = "277", SeqNumb = "001", Source = EffortConstants.SourceNonCrest });
+        context.Preview.NonCrestCourses.Add(new HarvestCoursePreview { Crn = "40002", SubjCode = "PHR", CrseNumb = "277", SeqNumb = "001", Source = EffortConstants.SourceNonCrest });
+        var phase = new CrossListHarvestPhase(new CrossListService(_context, _coursesContext, _auditServiceMock,
+            Substitute.For<ILogger<CrossListService>>()));
+
+        // Act
+        await phase.GeneratePreviewAsync(context, ct);
+
+        // Assert
+        var link = Assert.Single(context.Preview.CrossListLinks);
+        Assert.Equal(("EPI 277-001", "PHR 277-001", $"Parent in Term {priorTerm}"),
+            (link.ParentCourse, link.ChildCourse, link.Reason));
     }
 
     #endregion

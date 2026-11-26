@@ -16,10 +16,15 @@ namespace Viper.Areas.Effort.Services;
 /// </summary>
 public class CourseService : ICourseService
 {
+    /// <summary>Cross-list warning for callers who may not see other departments' effort details.</summary>
+    private const string CrossListReviewNotice = "Some effort on the cross-listed courses differs from the parent course and needs staff review.";
+
     private readonly EffortDbContext _context;
     private readonly CoursesContext _coursesContext;
     private readonly IEffortAuditService _auditService;
     private readonly ICourseClassificationService _classificationService;
+    private readonly ICrossListService _crossListService;
+    private readonly IEffortPermissionService _permissionService;
     private readonly ILogger<CourseService> _logger;
 
     // Department resolution delegated to CustodialDepartmentResolver
@@ -29,12 +34,16 @@ public class CourseService : ICourseService
         CoursesContext coursesContext,
         IEffortAuditService auditService,
         ICourseClassificationService classificationService,
+        ICrossListService crossListService,
+        IEffortPermissionService permissionService,
         ILogger<CourseService> logger)
     {
         _context = context;
         _coursesContext = coursesContext;
         _auditService = auditService;
         _classificationService = classificationService;
+        _crossListService = crossListService;
+        _permissionService = permissionService;
         _logger = logger;
     }
 
@@ -201,7 +210,11 @@ public class CourseService : ICourseService
             && (trimmed.Length == 3 || !char.IsDigit(trimmed[3]));
     }
 
-    public async Task<CourseDto> ImportCourseFromBannerAsync(ImportCourseRequest request, BannerCourseDto bannerCourse, CancellationToken ct = default)
+    public Task<CourseDto> ImportCourseFromBannerAsync(ImportCourseRequest request, BannerCourseDto bannerCourse, CancellationToken ct = default) =>
+        ImportCourseFromBannerAsync(request, bannerCourse, selfImport: false, ct);
+
+    private async Task<CourseDto> ImportCourseFromBannerAsync(ImportCourseRequest request, BannerCourseDto bannerCourse,
+        bool selfImport, CancellationToken ct)
     {
         // Determine units - controller has validated units are in range if variable
         var isVariable = bannerCourse.UnitType == "V";
@@ -242,12 +255,27 @@ public class CourseService : ICourseService
             CustDept = custDept
         };
 
+        // One transaction so a failed link does not leave an unlinked course that a retry would accept.
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await PersistNewCourseAsync(course, ct);
+
+        // A course imported after the harvest still needs its cross-list link, unless the caller cannot edit
+        // the term: linking can move or remove existing effort.
+        var crossLists = await _permissionService.IsTermEditableAsync(course.TermCode, ct)
+            ? await _crossListService.ApplyAsync(course.TermCode, course.Crn.Trim(), selfImport, ct)
+            : new CrossListResult([], []);
+        await transaction.CommitAsync(ct);
+        var parentCourseId = crossLists.Links.Find(l => l.Child.Id == course.Id)?.Parent.Id;
 
         _logger.LogInformation("Imported course {SubjCode} {CrseNumb}-{SeqNumb} (CRN: {Crn}) for term {TermCode}",
             LogSanitizer.SanitizeId(course.SubjCode), LogSanitizer.SanitizeId(course.CrseNumb), LogSanitizer.SanitizeId(course.SeqNumb), LogSanitizer.SanitizeId(course.Crn), course.TermCode);
 
-        return ToDto(course);
+        var dto = ToDto(course, parentCourseId);
+        // Conflicts name instructors on child courses that may sit in departments the caller cannot view
+        dto.CrossListWarnings = crossLists.Conflicts.Count == 0 || await _permissionService.HasFullAccessAsync(ct)
+            ? crossLists.Conflicts
+            : [CrossListReviewNotice];
+        return dto;
     }
 
     public async Task<CourseDto> CreateCourseAsync(CreateCourseRequest request, CancellationToken ct = default)
@@ -278,7 +306,10 @@ public class CourseService : ICourseService
     /// </summary>
     private async Task PersistNewCourseAsync(EffortCourse course, CancellationToken ct)
     {
-        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+        // Join the caller's transaction when there is one.
+        await using var transaction = _context.Database.CurrentTransaction == null
+            ? await _context.Database.BeginTransactionAsync(ct)
+            : null;
 
         _context.Courses.Add(course);
         await _context.SaveChangesAsync(ct);
@@ -296,7 +327,10 @@ public class CourseService : ICourseService
                 course.CustDept
             });
         await _context.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        if (transaction != null)
+        {
+            await transaction.CommitAsync(ct);
+        }
     }
 
     public async Task<CourseDto?> UpdateCourseAsync(int courseId, UpdateCourseRequest request, CancellationToken ct = default)
@@ -500,7 +534,7 @@ public class CourseService : ICourseService
             if (existingCourse != null)
             {
                 _logger.LogDebug("Course {Crn} already exists for term {TermCode}", LogSanitizer.SanitizeId(crnTrimmed), termCode);
-                return ImportCourseForSelfResult.SuccessExisting(ToDto(existingCourse));
+                return ImportCourseForSelfResult.SuccessExisting(await GetEffortCourseAsync(ToDto(existingCourse), ct));
             }
         }
 
@@ -536,18 +570,34 @@ public class CourseService : ICourseService
                                        && c.Units == finalUnits, ct);
             if (existingWithUnits != null)
             {
-                return ImportCourseForSelfResult.SuccessExisting(ToDto(existingWithUnits));
+                return ImportCourseForSelfResult.SuccessExisting(await GetEffortCourseAsync(ToDto(existingWithUnits), ct));
             }
         }
 
         // Import the course
         var importRequest = new ImportCourseRequest { TermCode = termCode, Crn = crnTrimmed, Units = finalUnits };
-        var importedCourse = await ImportCourseFromBannerAsync(importRequest, bannerCourse, ct);
+        var importedCourse = await ImportCourseFromBannerAsync(importRequest, bannerCourse, selfImport: true, ct);
 
         _logger.LogInformation("Self-imported course {Crn} for term {TermCode}",
             LogSanitizer.SanitizeId(crnTrimmed), termCode);
 
-        return ImportCourseForSelfResult.SuccessNew(importedCourse);
+        var effortCourse = await GetEffortCourseAsync(importedCourse, ct);
+        effortCourse.CrossListWarnings = importedCourse.CrossListWarnings;
+        return ImportCourseForSelfResult.SuccessNew(effortCourse);
+    }
+
+    /// <summary>
+    /// Effort goes on the parent, so hand back the parent when the course is a cross-list child.
+    /// </summary>
+    private async Task<CourseDto> GetEffortCourseAsync(CourseDto course, CancellationToken ct)
+    {
+        var parentId = course.ParentCourseId ?? await _context.CourseRelationships
+            .AsNoTracking()
+            .Where(r => r.ChildCourseId == course.Id)
+            .Select(r => (int?)r.ParentCourseId)
+            .FirstOrDefaultAsync(ct);
+
+        return parentId is { } id ? await GetCourseAsync(id, ct) ?? course : course;
     }
 
     /// <inheritdoc />

@@ -244,147 +244,64 @@
                         </q-item-section>
                     </template>
                     <q-card-section class="q-pt-none">
-                        <!-- For Open terms: show split view with Needs Follow-up vs On Track -->
-                        <template v-if="isTermOpen">
-                            <!-- Needs Follow-up Section -->
-                            <template v-if="needsFollowupDepts.length > 0">
-                                <div class="text-subtitle2 text-negative q-mb-sm">
-                                    <q-icon
-                                        name="warning"
-                                        class="q-mr-xs"
-                                    />
-                                    Needs Follow-up (&lt;80% verified)
-                                </div>
-                                <div class="row q-col-gutter-sm q-mb-md">
-                                    <div
-                                        v-for="dept in needsFollowupDepts"
-                                        :key="dept.departmentCode"
-                                        class="col-12 col-md-6 col-lg-4"
-                                    >
-                                        <div
-                                            class="dept-row dept-row--clickable"
-                                            :class="{ 'dept-row--no-dept': isNoDept(dept) }"
-                                            role="button"
-                                            tabindex="0"
-                                            :aria-label="`View ${getDeptDisplayName(dept)} instructors`"
-                                            @click="navigateToDepartment(dept.departmentCode)"
-                                            @keyup.enter="navigateToDepartment(dept.departmentCode)"
-                                            @keydown.space.prevent="navigateToDepartment(dept.departmentCode)"
-                                        >
-                                            <div class="dept-name text-truncate">
-                                                {{ getDeptDisplayName(dept) }}
-                                            </div>
-                                            <div class="dept-stats">
-                                                <span class="dept-percent text-caption">
-                                                    {{ dept.verificationPercent }}%
-                                                </span>
-                                                <q-linear-progress
-                                                    :value="dept.verificationPercent / 100"
-                                                    color="negative"
-                                                    size="8px"
-                                                    class="dept-bar"
-                                                    rounded
-                                                    :aria-label="dept.departmentName + ' verification progress'"
-                                                />
-                                                <span class="dept-count text-caption text-grey-7">
-                                                    ({{ dept.verifiedInstructors }}/{{ dept.totalInstructors }})
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </template>
-
-                            <!-- On Track Section -->
-                            <template v-if="onTrackDepts.length > 0">
-                                <div class="text-subtitle2 text-positive q-mb-sm">
-                                    <q-icon
-                                        name="check_circle"
-                                        class="q-mr-xs"
-                                    />
-                                    On Track (&ge;80% verified)
-                                </div>
-                                <div class="row q-col-gutter-sm">
-                                    <div
-                                        v-for="dept in onTrackDepts"
-                                        :key="dept.departmentCode"
-                                        class="col-12 col-md-6 col-lg-4"
-                                    >
-                                        <div
-                                            class="dept-row dept-row--clickable"
-                                            :class="{ 'dept-row--no-dept': isNoDept(dept) }"
-                                            role="button"
-                                            tabindex="0"
-                                            :aria-label="`View ${getDeptDisplayName(dept)} instructors`"
-                                            @click="navigateToDepartment(dept.departmentCode)"
-                                            @keyup.enter="navigateToDepartment(dept.departmentCode)"
-                                            @keydown.space.prevent="navigateToDepartment(dept.departmentCode)"
-                                        >
-                                            <div class="dept-name text-truncate">
-                                                {{ getDeptDisplayName(dept) }}
-                                            </div>
-                                            <div class="dept-stats">
-                                                <span class="dept-percent text-caption">
-                                                    {{ dept.verificationPercent }}%
-                                                </span>
-                                                <q-linear-progress
-                                                    :value="dept.verificationPercent / 100"
-                                                    color="positive"
-                                                    size="8px"
-                                                    class="dept-bar"
-                                                    rounded
-                                                    :aria-label="dept.departmentName + ' verification progress'"
-                                                />
-                                                <span class="dept-count text-caption text-grey-7">
-                                                    ({{ dept.verifiedInstructors }}/{{ dept.totalInstructors }})
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </template>
-                        </template>
-
-                        <!-- For Closed terms: show all departments sorted by verification % descending -->
-                        <template v-else>
-                            <div class="row q-col-gutter-sm">
+                        <template
+                            v-for="group in verificationGroups"
+                            :key="group.key"
+                        >
+                            <template v-if="group.departments.length > 0">
                                 <div
-                                    v-for="dept in sortedDepartments"
-                                    :key="dept.departmentCode"
-                                    class="col-12 col-md-6 col-lg-4"
+                                    v-if="group.title"
+                                    class="text-subtitle2 q-mb-sm"
+                                    :class="`text-${group.color}`"
+                                >
+                                    <q-icon
+                                        :name="group.icon"
+                                        class="q-mr-xs"
+                                    />
+                                    {{ group.title }}
+                                </div>
+                                <div
+                                    class="row q-col-gutter-sm"
+                                    :class="{ 'q-mb-md': group.key === 'needsFollowup' }"
                                 >
                                     <div
-                                        class="dept-row dept-row--clickable"
-                                        :class="{ 'dept-row--no-dept': isNoDept(dept) }"
-                                        role="button"
-                                        tabindex="0"
-                                        :aria-label="`View ${getDeptDisplayName(dept)} instructors`"
-                                        @click="navigateToDepartment(dept.departmentCode)"
-                                        @keyup.enter="navigateToDepartment(dept.departmentCode)"
-                                        @keydown.space.prevent="navigateToDepartment(dept.departmentCode)"
+                                        v-for="dept in group.departments"
+                                        :key="dept.departmentCode"
+                                        class="col-12 col-md-6 col-lg-4"
                                     >
-                                        <div class="dept-name text-truncate">
-                                            {{ getDeptDisplayName(dept) }}
-                                        </div>
-                                        <div class="dept-stats">
-                                            <span class="dept-percent text-caption">
-                                                {{ dept.verificationPercent }}%
-                                            </span>
-                                            <q-linear-progress
-                                                :value="dept.verificationPercent / 100"
-                                                :color="getProgressColor(dept.verificationPercent)"
-                                                size="8px"
-                                                class="dept-bar"
-                                                rounded
-                                                :aria-label="dept.departmentName + ' verification progress'"
-                                            />
-                                            <span class="dept-count text-caption text-grey-7">
-                                                ({{ dept.verifiedInstructors }}/{{ dept.totalInstructors }})
-                                            </span>
+                                        <div
+                                            class="dept-row dept-row--clickable"
+                                            :class="{ 'dept-row--no-dept': isNoDept(dept) }"
+                                            role="button"
+                                            tabindex="0"
+                                            :aria-label="`View ${getDeptDisplayName(dept)} instructors`"
+                                            @click="navigateToDepartment(dept.departmentCode)"
+                                            @keyup.enter="navigateToDepartment(dept.departmentCode)"
+                                            @keydown.space.prevent="navigateToDepartment(dept.departmentCode)"
+                                        >
+                                            <div class="dept-name text-truncate">
+                                                {{ getDeptDisplayName(dept) }}
+                                            </div>
+                                            <div class="dept-stats">
+                                                <span class="dept-percent text-caption">
+                                                    {{ dept.verificationPercent }}%
+                                                </span>
+                                                <q-linear-progress
+                                                    :value="dept.verificationPercent / 100"
+                                                    :color="group.color ?? getProgressColor(dept.verificationPercent)"
+                                                    size="8px"
+                                                    class="dept-bar"
+                                                    rounded
+                                                    :aria-label="dept.departmentName + ' verification progress'"
+                                                />
+                                                <span class="dept-count text-caption text-grey-7">
+                                                    ({{ dept.verifiedInstructors }}/{{ dept.totalInstructors }})
+                                                </span>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
-                            </div>
+                            </template>
                         </template>
                     </q-card-section>
                 </q-expansion-item>
@@ -507,352 +424,75 @@
                             v-else
                             class="alert-sections"
                         >
-                            <!-- Unknown Department (High Priority) -->
-                            <q-expansion-item
-                                v-if="noDeptAlerts.length > 0"
+                            <AlertGroup
                                 v-model="expandedSections.noDept"
-                                dense
-                                header-class="text-negative"
-                            >
-                                <template #header>
-                                    <q-item-section side>
-                                        <q-icon
-                                            name="domain_disabled"
-                                            color="negative"
-                                        />
-                                    </q-item-section>
-                                    <q-item-section> Unknown Department ({{ noDeptAlerts.length }}) </q-item-section>
-                                </template>
-                                <q-list
-                                    dense
-                                    separator
-                                    class="q-ml-lg"
-                                >
-                                    <q-item
-                                        v-for="alert in noDeptAlerts"
-                                        :key="`${alert.alertType}-${alert.entityId}`"
-                                        :class="{ 'bg-grey-2': alert.status !== 'Active' }"
-                                    >
-                                        <q-item-section>
-                                            <q-item-label>
-                                                {{ alert.entityName }}
-                                                <StatusBadge
-                                                    v-if="alert.status === 'Ignored'"
-                                                    color="grey-5"
-                                                    class="q-ml-sm"
-                                                >
-                                                    Ignored<template v-if="alert.reviewedBy">
-                                                        by {{ alert.reviewedBy }}</template
-                                                    >
-                                                </StatusBadge>
-                                            </q-item-label>
-                                            <q-item-label caption>{{ alert.description }}</q-item-label>
-                                        </q-item-section>
-                                        <q-item-section side>
-                                            <div class="row q-gutter-xs">
-                                                <q-btn
-                                                    v-if="alert.status === 'Active'"
-                                                    flat
-                                                    dense
-                                                    size="sm"
-                                                    label="Edit/Review"
-                                                    color="primary"
-                                                    @click="navigateToEdit(alert)"
-                                                />
-                                                <q-btn
-                                                    v-if="alert.status === 'Active'"
-                                                    flat
-                                                    dense
-                                                    size="sm"
-                                                    label="Ignore"
-                                                    color="grey-8"
-                                                    @click="ignoreAlert(alert)"
-                                                />
-                                            </div>
-                                        </q-item-section>
-                                    </q-item>
-                                </q-list>
-                            </q-expansion-item>
-
-                            <!-- Zero Hours Assigned -->
-                            <q-expansion-item
-                                v-if="zeroHoursAlerts.length > 0"
+                                :alerts="noDeptAlerts"
+                                title="Unknown Department"
+                                icon="domain_disabled"
+                                color="negative"
+                                @edit="navigateToEdit"
+                                @ignore="ignoreAlert"
+                            />
+                            <AlertGroup
                                 v-model="expandedSections.zeroHours"
-                                dense
-                                header-class="text-warning"
-                            >
-                                <template #header>
-                                    <q-item-section side>
-                                        <q-icon
-                                            name="timer_off"
-                                            color="warning"
-                                        />
-                                    </q-item-section>
-                                    <q-item-section>
-                                        Zero Hours Assigned ({{ zeroHoursAlerts.length }})
-                                    </q-item-section>
-                                </template>
-                                <q-list
-                                    dense
-                                    separator
-                                    class="q-ml-lg"
-                                >
-                                    <q-item
-                                        v-for="alert in zeroHoursAlerts"
-                                        :key="`${alert.alertType}-${alert.entityId}`"
-                                        :class="{ 'bg-grey-2': alert.status !== 'Active' }"
-                                    >
-                                        <q-item-section>
-                                            <q-item-label>
-                                                {{ alert.entityName }}
-                                                <StatusBadge
-                                                    v-if="alert.status === 'Ignored'"
-                                                    color="grey-5"
-                                                    class="q-ml-sm"
-                                                >
-                                                    Ignored<template v-if="alert.reviewedBy">
-                                                        by {{ alert.reviewedBy }}</template
-                                                    >
-                                                </StatusBadge>
-                                            </q-item-label>
-                                            <q-item-label caption
-                                                >{{ alert.description }} ({{ alert.recordCount }}
-                                                {{ inflect("record", alert.recordCount) }})</q-item-label
-                                            >
-                                        </q-item-section>
-                                        <q-item-section side>
-                                            <div class="row q-gutter-xs">
-                                                <q-btn
-                                                    v-if="alert.status === 'Active'"
-                                                    flat
-                                                    dense
-                                                    size="sm"
-                                                    label="Edit/Review"
-                                                    color="primary"
-                                                    @click="navigateToEdit(alert)"
-                                                />
-                                                <q-btn
-                                                    v-if="alert.status === 'Active'"
-                                                    flat
-                                                    dense
-                                                    size="sm"
-                                                    label="Ignore"
-                                                    color="grey-8"
-                                                    @click="ignoreAlert(alert)"
-                                                />
-                                            </div>
-                                        </q-item-section>
-                                    </q-item>
-                                </q-list>
-                            </q-expansion-item>
-
-                            <!-- No Effort Records -->
-                            <q-expansion-item
-                                v-if="noRecordsAlerts.length > 0"
+                                :alerts="zeroHoursAlerts"
+                                title="Zero Hours Assigned"
+                                icon="timer_off"
+                                color="warning"
+                                show-record-count
+                                @edit="navigateToEdit"
+                                @ignore="ignoreAlert"
+                            />
+                            <AlertGroup
                                 v-model="expandedSections.noRecords"
-                                dense
-                                header-class="text-warning"
-                            >
-                                <template #header>
-                                    <q-item-section side>
-                                        <q-icon
-                                            name="warning"
-                                            color="warning"
-                                        />
-                                    </q-item-section>
-                                    <q-item-section>
-                                        Instructors with No Effort Records ({{ noRecordsAlerts.length }})
-                                    </q-item-section>
-                                </template>
-                                <q-list
-                                    dense
-                                    separator
-                                    class="q-ml-lg"
-                                >
-                                    <q-item
-                                        v-for="alert in noRecordsAlerts"
-                                        :key="`${alert.alertType}-${alert.entityId}`"
-                                        :class="{ 'bg-grey-2': alert.status !== 'Active' }"
-                                    >
-                                        <q-item-section>
-                                            <q-item-label>
-                                                {{ alert.entityName }}
-                                                <StatusBadge
-                                                    v-if="alert.status === 'Ignored'"
-                                                    color="grey-5"
-                                                    class="q-ml-sm"
-                                                >
-                                                    Ignored<template v-if="alert.reviewedBy">
-                                                        by {{ alert.reviewedBy }}</template
-                                                    >
-                                                </StatusBadge>
-                                            </q-item-label>
-                                            <q-item-label caption>{{ alert.description }}</q-item-label>
-                                        </q-item-section>
-                                        <q-item-section side>
-                                            <div class="row q-gutter-xs">
-                                                <q-btn
-                                                    v-if="alert.status === 'Active'"
-                                                    flat
-                                                    dense
-                                                    size="sm"
-                                                    label="Edit/Review"
-                                                    color="primary"
-                                                    @click="navigateToEdit(alert)"
-                                                />
-                                                <q-btn
-                                                    v-if="alert.status === 'Active'"
-                                                    flat
-                                                    dense
-                                                    size="sm"
-                                                    label="Ignore"
-                                                    color="grey-8"
-                                                    @click="ignoreAlert(alert)"
-                                                />
-                                            </div>
-                                        </q-item-section>
-                                    </q-item>
-                                </q-list>
-                            </q-expansion-item>
-
-                            <!-- Courses with No Instructors -->
-                            <q-expansion-item
-                                v-if="noInstructorsAlerts.length > 0"
-                                id="no-instructors-alerts"
+                                :alerts="noRecordsAlerts"
+                                title="Instructors with No Effort Records"
+                                icon="warning"
+                                color="warning"
+                                @edit="navigateToEdit"
+                                @ignore="ignoreAlert"
+                            />
+                            <AlertGroup
                                 v-model="expandedSections.noInstructors"
-                                dense
-                                header-class="text-warning"
-                            >
-                                <template #header>
-                                    <q-item-section side>
-                                        <q-icon
-                                            name="school"
-                                            color="warning"
-                                        />
-                                    </q-item-section>
-                                    <q-item-section>
-                                        Courses with No Instructors ({{ noInstructorsAlerts.length }})
-                                    </q-item-section>
-                                </template>
-                                <q-list
-                                    dense
-                                    separator
-                                    class="q-ml-lg"
-                                >
-                                    <q-item
-                                        v-for="alert in noInstructorsAlerts"
-                                        :key="`${alert.alertType}-${alert.entityId}`"
-                                        :class="{ 'bg-grey-2': alert.status !== 'Active' }"
-                                    >
-                                        <q-item-section>
-                                            <q-item-label>
-                                                {{ alert.entityName }}
-                                                <StatusBadge
-                                                    v-if="alert.status === 'Ignored'"
-                                                    color="grey-5"
-                                                    class="q-ml-sm"
-                                                >
-                                                    Ignored<template v-if="alert.reviewedBy">
-                                                        by {{ alert.reviewedBy }}</template
-                                                    >
-                                                </StatusBadge>
-                                            </q-item-label>
-                                            <q-item-label caption>{{ alert.description }}</q-item-label>
-                                        </q-item-section>
-                                        <q-item-section side>
-                                            <div class="row q-gutter-xs">
-                                                <q-btn
-                                                    v-if="alert.status === 'Active'"
-                                                    flat
-                                                    dense
-                                                    size="sm"
-                                                    label="Edit/Review"
-                                                    color="primary"
-                                                    @click="navigateToEdit(alert)"
-                                                />
-                                                <q-btn
-                                                    v-if="alert.status === 'Active'"
-                                                    flat
-                                                    dense
-                                                    size="sm"
-                                                    label="Ignore"
-                                                    color="grey-8"
-                                                    @click="ignoreAlert(alert)"
-                                                />
-                                            </div>
-                                        </q-item-section>
-                                    </q-item>
-                                </q-list>
-                            </q-expansion-item>
-
-                            <!-- Verification Overdue (only for open terms) -->
-                            <q-expansion-item
-                                v-if="notVerifiedAlerts.length > 0"
+                                :alerts="noInstructorsAlerts"
+                                title="Courses with No Instructors"
+                                icon="school"
+                                color="warning"
+                                id="no-instructors-alerts"
+                                @edit="navigateToEdit"
+                                @ignore="ignoreAlert"
+                            />
+                            <AlertGroup
                                 v-model="expandedSections.notVerified"
-                                dense
-                                header-class="text-info"
-                            >
-                                <template #header>
-                                    <q-item-section side>
-                                        <q-icon
-                                            name="schedule"
-                                            color="info"
-                                        />
-                                    </q-item-section>
-                                    <q-item-section>
-                                        Verification Overdue ({{ notVerifiedAlerts.length }})
-                                    </q-item-section>
-                                </template>
-                                <q-list
-                                    dense
-                                    separator
-                                    class="q-ml-lg"
-                                >
-                                    <q-item
-                                        v-for="alert in notVerifiedAlerts"
-                                        :key="`${alert.alertType}-${alert.entityId}`"
-                                        :class="{ 'bg-grey-2': alert.status !== 'Active' }"
-                                    >
-                                        <q-item-section>
-                                            <q-item-label>
-                                                {{ alert.entityName }}
-                                                <StatusBadge
-                                                    v-if="alert.status === 'Ignored'"
-                                                    color="grey-5"
-                                                    class="q-ml-sm"
-                                                >
-                                                    Ignored<template v-if="alert.reviewedBy">
-                                                        by {{ alert.reviewedBy }}</template
-                                                    >
-                                                </StatusBadge>
-                                            </q-item-label>
-                                            <q-item-label caption>{{ alert.description }}</q-item-label>
-                                        </q-item-section>
-                                        <q-item-section side>
-                                            <div class="row q-gutter-xs">
-                                                <q-btn
-                                                    v-if="alert.status === 'Active'"
-                                                    flat
-                                                    dense
-                                                    size="sm"
-                                                    label="View"
-                                                    color="primary"
-                                                    @click="navigateToEdit(alert)"
-                                                />
-                                                <q-btn
-                                                    v-if="alert.status === 'Active'"
-                                                    flat
-                                                    dense
-                                                    size="sm"
-                                                    label="Ignore"
-                                                    color="grey-8"
-                                                    @click="ignoreAlert(alert)"
-                                                />
-                                            </div>
-                                        </q-item-section>
-                                    </q-item>
-                                </q-list>
-                            </q-expansion-item>
+                                :alerts="notVerifiedAlerts"
+                                title="Verification Overdue"
+                                icon="schedule"
+                                color="info"
+                                :dense="false"
+                                action-label="View"
+                                @edit="navigateToEdit"
+                                @ignore="ignoreAlert"
+                            />
+                            <AlertGroup
+                                v-model="expandedSections.crossListChildEffort"
+                                :alerts="crossListChildEffortAlerts"
+                                title="Cross-List Review: Effort on Child Courses"
+                                icon="call_split"
+                                color="negative"
+                                show-record-count
+                                @edit="navigateToEdit"
+                                @ignore="ignoreAlert"
+                            />
+                            <AlertGroup
+                                v-model="expandedSections.crossListSelfImport"
+                                :alerts="crossListSelfImportAlerts"
+                                title="Cross-List Review: Instructor Self-Imports"
+                                icon="link"
+                                color="warning"
+                                show-record-count
+                                @edit="navigateToEdit"
+                                @ignore="ignoreAlert"
+                            />
                         </div>
                     </q-card-section>
                 </q-expansion-item>
@@ -946,10 +586,11 @@
 import { ref, computed, watch, nextTick } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import { useQuasar } from "quasar"
+import { inflect } from "inflection"
 import { dashboardService } from "../services/dashboard-service"
 import type { DashboardStatsDto, DepartmentVerificationDto, EffortChangeAlertDto, RecentChangeDto } from "../types"
 import StatusBadge from "@/components/StatusBadge.vue"
-import { inflect } from "inflection"
+import AlertGroup from "../components/AlertGroup.vue"
 
 const $q = useQuasar()
 const route = useRoute()
@@ -970,6 +611,8 @@ const expandedSections = ref({
     noInstructors: false,
     noRecords: false,
     notVerified: false,
+    crossListChildEffort: false,
+    crossListSelfImport: false,
 })
 const sectionExpanded = ref({
     departments: true,
@@ -998,6 +641,37 @@ const sortedDepartments = computed(() =>
     }),
 )
 
+type VerificationGroup = {
+    key: string
+    departments: DepartmentVerificationDto[]
+    title?: string
+    icon?: string
+    color?: string
+}
+
+const verificationGroups = computed<VerificationGroup[]>(() => {
+    if (!isTermOpen.value) {
+        return [{ key: "all", departments: sortedDepartments.value }]
+    }
+
+    return [
+        {
+            key: "needsFollowup",
+            title: "Needs Follow-up (<80% verified)",
+            icon: "warning",
+            color: "negative",
+            departments: needsFollowupDepts.value,
+        },
+        {
+            key: "onTrack",
+            title: "On Track (≥80% verified)",
+            icon: "check_circle",
+            color: "positive",
+            departments: onTrackDepts.value,
+        },
+    ]
+})
+
 const visibleAlerts = computed(() => {
     if (showIgnoredAlerts.value) {
         return alerts.value
@@ -1019,6 +693,14 @@ const zeroHoursAlerts = computed(() => visibleAlerts.value.filter((a) => a.alert
 const noRecordsAlerts = computed(() => visibleAlerts.value.filter((a) => a.alertType === "NoRecords"))
 
 const noInstructorsAlerts = computed(() => visibleAlerts.value.filter((a) => a.alertType === "NoInstructors"))
+
+const crossListChildEffortAlerts = computed(() =>
+    visibleAlerts.value.filter((a) => a.alertType === "CrossListChildEffort"),
+)
+
+const crossListSelfImportAlerts = computed(() =>
+    visibleAlerts.value.filter((a) => a.alertType === "CrossListSelfImport"),
+)
 
 // Only show verification overdue alerts for open terms - they're not actionable for closed terms
 const notVerifiedAlerts = computed(() => {
@@ -1066,16 +748,13 @@ function getTermDuration(openedDate: string, closedDate: string): string {
     const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
 
     if (diffDays < 7) {
-        return `${diffDays} day${diffDays !== 1 ? "s" : ""}`
+        return `${diffDays} ${inflect("day", diffDays)}`
     }
 
     const weeks = Math.floor(diffDays / 7)
     const remainingDays = diffDays % 7
-
-    if (remainingDays === 0) {
-        return `${weeks} week${weeks !== 1 ? "s" : ""}`
-    }
-    return `${weeks} week${weeks !== 1 ? "s" : ""}, ${remainingDays} day${remainingDays !== 1 ? "s" : ""}`
+    const weekLabel = `${weeks} ${inflect("week", weeks)}`
+    return remainingDays === 0 ? weekLabel : `${weekLabel}, ${remainingDays} ${inflect("day", remainingDays)}`
 }
 
 function getChangeIcon(action: string): string {
@@ -1122,21 +801,18 @@ function getTermStatusColor(status: string | undefined): string {
     }
 }
 
+const alertIcons = new Map([
+    ["NoRecords", "warning"],
+    ["NoInstructors", "school"],
+    ["NotVerified", "schedule"],
+    ["NoDepartment", "domain_disabled"],
+    ["CrossListChildEffort", "call_split"],
+    ["CrossListSelfImport", "link"],
+    ["ZeroHours", "timer_off"],
+])
+
 function getAlertIcon(alert: EffortChangeAlertDto): string {
-    switch (alert.alertType) {
-        case "NoRecords":
-            return "warning"
-        case "NoInstructors":
-            return "school"
-        case "NotVerified":
-            return "schedule"
-        case "NoDepartment":
-            return "domain_disabled"
-        case "ZeroHours":
-            return "timer_off"
-        default:
-            return "error"
-    }
+    return alertIcons.get(alert.alertType) ?? "error"
 }
 
 function getAlertColor(alert: EffortChangeAlertDto): string {

@@ -15,6 +15,8 @@ type CourseDto = {
     custDept: string
     /** Parent course ID if this course is linked as a child. Null/undefined if not a child. */
     parentCourseId?: number | null
+    /** Child effort an import left in place because it differs from the cross-list parent's. */
+    crossListWarnings?: string[]
     // Course classification flags for effort type filtering
     /** True if this is the generic auto-generated R-course (CRN = "RESID"). */
     isGenericRCourse: boolean

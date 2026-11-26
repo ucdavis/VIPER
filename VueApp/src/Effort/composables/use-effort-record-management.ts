@@ -1,5 +1,6 @@
 import { ref } from "vue"
 import { useQuasar } from "quasar"
+import { useRouter } from "vue-router"
 import { recordService } from "../services/record-service"
 import type { InstructorEffortRecordDto } from "../types"
 
@@ -14,6 +15,7 @@ type ReloadCallback = () => Promise<void>
  */
 function useEffortRecordManagement(reloadData: ReloadCallback) {
     const $q = useQuasar()
+    const router = useRouter()
 
     // Dialog state
     const showAddDialog = ref(false)
@@ -66,7 +68,14 @@ function useEffortRecordManagement(reloadData: ReloadCallback) {
         await safeReload()
     }
 
-    function onCourseImported(courseId: number) {
+    async function onCourseImported(courseId: number) {
+        const importRoute = router.currentRoute.value
+        // Cross-list reconciliation can move effort and clear verification even if no record is added
+        await safeReload()
+        if (router.currentRoute.value !== importRoute) {
+            return
+        }
+        // Opened after the reload so a slower reload cannot overwrite a record added in the dialog
         preSelectedCourseId.value = courseId
         showAddDialog.value = true
     }
