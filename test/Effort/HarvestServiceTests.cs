@@ -349,7 +349,7 @@ public sealed class HarvestServiceTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         IReadOnlySet<string> cahfsIds = new HashSet<string>(hasCahfsJob ? ["00193236"] : []);
         _instructorServiceMock
-            .GetCahfsMothraIdsAsync(TestTermCode, Arg.Any<CancellationToken>())
+            .GetCahfsMothraIdsAsync(null, TestTermCode, Arg.Any<CancellationToken>())
             .Returns(cahfsIds);
         var context = CreateHarvestContext();
         context.Preview.NonCrestInstructors.Add(new HarvestPersonPreview
@@ -379,7 +379,7 @@ public sealed class HarvestServiceTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         IReadOnlySet<string> cahfsIds = new HashSet<string> { "00193236" };
         _instructorServiceMock
-            .GetCahfsMothraIdsAsync(TestTermCode, Arg.Any<CancellationToken>())
+            .GetCahfsMothraIdsAsync(null, TestTermCode, Arg.Any<CancellationToken>())
             .Returns(cahfsIds);
         var context = CreateHarvestContext();
         context.Preview.NonCrestInstructors.Add(new HarvestPersonPreview { MothraId = "00193236", PersonId = 25756, FirstName = "Linda", LastName = "Barter", Department = "VSR" });
@@ -389,7 +389,7 @@ public sealed class HarvestServiceTests : IDisposable
         await new NonCrestHarvestPhase().ExecuteAsync(context, ct);
 
         // Assert
-        await _instructorServiceMock.Received(1).GetCahfsMothraIdsAsync(TestTermCode, Arg.Any<CancellationToken>());
+        await _instructorServiceMock.Received(1).GetCahfsMothraIdsAsync(null, TestTermCode, Arg.Any<CancellationToken>());
         Assert.Equal(EffortConstants.CahfsReportUnit, _context.Persons.Local.Single(p => p.PersonId == 25756).ReportUnit);
         Assert.Null(_context.Persons.Local.Single(p => p.PersonId == 25757).ReportUnit);
     }
@@ -541,7 +541,7 @@ public sealed class HarvestServiceTests : IDisposable
         // Arrange
         var ct = TestContext.Current.CancellationToken;
         IReadOnlySet<string> cahfsIds = new HashSet<string> { "00000002" };
-        _instructorServiceMock.GetCahfsMothraIdsAsync(TestTermCode, Arg.Any<CancellationToken>()).Returns(cahfsIds);
+        _instructorServiceMock.GetCahfsMothraIdsAsync(null, TestTermCode, Arg.Any<CancellationToken>()).Returns(cahfsIds);
         var context = CreateHarvestContext();
         context.Preview.FacultyInstructors.Add(new HarvestPersonPreview
         {
@@ -727,7 +727,7 @@ public sealed class HarvestServiceTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         const int semesterTerm = 202409;
         IReadOnlySet<string> cahfsIds = new HashSet<string>();
-        _instructorServiceMock.GetCahfsMothraIdsAsync(semesterTerm, Arg.Any<CancellationToken>()).Returns(cahfsIds);
+        _instructorServiceMock.GetCahfsMothraIdsAsync(null, semesterTerm, Arg.Any<CancellationToken>()).Returns(cahfsIds);
         var context = CreateHarvestContext(semesterTerm);
         context.Preview.ClinicalInstructors.Add(new HarvestPersonPreview
         {

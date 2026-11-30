@@ -198,19 +198,26 @@ public class ClinicalImportService : IClinicalImportService
         var uniqueMothraIds = sourceData.Select(s => s.MothraId).Distinct().ToList();
         var validation = await ValidateImportableInstructorsAsync(uniqueMothraIds, termCode, ct);
 
-        // Execution also imports for anyone already in the term, valid AAUD data or not
-        // (EnsureEffortPersonAsync), so the preview has to count them too.
-        var existingPersonMothraIds = (await _context.Persons
+        // Same people execution imports: a VIPER person (CreateClinicalRecordAsync) with valid
+        // AAUD data, or already in the term whatever their AAUD data (EnsureEffortPersonAsync)
+        var viperPersons = await _context.ViperPersons
             .AsNoTracking()
-            .Where(p => p.TermCode == termCode)
-            .Join(_context.ViperPersons, p => p.PersonId, vp => vp.PersonId, (p, vp) => vp.MothraId)
+            .Where(vp => EF.Parameter(uniqueMothraIds).Contains(vp.MothraId))
+            .Select(vp => new { vp.PersonId, vp.MothraId })
+            .ToListAsync(ct);
+        var viperPersonIds = viperPersons.Select(vp => vp.PersonId).ToList();
+        var termPersonIds = (await _context.Persons
+            .AsNoTracking()
+            .Where(p => p.TermCode == termCode && EF.Parameter(viperPersonIds).Contains(p.PersonId))
+            .Select(p => p.PersonId)
             .ToListAsync(ct))
+            .ToHashSet();
+        var previewMothraIds = viperPersons
+            .Where(vp => validation.ImportableMothraIds.Contains(vp.MothraId) || termPersonIds.Contains(vp.PersonId))
+            .Select(vp => vp.MothraId)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        var filteredSourceData = sourceData
-            .Where(s => validation.ImportableMothraIds.Contains(s.MothraId)
-                     || existingPersonMothraIds.Contains(s.MothraId))
-            .ToList();
+        var filteredSourceData = sourceData.Where(s => previewMothraIds.Contains(s.MothraId)).ToList();
 
         // Get existing clinical records for comparison
         var existingRecords = await GetExistingClinicalRecordsAsync(termCode, ct);
@@ -251,48 +258,7 @@ public class ClinicalImportService : IClinicalImportService
             };
         }
 
-        // Get fresh source data
-        var sourceData = await GetSourceDataAsync(termCode, ct);
-        var existingRecords = await GetExistingClinicalRecordsAsync(termCode, ct);
-
-        // Start a transaction only when not already inside one (e.g., harvest wraps
-        // all phases in an outer transaction). Intermediate SaveChangesAsync calls in
-        // EnsureEffortPerson/Course flush DB-generated IDs without committing.
-        var ownsTransaction = _context.Database.CurrentTransaction == null;
-        await using var transaction = ownsTransaction
-            ? await _context.Database.BeginTransactionAsync(ct)
-            : null;
-
-        await TagCahfsOnExistingPersonsAsync(sourceData, termCode, ct);
-
-        // Execute import based on mode
-        var result = await ExecuteImportInternalAsync(sourceData, existingRecords, termCode, mode, modifiedBy, ct);
-
-        // Collect skipped instructors from the processing cache
-        result.SkippedInstructors = _processedMothraIds
-            .Where(kvp => !kvp.Value)
-            .Select(kvp => kvp.Key)
-            .OrderBy(id => id)
-            .ToList();
-
-        // Write audit entry with skipped instructor details
-        var auditDetails = $"Clinical import ({mode}): {result.RecordsAdded} added, {result.RecordsUpdated} updated, {result.RecordsDeleted} deleted, {result.RecordsSkipped} skipped";
-        if (result.SkippedInstructors.Count > 0)
-        {
-            auditDetails += $". Skipped instructors (no AAUD record, invalid title, or excluded appointment): {string.Join(", ", result.SkippedInstructors)}";
-        }
-        _auditService.AddImportAudit(termCode, EffortAuditActions.ImportClinical, auditDetails);
-
-        await _context.SaveChangesAsync(ct);
-
-        // Null-check the transaction rather than ownsTransaction: identical by construction
-        // above, but this is the form the compiler can actually prove.
-        if (transaction != null)
-        {
-            await transaction.CommitAsync(ct);
-        }
-
-        return result;
+        return await RunImportAsync(termCode, mode, modifiedBy, null, ct);
     }
 
     public async Task<ClinicalImportResultDto> ExecuteImportWithProgressAsync(
@@ -328,49 +294,7 @@ public class ClinicalImportService : IClinicalImportService
                 return errorResult;
             }
 
-            // Get fresh source data
-            var sourceData = await GetSourceDataAsync(termCode, ct);
-            var existingRecords = await GetExistingClinicalRecordsAsync(termCode, ct);
-
-            // Start a transaction only when not already inside one (e.g., harvest wraps
-            // all phases in an outer transaction). Intermediate SaveChangesAsync calls in
-            // EnsureEffortPerson/Course flush DB-generated IDs without committing.
-            var ownsTransaction = _context.Database.CurrentTransaction == null;
-            await using var transaction = ownsTransaction
-                ? await _context.Database.BeginTransactionAsync(ct)
-                : null;
-
-            await TagCahfsOnExistingPersonsAsync(sourceData, termCode, ct);
-
-            // Execute import based on mode with progress
-            var result = await ExecuteImportWithProgressInternalAsync(
-                sourceData, existingRecords, termCode, mode, modifiedBy, progressChannel, ct);
-
-            await progressChannel.WriteAsync(ClinicalImportProgressEvent.Finalizing(), ct);
-
-            // Collect skipped instructors from the processing cache
-            result.SkippedInstructors = _processedMothraIds
-                .Where(kvp => !kvp.Value)
-                .Select(kvp => kvp.Key)
-                .OrderBy(id => id)
-                .ToList();
-
-            // Write audit entry with skipped instructor details
-            var auditDetails = $"Clinical import ({mode}): {result.RecordsAdded} added, {result.RecordsUpdated} updated, {result.RecordsDeleted} deleted, {result.RecordsSkipped} skipped";
-            if (result.SkippedInstructors.Count > 0)
-            {
-                auditDetails += $". Skipped instructors (no AAUD record, invalid title, or excluded appointment): {string.Join(", ", result.SkippedInstructors)}";
-            }
-            _auditService.AddImportAudit(termCode, EffortAuditActions.ImportClinical, auditDetails);
-
-            await _context.SaveChangesAsync(ct);
-
-            // Null-check the transaction rather than ownsTransaction: identical by construction
-            // above, but this is the form the compiler can actually prove.
-            if (transaction != null)
-            {
-                await transaction.CommitAsync(ct);
-            }
+            var result = await RunImportAsync(termCode, mode, modifiedBy, progressChannel, ct);
 
             _logger.LogInformation(
                 "Clinical import completed for term {TermCode}: {Added} added, {Updated} updated, {Deleted} deleted, {Skipped} skipped",
@@ -398,6 +322,71 @@ public class ClinicalImportService : IClinicalImportService
             progressChannel.Complete();
             throw;
         }
+    }
+
+    /// <summary>
+    /// The import itself, shared by both entry points. Progress events are written only when
+    /// <paramref name="progressChannel"/> is given.
+    /// </summary>
+    private async Task<ClinicalImportResultDto> RunImportAsync(
+        int termCode,
+        ClinicalImportMode mode,
+        int modifiedBy,
+        ChannelWriter<ClinicalImportProgressEvent>? progressChannel,
+        CancellationToken ct)
+    {
+        // Get fresh source data
+        var sourceData = await GetSourceDataAsync(termCode, ct);
+        var existingRecords = await GetExistingClinicalRecordsAsync(termCode, ct);
+
+        // Start a transaction only when not already inside one (e.g., harvest wraps
+        // all phases in an outer transaction). Intermediate SaveChangesAsync calls in
+        // EnsureEffortPerson/Course flush DB-generated IDs without committing.
+        var ownsTransaction = _context.Database.CurrentTransaction == null;
+        await using var transaction = ownsTransaction
+            ? await _context.Database.BeginTransactionAsync(ct)
+            : null;
+
+        await TagCahfsOnExistingPersonsAsync(sourceData, termCode, ct);
+
+        // Execute import based on mode
+        var result = await ExecuteImportInternalAsync(
+            sourceData, existingRecords, termCode, mode, modifiedBy, progressChannel, ct);
+
+        if (progressChannel != null)
+        {
+            await progressChannel.WriteAsync(ClinicalImportProgressEvent.Finalizing(), ct);
+        }
+
+        // Collect skipped instructors from the processing cache
+        result.SkippedInstructors = _processedMothraIds
+            .Where(kvp => !kvp.Value)
+            .Select(kvp => kvp.Key)
+            .OrderBy(id => id)
+            .ToList();
+
+        // Write audit entry with skipped instructor details
+        var auditDetails = $"Clinical import ({mode}): {result.RecordsAdded} added, {result.RecordsUpdated} updated, {result.RecordsDeleted} deleted, {result.RecordsSkipped} skipped";
+        if (result.NotesMoved > 0)
+        {
+            auditDetails += $", {result.NotesMoved} notes moved to the added course ({result.NotesCut} cut to {NotesMaxLength} characters)";
+        }
+        if (result.SkippedInstructors.Count > 0)
+        {
+            auditDetails += $". Skipped instructors (no AAUD record, invalid title, or excluded appointment): {string.Join(", ", result.SkippedInstructors)}";
+        }
+        _auditService.AddImportAudit(termCode, EffortAuditActions.ImportClinical, auditDetails);
+
+        await _context.SaveChangesAsync(ct);
+
+        // Null-check the transaction rather than ownsTransaction: identical by construction
+        // above, but this is the form the compiler can actually prove.
+        if (transaction != null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -722,166 +711,7 @@ public class ClinicalImportService : IClinicalImportService
         int termCode,
         ClinicalImportMode mode,
         int modifiedBy,
-        CancellationToken ct)
-    {
-        var result = new ClinicalImportResultDto { Success = true };
-
-        // Aggregate source data by person+course (normalize keys to uppercase for case-insensitive matching)
-        var sourceAggregated = sourceData
-            .GroupBy(s => (MothraId: s.MothraId.ToUpperInvariant(), CourseKey: s.CourseKey.ToUpperInvariant()))
-            .Select(g => new
-            {
-                g.Key.MothraId,
-                g.Key.CourseKey,
-                g.First().SubjCode,
-                g.First().CrseNumb,
-                Weeks = g.Select(s => s.WeekId).Distinct().Count(),
-                FirstRecord = g.First()
-            })
-            .ToList();
-
-        // Create lookup for existing records (normalize to uppercase)
-        var existingLookup = existingRecords
-            .GroupBy(e => (MothraId: e.MothraId.ToUpperInvariant(), CourseKey: BuildNormalizedCourseKey(e.SubjCode, e.CrseNumb)))
-            .ToDictionary(g => g.Key, g => g.First());
-
-        var sourceKeys = sourceAggregated
-            .Select(s => (s.MothraId, s.CourseKey))
-            .ToHashSet();
-
-        switch (mode)
-        {
-            case ClinicalImportMode.AddNewOnly:
-                var addedKeys = new HashSet<(string MothraId, string CourseKey)>();
-                foreach (var source in sourceAggregated)
-                {
-                    ct.ThrowIfCancellationRequested();
-
-                    var key = (source.MothraId, source.CourseKey);
-                    if (existingLookup.ContainsKey(key))
-                    {
-                        result.RecordsSkipped++;
-                        continue;
-                    }
-
-                    var created = await CreateClinicalRecordAsync(source.MothraId, source.SubjCode, source.CrseNumb,
-                        source.Weeks, termCode, modifiedBy, ct);
-                    if (created)
-                    {
-                        result.RecordsAdded++;
-                        addedKeys.Add(key);
-                    }
-                    else
-                    {
-                        result.RecordsSkipped++;
-                    }
-                }
-
-                await ApplyDisplacedRecordsAsync(
-                    GetDisplacedRecords(sourceData, existingLookup, addedKeys), modifiedBy, result, ct);
-                break;
-
-            case ClinicalImportMode.ClearReplace:
-                // Delete all existing clinical records
-                var recordsToDelete = await _context.Records
-                    .Where(r => r.TermCode == termCode)
-                    .Where(r => r.EffortTypeId == ClinicalEffortTypes.Clinical)
-                    .ToListAsync(ct);
-
-                _context.Records.RemoveRange(recordsToDelete);
-                result.RecordsDeleted = recordsToDelete.Count;
-
-                // Persist deletes so CreateClinicalRecordAsync won't find stale records
-                await _context.SaveChangesAsync(ct);
-
-                // Add all source records
-                foreach (var source in sourceAggregated)
-                {
-                    ct.ThrowIfCancellationRequested();
-
-                    var created = await CreateClinicalRecordAsync(source.MothraId, source.SubjCode, source.CrseNumb,
-                        source.Weeks, termCode, modifiedBy, ct);
-                    if (created)
-                    {
-                        result.RecordsAdded++;
-                    }
-                    else
-                    {
-                        result.RecordsSkipped++;
-                    }
-                }
-                break;
-
-            case ClinicalImportMode.Sync:
-                // Process source records - add new or update existing
-                foreach (var source in sourceAggregated)
-                {
-                    ct.ThrowIfCancellationRequested();
-
-                    var key = (source.MothraId, source.CourseKey);
-                    if (existingLookup.TryGetValue(key, out var existing))
-                    {
-                        // Update if weeks changed
-                        if (existing.Weeks != source.Weeks)
-                        {
-                            var record = await _context.Records.FindAsync([existing.Id], ct);
-                            if (record != null)
-                            {
-                                record.Weeks = source.Weeks;
-                                record.ModifiedDate = DateTime.Now;
-                                record.ModifiedBy = modifiedBy;
-                                result.RecordsUpdated++;
-                            }
-                        }
-                        else
-                        {
-                            result.RecordsSkipped++;
-                        }
-                    }
-                    else
-                    {
-                        var created = await CreateClinicalRecordAsync(source.MothraId, source.SubjCode, source.CrseNumb,
-                            source.Weeks, termCode, modifiedBy, ct);
-                        if (created)
-                        {
-                            result.RecordsAdded++;
-                        }
-                        else
-                        {
-                            result.RecordsSkipped++;
-                        }
-                    }
-                }
-
-                // Delete records not in source
-                foreach (var existing in existingRecords)
-                {
-                    ct.ThrowIfCancellationRequested();
-
-                    var key = (existing.MothraId.ToUpperInvariant(), CourseKey: BuildNormalizedCourseKey(existing.SubjCode, existing.CrseNumb));
-                    if (!sourceKeys.Contains(key))
-                    {
-                        var record = await _context.Records.FindAsync([existing.Id], ct);
-                        if (record != null)
-                        {
-                            _context.Records.Remove(record);
-                            result.RecordsDeleted++;
-                        }
-                    }
-                }
-                break;
-        }
-
-        return result;
-    }
-
-    private async Task<ClinicalImportResultDto> ExecuteImportWithProgressInternalAsync(
-        List<ClinicalSourceRecord> sourceData,
-        List<ExistingClinicalRecord> existingRecords,
-        int termCode,
-        ClinicalImportMode mode,
-        int modifiedBy,
-        ChannelWriter<ClinicalImportProgressEvent> progressChannel,
+        ChannelWriter<ClinicalImportProgressEvent>? progressChannel,
         CancellationToken ct)
     {
         var result = new ClinicalImportResultDto { Success = true };
@@ -919,6 +749,15 @@ public class ClinicalImportService : IClinicalImportService
 
         var currentOperation = 0;
 
+        async Task ReportProgressAsync()
+        {
+            currentOperation++;
+            if (progressChannel != null)
+            {
+                await progressChannel.WriteAsync(ClinicalImportProgressEvent.Importing(currentOperation, totalOperations), ct);
+            }
+        }
+
         switch (mode)
         {
             case ClinicalImportMode.AddNewOnly:
@@ -947,8 +786,7 @@ public class ClinicalImportService : IClinicalImportService
                         }
                     }
 
-                    currentOperation++;
-                    await progressChannel.WriteAsync(ClinicalImportProgressEvent.Importing(currentOperation, totalOperations), ct);
+                    await ReportProgressAsync();
                 }
 
                 await ApplyDisplacedRecordsAsync(
@@ -967,8 +805,7 @@ public class ClinicalImportService : IClinicalImportService
                     ct.ThrowIfCancellationRequested();
                     _context.Records.Remove(record);
                     result.RecordsDeleted++;
-                    currentOperation++;
-                    await progressChannel.WriteAsync(ClinicalImportProgressEvent.Importing(currentOperation, totalOperations), ct);
+                    await ReportProgressAsync();
                 }
 
                 // Persist deletes so CreateClinicalRecordAsync won't find stale records
@@ -990,8 +827,7 @@ public class ClinicalImportService : IClinicalImportService
                         result.RecordsSkipped++;
                     }
 
-                    currentOperation++;
-                    await progressChannel.WriteAsync(ClinicalImportProgressEvent.Importing(currentOperation, totalOperations), ct);
+                    await ReportProgressAsync();
                 }
                 break;
 
@@ -1035,8 +871,7 @@ public class ClinicalImportService : IClinicalImportService
                         }
                     }
 
-                    currentOperation++;
-                    await progressChannel.WriteAsync(ClinicalImportProgressEvent.Importing(currentOperation, totalOperations), ct);
+                    await ReportProgressAsync();
                 }
 
                 // Delete records not in source
@@ -1055,8 +890,7 @@ public class ClinicalImportService : IClinicalImportService
                         }
                     }
 
-                    currentOperation++;
-                    await progressChannel.WriteAsync(ClinicalImportProgressEvent.Importing(currentOperation, totalOperations), ct);
+                    await ReportProgressAsync();
                 }
                 break;
         }

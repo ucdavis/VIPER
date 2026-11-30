@@ -187,6 +187,7 @@ public sealed class ClinicalImportServiceTests : IDisposable
         await SeedTermAndCourseAsync();
         // No existing record — only source data
         await SeedSourceDataAsync("INST0003", "DVM", "453", weekCount: 3);
+        await SeedViperPersonAsync("INST0003", 3);
 
         // Act
         var result = await _service.GetPreviewAsync(TermCode, ClinicalImportMode.Sync, TestContext.Current.CancellationToken);
@@ -264,6 +265,7 @@ public sealed class ClinicalImportServiceTests : IDisposable
 
         // Seed source data that would match by MothraId if ViperPerson had one
         await SeedSourceDataAsync("INST0050", "DVM", "453", weekCount: 4);
+        await SeedViperPersonAsync("INST0050", 51);
 
         // Act
         var result = await _service.GetPreviewAsync(TermCode, ClinicalImportMode.Sync, TestContext.Current.CancellationToken);
@@ -373,6 +375,25 @@ public sealed class ClinicalImportServiceTests : IDisposable
         Assert.Equal(preview.DeleteCount, result.RecordsDeleted);
     }
 
+    // Valid AAUD data but no VIPER person: execution cannot create the record, so the preview
+    // must not show it (or the removal it would cause) either.
+    [Fact]
+    public async Task AddNewOnly_PreviewMatchesExecution_ForAaudPersonWithoutViperPerson()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedDisplacedScenarioAsync(sharedWeeks: 2, soloWeeks: 0);
+        // Their VIPER person now belongs to another MothraId
+        (await _context.ViperPersons.SingleAsync(vp => vp.MothraId == DisplacedMothraId, ct)).MothraId = "OTHER";
+        await _context.SaveChangesAsync(ct);
+        _context.ChangeTracker.Clear();
+
+        var preview = await _service.GetPreviewAsync(TermCode, ClinicalImportMode.AddNewOnly, ct);
+        var result = await _service.ExecuteImportAsync(TermCode, ClinicalImportMode.AddNewOnly, modifiedBy: 1, ct);
+
+        Assert.Equal((0, 0), (preview.AddCount, preview.DeleteCount));
+        Assert.Equal((0, 0), (result.RecordsAdded, result.RecordsDeleted));
+    }
+
     // A fresh import credits each shared week to the priority course only, and the losing
     // course having no record yet must not stop the reconcile step.
     [Theory]
@@ -476,6 +497,8 @@ public sealed class ClinicalImportServiceTests : IDisposable
         Assert.Single(preview.Warnings, w => w.Contains("cut to the 500-character limit"));
         Assert.True(result.Success);
         Assert.Equal((2, 1, 2, 0), (result.NotesMoved, result.NotesCut, result.RecordsDeleted, result.RecordsSkipped));
+        _auditServiceMock.Received(1).AddImportAudit(TermCode, Arg.Any<string>(),
+            Arg.Is<string>(d => d.Contains("2 notes moved to the added course (1 cut to 500 characters)")));
         var kept = await _context.Records.AsNoTracking().SingleAsync(r => r.TermCode == TermCode, ct);
         Assert.Equal((Dvm463CourseId, 2, 500), (kept.CourseId, kept.Weeks, kept.Notes!.Length));
     }
@@ -570,6 +593,7 @@ public sealed class ClinicalImportServiceTests : IDisposable
 
         // Record 3: new (no existing record)
         await SeedSourceDataAsync("INST0012", "DVM", "491", weekCount: 2);
+        await SeedViperPersonAsync("INST0012", 12);
 
         // Act
         var result = await _service.GetPreviewAsync(TermCode, ClinicalImportMode.Sync, TestContext.Current.CancellationToken);
@@ -657,7 +681,6 @@ public sealed class ClinicalImportServiceTests : IDisposable
         Assert.Equal((byte)0, effortPerson.VolunteerWos);
         await _instructorServiceMock.Received(1).GetCahfsMothraIdsAsync(
             Arg.Any<IReadOnlyCollection<string>>(), TermCode, Arg.Any<CancellationToken>());
-        await _instructorServiceMock.DidNotReceiveWithAnyArgs().HasCahfsAppointmentAsync(default!, default, TestContext.Current.CancellationToken);
     }
 
     [Theory]
@@ -864,6 +887,19 @@ public sealed class ClinicalImportServiceTests : IDisposable
             });
             await _context.SaveChangesAsync();
         }
+    }
+
+    // The VIPER person the import needs to create a record for a scheduled instructor
+    private async Task SeedViperPersonAsync(string mothraId, int personId)
+    {
+        _context.ViperPersons.Add(new ViperPerson
+        {
+            PersonId = personId,
+            FirstName = "Test",
+            LastName = "Instructor",
+            MothraId = mothraId
+        });
+        await _context.SaveChangesAsync();
     }
 
     private async Task SeedExistingClinicalRecordAsync(
