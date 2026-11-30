@@ -196,7 +196,7 @@ public abstract class HarvestPhaseBase : IHarvestPhase
             return;
         }
 
-        ctx.CahfsMothraIds ??= await ctx.InstructorService.GetCahfsMothraIdsAsync(ctx.TermCode, ct);
+        ctx.CahfsMothraIds ??= await ctx.InstructorService.GetCahfsMothraIdsAsync(null, ctx.TermCode, ct);
 
         var effortPerson = new EffortPerson
         {
