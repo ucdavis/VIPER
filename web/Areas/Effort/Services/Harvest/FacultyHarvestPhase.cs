@@ -20,117 +20,36 @@ public sealed class FacultyHarvestPhase : HarvestPhaseBase
     /// <inheritdoc />
     public override async Task GeneratePreviewAsync(HarvestContext context, CancellationToken ct = default)
     {
-        var excludedTitleCodes = context.ExcludedTitleCodes ??= await context.InstructorService.GetExcludedTitleCodesAsync(ct);
-
-        // Emeriti hold active WOS jobs in PPS; drop them before anything else. The PPS title is
-        // checked too because some PPS job codes are missing from the title dictionary the
-        // excluded codes come from.
-        var faculty = (await context.InstructorService.GetPpsFacultyAsync(ct))
-            .Where(f => !excludedTitleCodes.Contains(f.JobCode)
-                     && !f.JobTitle.Contains("emerit", StringComparison.OrdinalIgnoreCase)
-                     && !f.JobTitle.Contains("recall", StringComparison.OrdinalIgnoreCase))
-            .ToList();
-
         var alreadyFound = context.Preview.CrestInstructors
             .Concat(context.Preview.NonCrestInstructors)
             .Concat(context.Preview.ClinicalInstructors)
             .Select(i => i.MothraId)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        var candidates = faculty
-            .Where(f => f.MothraId != null && !alreadyFound.Contains(f.MothraId))
-            .DistinctBy(f => f.MothraId, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        var mothraIds = candidates.Select(f => f.MothraId!).ToList();
+        var faculty = await GetPpsFacultyPreviewsAsync(context, ct);
+        context.Preview.FacultyInstructors.AddRange(faculty.Where(f => !alreadyFound.Contains(f.MothraId)));
 
-        await EnsureTitleLookupsAsync(context, ct);
-        context.DeptSimpleNameLookup ??= await context.InstructorService.GetDepartmentSimpleNameLookupAsync(ct);
-
-        // Same title and department the other phases would give this person: AAUD for the
-        // term. PPS is the fallback for someone with no AAUD term row, such as on leave.
-        var termCodeStr = context.TermCode.ToString();
-        var aaudTitles = (await context.AaudContext.Ids
-            .AsNoTracking()
-            .Where(i => i.IdsTermCode == termCodeStr && i.IdsMothraid != null && EF.Parameter(mothraIds).Contains(i.IdsMothraid))
-            .Join(
-                context.AaudContext.Employees.Where(e => e.EmpTermCode == termCodeStr),
-                ids => ids.IdsPKey,
-                emp => emp.EmpPKey,
-                (ids, emp) => new { MothraId = ids.IdsMothraid!, emp.EmpEffortTitleCode })
-            .ToListAsync(ct))
-            .Where(a => !string.IsNullOrWhiteSpace(a.EmpEffortTitleCode))
-            .GroupBy(a => a.MothraId, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First().EmpEffortTitleCode!.Trim(), StringComparer.OrdinalIgnoreCase);
-
-        var aaudDepts = await context.InstructorService.BatchResolveDepartmentsAsync(mothraIds, context.TermCode, ct);
-
-        var personIds = (await context.ViperContext.People
-            .AsNoTracking()
-            .Where(p => EF.Parameter(mothraIds).Contains(p.MothraId))
-            .Select(p => new { p.PersonId, p.MothraId })
-            .ToListAsync(ct))
-            .GroupBy(p => p.MothraId, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First().PersonId, StringComparer.OrdinalIgnoreCase);
-
-        var notFound = faculty
-            .Where(f => f.MothraId == null)
-            .Select(f => $"{f.LastName}, {f.FirstName}")
-            .ToList();
-
-        foreach (var member in candidates)
-        {
-            var mothraId = member.MothraId!;
-            var fullName = $"{member.LastName}, {member.FirstName}";
-
-            if (!personIds.TryGetValue(mothraId, out var personId))
-            {
-                notFound.Add(fullName);
-                continue;
-            }
-
-            var titleCode = aaudTitles.GetValueOrDefault(mothraId, member.JobCode);
-            if (excludedTitleCodes.Contains(titleCode))
-            {
-                continue;
-            }
-
-            var dept = aaudDepts.GetValueOrDefault(mothraId, "UNK");
-            if (dept == "UNK")
-            {
-                dept = ResolveDeptSimpleName(member.DeptId, context.DeptSimpleNameLookup) ?? "UNK";
-            }
-
-            context.Preview.FacultyInstructors.Add(new HarvestPersonPreview
-            {
-                MothraId = mothraId,
-                PersonId = personId,
-                FullName = fullName,
-                FirstName = member.FirstName,
-                LastName = member.LastName,
-                Department = dept,
-                TitleCode = titleCode,
-                TitleDescription = context.TitleLookup!.GetValueOrDefault(
-                    titleCode,
-                    titleCode == member.JobCode && member.JobTitle.Length > 0 ? member.JobTitle : titleCode),
-                Source = EffortConstants.SourceFaculty
-            });
-        }
+        // All of them: earlier phases need a VIPER person too, and Clinical lists AAUD faculty
+        // without checking, so its import would skip them
+        var notFound = context.PpsFacultyNotFound.Select(f => f.FullName).ToList();
 
         context.Preview.FacultyInstructors.Sort((a, b) => string.CompareOrdinal(a.FullName, b.FullName));
 
-        // PPS only has today's jobs, so for a term that has ended this list may include people
-        // hired after it
+        // PPS only has today's jobs, so for a term that has ended these people may have been
+        // hired after it or held a different title then
         var termEnd = await context.ViperContext.Terms
             .AsNoTracking()
             .Where(t => t.TermCode == context.TermCode)
             .Select(t => (DateTime?)t.EndDate)
             .FirstOrDefaultAsync(ct);
-        if (context.Preview.FacultyInstructors.Count > 0 && termEnd < DateTime.Today)
+        var fromPps = context.Preview.FacultyInstructors.Count + context.ClinicalPpsOnlyMothraIds.Count;
+        if (fromPps > 0 && termEnd < DateTime.Today)
         {
             var warning = new HarvestWarning
             {
                 Phase = PhaseName,
-                Message = "This term has ended: Other Faculty lists current PPS faculty, who may not have been employed during it"
+                Message = "This term has ended: faculty added from current PPS jobs (in Other Faculty, and Clinical "
+                    + "faculty with no AAUD record) may have had a different job or none during it"
             };
             context.Warnings.Add(warning);
             context.Preview.Warnings.Add(warning);
