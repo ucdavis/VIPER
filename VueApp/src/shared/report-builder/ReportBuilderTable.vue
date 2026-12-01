@@ -40,6 +40,8 @@ const {
     rows,
     pagination,
     paginate,
+    canSort,
+    fixedPageSize = false,
     title,
     loading = false,
 } = defineProps<{
@@ -47,6 +49,10 @@ const {
     rows: ReportRow[]
     pagination: ReportPagination
     paginate: boolean
+    /** False for a source that pages itself in SQL: an explicit sort would fail. */
+    canSort: boolean
+    /** True when the caller ignores rowsPerPage, so offering a choice of it would be misleading. */
+    fixedPageSize?: boolean
     /** Names the table's scrolling region for screen readers. */
     title: string
     loading?: boolean
@@ -68,13 +74,19 @@ const tableColumns = computed<QTableColumn<TableRow>[]>(() =>
         field: (row: TableRow): ReportCellValue => row.values[column.name] ?? null,
         format: (value: ReportCellValue) => formatCell(value, column.format),
         align: isNumericFormat(column.format) ? "right" : "left",
-        sortable: column.sortable,
+        sortable: column.sortable && canSort,
     })),
 )
 
-/** The usual page sizes, plus the report's own, in order, when it isn't one of them. */
+/**
+ * The usual page sizes, plus the report's own, in order, when it isn't one of them. A single
+ * option (Quasar then hides the selector) when the caller won't act on a different one anyway.
+ */
 const rowsPerPageOptions = computed(() => {
     const size = pagination.rowsPerPage
+    if (fixedPageSize) {
+        return [size]
+    }
     if (size <= 0 || PAGE_SIZES.includes(size)) {
         return PAGE_SIZES
     }
@@ -103,3 +115,12 @@ function onRequest(request: Parameters<NonNullable<QTableProps["onRequest"]>>[0]
 
 useScrollableTableRegion(useTemplateRef<QTable>("table"), title)
 </script>
+
+<style scoped>
+/* A fixed 600px (the shared .sticky-header-table rule) leaves a tall empty box under a short
+   result and, on a phone, makes the table a scroll region taller than the screen. */
+.sticky-header-table {
+    height: auto;
+    max-height: min(600px, 70vh);
+}
+</style>

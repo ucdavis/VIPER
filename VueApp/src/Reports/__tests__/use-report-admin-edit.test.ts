@@ -209,6 +209,38 @@ describe("report edit state - saving", () => {
         expect(mockReplace).toHaveBeenCalledWith({ name: "ReportAdminEdit", params: { id: "4" } })
     })
 
+    it("announces a save, for the created report and an edited one alike", async () => {
+        expect.hasAssertions()
+        const state = await edit()
+        await state.save()
+        expect(state.savedMessage.value).toBe("Report saved.")
+
+        const created = await edit(null)
+        await created.save()
+        expect(created.savedMessage.value).toBe("Report created.")
+    })
+
+    it("keeps edits made while the save was in flight, but takes the new concurrency stamp", async () => {
+        expect.hasAssertions()
+        const state = await edit()
+        const pending = deferred<{ definition: ReportAdminDefinition; errors: []; conflict: false }>()
+        service.save.mockReturnValueOnce(pending.promise)
+
+        const saving = state.save()
+        state.form.value = { ...state.form.value, title: "Edited during save" }
+        pending.resolve({
+            definition: { ...saved, report: { ...rosterReport, lastModifiedOn: "2026-11-16T10:00:00" } },
+            errors: [],
+            conflict: false,
+        })
+        await saving
+
+        expect([state.form.value.title, state.form.value.lastModifiedOn]).toStrictEqual([
+            "Edited during save",
+            "2026-11-16T10:00:00",
+        ])
+    })
+
     it("shows the server's messages and whether someone else saved first", async () => {
         expect.hasAssertions()
         const state = await edit()

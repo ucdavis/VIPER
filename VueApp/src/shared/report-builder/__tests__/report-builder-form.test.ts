@@ -32,8 +32,11 @@ describe("report form", () => {
 
         const wrapper = mountForm([textParameter, hiredParameter])
 
-        expect(wrapper.findAll("input").map((input) => input.attributes("type"))).toStrictEqual(["text", "date"])
-        expect(wrapper.text()).toContain("Hired from *")
+        const inputs = wrapper.findAll("input")
+        expect(inputs.map((input) => input.attributes("type"))).toStrictEqual(["text", "date"])
+        expect(inputs.map((input) => input.attributes("aria-required"))).toStrictEqual(["false", "true"])
+        expect(wrapper.text()).not.toContain("Hired from *")
+        expect(wrapper.find(".required-field").exists()).toBeTruthy()
     })
 
     it("offers choices for choice parameters, and Yes or No for a yes/no parameter", () => {

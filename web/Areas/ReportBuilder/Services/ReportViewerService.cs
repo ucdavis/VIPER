@@ -19,17 +19,20 @@ public sealed class ReportViewerService : IReportViewerService
 {
     private readonly ReportBuilderDbContext _context;
     private readonly IReportUserService _users;
+    private readonly IReportSourceCatalogService _catalog;
     private readonly IReportChoiceService _choices;
     private readonly ILogger<ReportViewerService> _logger;
 
     public ReportViewerService(
         ReportBuilderDbContext context,
         IReportUserService users,
+        IReportSourceCatalogService catalog,
         IReportChoiceService choices,
         ILogger<ReportViewerService> logger)
     {
         _context = context;
         _users = users;
+        _catalog = catalog;
         _choices = choices;
         _logger = logger;
     }
@@ -86,6 +89,14 @@ public sealed class ReportViewerService : IReportViewerService
             };
         }
 
+        bool paginate = ReportAccess.Paginates(report);
+        ReportSourceDetail? source = await _catalog.GetSourceAsync(report.Source, ct);
+
+        // A procedure that pages itself in SQL hands back one page in its own order; the viewer
+        // can't ask it for another sort or search rows it never returned (ReportRunService.Plan
+        // rejects both for the same reason, at run time).
+        bool sqlPagedProcedure = paginate && source is { Kind: ReportSourceKind.Procedure, PagesInSql: true };
+
         return new ReportDefinitionOutcome
         {
             Status = ReportRunStatus.Ok,
@@ -96,12 +107,14 @@ public sealed class ReportViewerService : IReportViewerService
                 Description = report.Description,
                 Area = report.Area,
                 SensitiveNotice = string.IsNullOrWhiteSpace(report.SensitiveNotice) ? null : report.SensitiveNotice.Trim(),
-                Paginate = ReportAccess.Paginates(report),
+                Paginate = paginate,
                 PageSize = ReportAccess.PageSize(report),
                 AllowExcel = report.AllowExcel,
                 AllowPdf = report.AllowPdf,
                 SortBy = string.IsNullOrWhiteSpace(report.OrderBy) ? null : report.OrderBy.Trim(),
                 SortDescending = report.OrderByDescending == true,
+                CanSort = !sqlPagedProcedure,
+                CanSearch = !sqlPagedProcedure,
                 Columns = ReportAccess.VisibleColumns(report),
                 Parameters = [.. parameters.Select(p => ToViewerParameter(p, choices))],
             },

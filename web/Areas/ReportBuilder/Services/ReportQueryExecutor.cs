@@ -99,10 +99,21 @@ public sealed class ReportQueryExecutor : IReportQueryExecutor
 #pragma warning restore CA2100
         foreach ((string name, object value) in parameters)
         {
-            SqlParameter parameter = command.Parameters.AddWithValue(name, value);
-            if (value is string)
+            if (value is ReportJsonListParameter list)
             {
-                parameter.Size = StringParameterSize;
+                // Unbounded: a filter's choice list can be far longer than StringParameterSize.
+                SqlParameter jsonParameter = command.Parameters.Add(name, SqlDbType.NVarChar, -1);
+                jsonParameter.Value = list.Json;
+                continue;
+            }
+
+            SqlParameter parameter = command.Parameters.AddWithValue(name, value);
+            if (value is string stringValue)
+            {
+                // A fixed size reuses the cached plan for the common, short case; a value longer
+                // than that (e.g. a procedure's comma-joined multi-choice list) keeps its own
+                // length instead, so it's never silently cut short.
+                parameter.Size = Math.Max(StringParameterSize, stringValue.Length);
             }
             else if (value is DateTime)
             {

@@ -4,6 +4,7 @@ import { ref } from "vue"
 import ReportViewer from "../ReportViewer.vue"
 import ReportBuilderForm from "../ReportBuilderForm.vue"
 import ReportBuilderResults from "../ReportBuilderResults.vue"
+import ExportToolbar from "@/components/ExportToolbar.vue"
 import type { ReportRunResult, ReportViewerDefinition } from "../report-builder-types"
 import { resultOf, roster } from "./report-builder-fixtures"
 
@@ -166,17 +167,46 @@ describe("report viewer - wiring", () => {
 
     it("shows the rows with the report's settings and passes the table's requests on", () => {
         expect.hasAssertions()
-        const { changePage, changeSearch } = setState({ result: ref(resultOf([{ Name: "Ada" }])) })
-        const results = mountViewer().findComponent(ReportBuilderResults)
+        const { changePage, changeSearch } = setState({
+            result: ref(resultOf([{ Name: "Ada" }])),
+            canExport: ref(true),
+        })
+        const wrapper = mountViewer()
+        const results = wrapper.findComponent(ReportBuilderResults)
+        const toolbar = wrapper.findComponent(ExportToolbar)
 
         results.vm.$emit("request", { page: 2 })
-        results.vm.$emit("search", "ada")
+        toolbar.vm.$emit("update:filter", "ada")
 
-        expect([results.props("allowExcel"), results.props("allowPdf"), results.props("paginate")]).toStrictEqual([
-            true,
-            false,
-            true,
-        ])
+        expect([
+            toolbar.props("excelExport") !== undefined,
+            toolbar.props("pdfExport"),
+            results.props("paginate"),
+        ]).toStrictEqual([true, undefined, true])
         expect([changePage.mock.lastCall, changeSearch.mock.lastCall]).toStrictEqual([[{ page: 2 }], ["ada"]])
+    })
+
+    it("hides the toolbar until a run has settled", () => {
+        expect.hasAssertions()
+        setState()
+
+        expect(mountViewer().findComponent(ExportToolbar).exists()).toBeFalsy()
+    })
+
+    it("keeps the toolbar up after a run fails, so the search box doesn't disappear with it", () => {
+        expect.hasAssertions()
+        setState({ result: ref(null), errors: ref(["Something went wrong."]) })
+
+        const toolbar = mountViewer().findComponent(ExportToolbar)
+
+        expect(toolbar.exists()).toBeTruthy()
+        expect(toolbar.props("showSearch")).toBeTruthy()
+    })
+
+    it("hides the toolbar when a required field is cleared", () => {
+        expect.hasAssertions()
+        setState({ ready: ref(false), result: ref(null), errors: ref(["Something went wrong."]) })
+
+        expect(mountViewer().findComponent(ExportToolbar).exists()).toBeFalsy()
     })
 })

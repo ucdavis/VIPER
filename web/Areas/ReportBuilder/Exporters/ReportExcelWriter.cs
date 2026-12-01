@@ -22,6 +22,11 @@ public static class ReportExcelWriter
     private const int TitleFontSize = 14;
     private const double MaxColumnWidth = 60;
 
+    // Excel's hard limit per cell; ClosedXML throws past it. SanitizeStringCell can add one
+    // leading character, so the cap is checked after sanitizing, not on the raw value.
+    private const int MaxCellTextLength = 32_767;
+    private const string TruncationMarker = " […]";
+
     // Widths are measured on the heading and the first rows only; measuring 50,000 rows is slow.
     private const int WidthSampleRows = 200;
 
@@ -173,7 +178,10 @@ public static class ReportExcelWriter
             return shown == decimal.Truncate(shown);
         }
 
-        cell.Value = ExcelHelper.SanitizeStringCell(ReportCellFormatter.Text(value, format));
+        string text = ExcelHelper.SanitizeStringCell(ReportCellFormatter.Text(value, format));
+        cell.Value = text.Length > MaxCellTextLength
+            ? text[..(MaxCellTextLength - TruncationMarker.Length)] + TruncationMarker
+            : text;
         return true;
     }
 }

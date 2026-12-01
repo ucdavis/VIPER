@@ -4,6 +4,10 @@
             :model-value="model.name || null"
             :label="isView ? 'Column to filter *' : 'Procedure parameter *'"
             :options="targets"
+            :rules="[
+                (value: string | null) =>
+                    !!value || (isView ? 'Choose a column to filter.' : 'Choose a procedure parameter.'),
+            ]"
             outlined
             dense
             options-dense
@@ -13,6 +17,7 @@
         <q-input
             :model-value="model.label"
             label="Label"
+            :aria-label="`Label for ${rowName}`"
             :placeholder="model.name"
             maxlength="500"
             outlined
@@ -23,6 +28,7 @@
         <q-select
             :model-value="model.binding"
             label="Value comes from"
+            :aria-label="`Value comes from, for ${rowName}`"
             :options="BINDINGS"
             emit-value
             map-options
@@ -30,12 +36,13 @@
             dense
             options-dense
             class="col-12 col-sm-4"
-            @update:model-value="update({ binding: $event })"
+            @update:model-value="model = withBinding(model, $event, isView)"
         />
         <template v-if="model.binding === 'UserInput'">
             <q-select
                 :model-value="model.type"
                 label="Type"
+                :aria-label="`Type for ${rowName}`"
                 :options="TYPES"
                 emit-value
                 map-options
@@ -49,6 +56,7 @@
                 v-if="isView"
                 :model-value="model.operator"
                 label="Match"
+                :aria-label="`Match for ${rowName}`"
                 :options="operatorOptions"
                 emit-value
                 map-options
@@ -61,6 +69,7 @@
             <q-input
                 :model-value="model.defaultValue"
                 label="Default"
+                :aria-label="`Default for ${rowName}`"
                 :hint="DEFAULT_HINTS[model.type]"
                 maxlength="500"
                 outlined
@@ -72,6 +81,7 @@
                 <q-checkbox
                     :model-value="model.required"
                     label="Required"
+                    :aria-label="`Required, for ${rowName}`"
                     dense
                     @update:model-value="update({ required: $event })"
                 />
@@ -95,7 +105,7 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import ReportAdminChoices from "./ReportAdminChoices.vue"
-import { operatorsFor, withType } from "../admin/report-admin-form"
+import { operatorsFor, withBinding, withType } from "../admin/report-admin-form"
 import type { FormParameter } from "../admin/report-admin-form"
 import type { ReportFilterOperator, ReportParameterBinding } from "../admin/report-admin-types"
 import type { ReportParameterType } from "@/shared/report-builder/report-builder-types"
@@ -146,6 +156,9 @@ const DEFAULT_HINTS: Record<ReportParameterType, string> = {
 const operatorOptions = computed(() =>
     operatorsFor(model.value.type).map((operator) => ({ value: operator, label: OPERATOR_LABELS[operator] })),
 )
+
+/** This row's own name, for fields whose label repeats on every parameter row. */
+const rowName = computed(() => model.value.name || "this parameter")
 
 function emptyAsNull(value: string | number | null): string | null {
     return value === null || String(value).trim() === "" ? null : String(value)

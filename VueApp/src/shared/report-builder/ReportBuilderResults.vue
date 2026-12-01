@@ -1,26 +1,10 @@
 <template>
     <div>
-        <ExportToolbar
-            class="q-mb-sm"
-            :filter="search"
-            show-search
-            :excel-export="allowExcel && canExport ? () => exportAs('xlsx') : undefined"
-            :pdf-export="allowPdf && canExport ? () => exportAs('pdf') : undefined"
-            :busy="exporting !== null"
-            @update:filter="emit('search', $event)"
-        />
         <StatusBanner
             v-if="result.truncated"
             type="warning"
         >
             Only the first {{ ROW_CAP }} rows are shown. Narrow the filters to see the rest.
-        </StatusBanner>
-        <StatusBanner
-            v-if="nothingToExport"
-            type="info"
-            live="assertive"
-        >
-            There's nothing to download: the report has no rows.
         </StatusBanner>
         <StatusBanner
             v-if="result.rows.length === 0 && !running"
@@ -34,6 +18,7 @@
             :rows="result.rows"
             :pagination="pagination"
             :paginate="paginate"
+            :can-sort="canSort"
             :title="title"
             :loading="running"
             @request="emit('request', $event)"
@@ -42,35 +27,28 @@
 </template>
 
 <script setup lang="ts">
-import ExportToolbar from "@/components/ExportToolbar.vue"
 import StatusBanner from "@/components/StatusBanner.vue"
 import ReportBuilderTable from "./ReportBuilderTable.vue"
 import type { ReportPagination } from "./use-report-builder"
-import type { ReportExportFormat, ReportRunResult } from "./report-builder-types"
+import type { ReportRunResult } from "./report-builder-types"
 
 /**
- * A run's rows with the search box, the downloads the report allows, and notes for a result that
- * was cut short or is empty.
+ * A run's rows, and notes for a result that was cut short or is empty. The search box and
+ * downloads live in the viewer around this component instead, so they survive a run that fails
+ * and clears this component away.
  */
 defineProps<{
     result: ReportRunResult
     pagination: ReportPagination
     paginate: boolean
+    /** False for a source that pages itself in SQL: neither applies to rows it never returned. */
+    canSort: boolean
     title: string
-    search: string
-    allowExcel: boolean
-    allowPdf: boolean
-    canExport: boolean
     running: boolean
-    exporting: ReportExportFormat | null
-    nothingToExport: boolean
-    /** Downloads the rows on screen; the toolbar's button spins until it settles. */
-    exportAs: (format: ReportExportFormat) => Promise<void>
 }>()
 
 const emit = defineEmits<{
     (e: "request", pagination: Omit<ReportPagination, "rowsNumber">): void
-    (e: "search", text: string): void
 }>()
 
 // The server's row cap (ReportLimits.MaxRows).

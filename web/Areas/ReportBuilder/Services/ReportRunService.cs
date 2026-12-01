@@ -446,7 +446,10 @@ public sealed class ReportRunService : IReportRunService
         if (needsPagingArgs)
         {
             skip = sqlPaged ? plan.Skip : 0;
-            take = sqlPaged ? plan.PerPage : ReportLimits.MaxRows;
+            // One extra row past the cap, same as a view's TOP (MaxRows + 1): without it, the
+            // procedure itself would never return the row the executor needs to see to mark the
+            // result truncated.
+            take = sqlPaged ? plan.PerPage : ReportLimits.MaxRows + 1;
         }
 
         ReportSqlCommand command = ReportSqlBuilder.BuildProcedure(plan.Source.Name, plan.Parameters, skip, take);

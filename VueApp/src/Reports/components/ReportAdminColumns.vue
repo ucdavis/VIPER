@@ -29,6 +29,7 @@
                     <q-input
                         :model-value="item.label"
                         label="Heading"
+                        :aria-label="`Heading for ${rowName(item, index)}`"
                         :placeholder="item.sourceColumn"
                         maxlength="500"
                         outlined
@@ -39,6 +40,7 @@
                     <q-select
                         :model-value="item.format"
                         label="Format"
+                        :aria-label="`Format for ${rowName(item, index)}`"
                         :options="FORMATS"
                         emit-value
                         map-options
@@ -52,6 +54,7 @@
                         <q-checkbox
                             :model-value="item.visible"
                             label="Shown"
+                            :aria-label="`Shown for ${rowName(item, index)}`"
                             dense
                             class="q-mr-md"
                             @update:model-value="update(index, { visible: $event })"
@@ -59,6 +62,7 @@
                         <q-checkbox
                             :model-value="item.sortable"
                             label="Sortable"
+                            :aria-label="`Sortable for ${rowName(item, index)}`"
                             dense
                             @update:model-value="update(index, { sortable: $event })"
                         />
@@ -128,6 +132,11 @@ const FORMATS: { value: ReportColumnFormat; label: string }[] = [
     { value: "DateTime", label: "Date and time" },
     { value: "YesNo", label: "Yes/No" },
 ]
+
+/** A row's own name, for fields whose label repeats on every row (e.g. "Heading"). */
+function rowName(item: FormColumn, index: number): string {
+    return item.sourceColumn || `column ${index + 1}`
+}
 
 function emptyAsNull(value: string | number | null): string | null {
     return value === null || String(value).trim() === "" ? null : String(value)

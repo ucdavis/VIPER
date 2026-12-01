@@ -59,7 +59,7 @@ describe("report builder state - loading", () => {
         expect(report.pagination.value).toStrictEqual({
             page: 1,
             rowsPerPage: 25,
-            sortBy: "Name",
+            sortBy: null,
             descending: false,
             rowsNumber: 1,
         })
@@ -77,7 +77,7 @@ describe("report builder state - loading", () => {
             parameters: { Hired: ["2026-01-01"] },
             page: 1,
             perPage: 25,
-            sortBy: "Name",
+            sortBy: null,
             sortDescending: false,
             search: null,
         })

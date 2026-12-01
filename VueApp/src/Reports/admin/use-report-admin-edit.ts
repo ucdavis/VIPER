@@ -31,6 +31,7 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
     const saving = ref(false)
     const errors = ref<string[]>([])
     const conflict = ref(false)
+    const savedMessage = ref("")
     const { isDirty, setInitialState } = useUnsavedChanges(form)
 
     let loadId = 0
@@ -106,7 +107,8 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
         errors.value = []
         conflict.value = false
         const wasNew = definition.value === null
-        const outcome = await reportAdminService.save(definition.value?.id ?? null, toRequest(form.value))
+        const submitted = form.value
+        const outcome = await reportAdminService.save(definition.value?.id ?? null, toRequest(submitted))
         saving.value = false
         if (outcome.definition === null) {
             errors.value = outcome.errors
@@ -114,8 +116,16 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
             return
         }
         definition.value = outcome.definition
-        form.value = toForm(outcome.definition.report)
-        setInitialState()
+        if (form.value === submitted) {
+            // Nothing changed while the save was in flight: take the server's saved copy as is.
+            form.value = toForm(outcome.definition.report)
+            setInitialState()
+        } else {
+            // The admin kept editing during the save; keep those edits, but still take the new
+            // concurrency stamp, or the very next save would be rejected as a conflict with itself.
+            form.value = { ...form.value, lastModifiedOn: outcome.definition.report.lastModifiedOn }
+        }
+        savedMessage.value = wasNew ? "Report created." : "Report saved."
         if (wasNew) {
             await router.replace({ name: "ReportAdminEdit", params: { id: String(outcome.definition.id) } })
         }
@@ -143,12 +153,14 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
             form.value = toForm(updated.report)
             setInitialState()
         }
+        savedMessage.value = deleted ? "Report deleted." : "Report restored."
     }
 
     /** Puts an earlier version's fields in the form, to save over the current one. */
     async function applyVersion(report: ReportEditRequest): Promise<void> {
         form.value = toForm({ ...report, lastModifiedOn: form.value.lastModifiedOn })
         await describeSource(form.value.source)
+        savedMessage.value = "Loaded that version into the form. Save to keep it."
     }
 
     /** Starts again from the saved report, dropping the edits; used after a conflicting save. */
@@ -169,6 +181,7 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
         saving,
         errors,
         conflict,
+        savedMessage,
         isDirty,
         isView,
         views,

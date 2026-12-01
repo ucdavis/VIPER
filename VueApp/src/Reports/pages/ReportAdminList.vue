@@ -92,6 +92,7 @@
 <script setup lang="ts">
 import { ref, watch } from "vue"
 import type { QTableColumn } from "quasar"
+import { useTitle } from "@vueuse/core"
 import BreadcrumbHeading from "@/components/BreadcrumbHeading.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import StatusBanner from "@/components/StatusBanner.vue"
@@ -121,6 +122,8 @@ const reports = ref<ReportAdminListItem[]>([])
 const includeDeleted = ref(false)
 const loading = ref(true)
 const failed = ref(false)
+
+useTitle("Manage reports | VIPER")
 
 let loadId = 0
 

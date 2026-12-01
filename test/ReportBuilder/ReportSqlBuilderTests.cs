@@ -25,7 +25,7 @@ public sealed class ReportSqlBuilderTests
     {
         ReportSqlCommand command = ReportSqlBuilder.BuildView(View());
 
-        Assert.Equal("SELECT TOP (@__top) [Name], [Dept] FROM [report].[FacultyRoster] ORDER BY (SELECT NULL)", command.Text);
+        Assert.Equal("SELECT TOP (@__top) [Name], [Dept] FROM [report].[FacultyRoster] ORDER BY [Name], [Dept]", command.Text);
         Assert.Null(command.CountText);
         Assert.Equal(ReportLimits.MaxRows + 1, command.Parameters["@__top"]);
     }
@@ -74,16 +74,40 @@ public sealed class ReportSqlBuilderTests
         Assert.Equal(
             "SELECT TOP (@__top) [Name], [Dept] FROM [report].[FacultyRoster] WHERE "
             + "[Name] LIKE @p0 ESCAPE '\\' AND [Hired] >= @p1 AND [Hired] < @p2 AND [Salary] <= @p3 "
-            + "AND [Dept] IN (@p4_0, @p4_1) AND [Title] IN (@p5_0) AND [Active] = @p6 ORDER BY (SELECT NULL)",
+            + "AND [Dept] IN (SELECT [value] FROM OPENJSON(@p4)) AND [Title] IN (SELECT [value] FROM OPENJSON(@p5)) "
+            + "AND [Active] = @p6 ORDER BY [Name], [Dept]",
             command.Text);
         Assert.Equal("%o'brien%", command.Parameters["@p0"]);
         Assert.Equal(date, command.Parameters["@p1"]);
         Assert.Equal(date.AddDays(1), command.Parameters["@p2"]);
         Assert.Equal(100m, command.Parameters["@p3"]);
-        Assert.Equal("VME", command.Parameters["@p4_0"]);
-        Assert.Equal("PMI", command.Parameters["@p4_1"]);
-        Assert.Equal("Professor", command.Parameters["@p5_0"]);
+        Assert.Equal("""["VME","PMI"]""", Assert.IsType<ReportJsonListParameter>(command.Parameters["@p4"]).Json);
+        Assert.Equal("""["Professor"]""", Assert.IsType<ReportJsonListParameter>(command.Parameters["@p5"]).Json);
         Assert.True(Assert.IsType<bool>(command.Parameters["@p6"]));
+    }
+
+    [Fact]
+    public void BuildView_EqualsOnADateColumn_MatchesTheWholeDay()
+    {
+        var date = new DateTime(2026, 3, 1, 13, 45, 0, DateTimeKind.Unspecified);
+        ReportSqlCommand command = ReportSqlBuilder.BuildView(View(Filter("Hired", date, type: ReportParameterType.Date)));
+
+        Assert.Equal(
+            "SELECT TOP (@__top) [Name], [Dept] FROM [report].[FacultyRoster] "
+            + "WHERE [Hired] >= @p0 AND [Hired] < @p0_end ORDER BY [Name], [Dept]",
+            command.Text);
+        Assert.Equal(date.Date, command.Parameters["@p0"]);
+        Assert.Equal(date.Date.AddDays(1), command.Parameters["@p0_end"]);
+    }
+
+    [Theory]
+    [InlineData(ReportFilterOperator.Equals)]
+    [InlineData(ReportFilterOperator.To)]
+    public void BuildView_DateAtTheMaxValue_DoesNotOverflow(ReportFilterOperator op)
+    {
+        ReportSqlCommand command = ReportSqlBuilder.BuildView(View(Filter("Hired", DateTime.MaxValue, op, ReportParameterType.Date)));
+
+        Assert.Contains("<= @p0" + (op == ReportFilterOperator.Equals ? "_end" : string.Empty), command.Text);
     }
 
     [Fact]
@@ -119,7 +143,7 @@ public sealed class ReportSqlBuilderTests
             Columns = ["Na]me"],
         });
 
-        Assert.Equal("SELECT TOP (@__top) [Na]]me] FROM [report].[Roster]]; DROP TABLE x;--] ORDER BY (SELECT NULL)", command.Text);
+        Assert.Equal("SELECT TOP (@__top) [Na]]me] FROM [report].[Roster]]; DROP TABLE x;--] ORDER BY [Na]]me]", command.Text);
     }
 
     [Fact]

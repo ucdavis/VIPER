@@ -58,6 +58,9 @@ interface ReportViewerDefinition {
     allowPdf: boolean
     sortBy: string | null
     sortDescending: boolean
+    /** False only for a source that pages itself in SQL: sorting or searching it would fail. */
+    canSort: boolean
+    canSearch: boolean
     columns: ReportResultColumn[]
     parameters: ReportViewerParameter[]
 }

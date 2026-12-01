@@ -44,6 +44,8 @@ const roster: ReportViewerDefinition = {
     allowPdf: false,
     sortBy: "Name",
     sortDescending: false,
+    canSort: true,
+    canSearch: true,
     columns: [
         { name: "Name", label: "Name", format: "Text", sortable: true },
         { name: "Salary", label: "Salary", format: "Currency", sortable: false },

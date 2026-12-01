@@ -3,6 +3,7 @@
         <q-option-group
             :model-value="model.choicesFrom"
             :options="SOURCES"
+            aria-label="Choices come from"
             inline
             dense
             class="q-mb-sm"

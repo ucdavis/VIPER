@@ -50,6 +50,8 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from "vue"
+import { useTitle } from "@vueuse/core"
 import StatusBanner from "@/components/StatusBanner.vue"
 import ReportViewerLoaded from "./ReportViewerLoaded.vue"
 import { useReportBuilder } from "./use-report-builder"
@@ -90,4 +92,9 @@ const {
     changeSearch,
     exportAs,
 } = useReportBuilder(() => slug, { params: () => params, syncQuery })
+
+// Only on the report's own page (syncQuery), not when embedded in a page that has its own title.
+if (syncQuery) {
+    useTitle(computed(() => (definition.value ? `${definition.value.title} | VIPER` : "Reports | VIPER")))
+}
 </script>
