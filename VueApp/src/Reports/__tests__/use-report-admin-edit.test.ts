@@ -294,6 +294,19 @@ describe("report edit state - deleting", () => {
         expect(state.isDirty.value).toBeFalsy()
     })
 
+    it("refreshes the source when a clean delete or restore changes it", async () => {
+        expect.hasAssertions()
+        const state = await edit()
+        const changedSource = { ...rosterView, name: "usp_Leave", kind: "Procedure" as const }
+        service.getSource.mockResolvedValueOnce(changedSource)
+        service.remove.mockResolvedValue({ ...deleted, report: { ...deleted.report, source: "usp_Leave" } })
+
+        await state.setDeleted(true)
+
+        expect(service.getSource).toHaveBeenLastCalledWith("usp_Leave")
+        expect(state.source.value).toStrictEqual(changedSource)
+    })
+
     it("keeps unsaved edits when restoring, and the form's own version with them", async () => {
         expect.hasAssertions()
         const state = await edit()
@@ -314,6 +327,8 @@ describe("report edit state - deleting", () => {
             originalVersion,
             true,
         ])
+        // Edits pending means the source isn't refreshed either, only the next load would.
+        expect(service.getSource).toHaveBeenCalledOnce()
     })
 
     it("does nothing when the request fails or the report isn't saved yet", async () => {

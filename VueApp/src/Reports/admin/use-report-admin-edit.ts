@@ -151,7 +151,10 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
         definition.value = updated
         if (!isDirty.value) {
             form.value = toForm(updated.report)
+            // Set before awaiting describeSource, so an edit made during that request is judged
+            // against the form just replaced, not the one from before this call.
             setInitialState()
+            await describeSource(updated.report.source)
         }
         savedMessage.value = deleted ? "Report deleted." : "Report restored."
     }

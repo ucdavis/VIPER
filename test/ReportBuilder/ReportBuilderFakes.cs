@@ -104,7 +104,7 @@ internal sealed class FakeReportPermissionLookup : IReportPermissionLookupServic
     public Task<IReadOnlyDictionary<string, string>> FindAsync(IEnumerable<string> names, CancellationToken ct)
     {
         var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string name in names)
+        foreach (string name in names.Where(n => Names.Contains(n)))
         {
             if (Names.TryGetValue(name, out string? spelled))
             {
