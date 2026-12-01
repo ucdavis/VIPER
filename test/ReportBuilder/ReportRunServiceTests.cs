@@ -566,7 +566,7 @@ public sealed class ReportRunServiceTests : IDisposable
             Parameters = new Dictionary<string, IReadOnlyList<string>> { ["Dept"] = ["PMI", "VME"] },
         }));
 
-        Assert.Contains("WHERE [Dept] IN (@p0_0, @p0_1)", _executor.LastCommand.Text);
+        Assert.Contains("WHERE [Dept] IN (SELECT [value] FROM OPENJSON(@p0))", _executor.LastCommand.Text);
     }
 
     // Procedures
@@ -709,7 +709,7 @@ public sealed class ReportRunServiceTests : IDisposable
 
         Assert.Equal("EXEC [report].[usp_Leave] @LoginId = @p0, @Skip = @__skip, @Take = @__take", _executor.LastCommand.Text);
         Assert.Equal(0, _executor.LastCommand.Parameters["@__skip"]);
-        Assert.Equal(ReportLimits.MaxRows, _executor.LastCommand.Parameters["@__take"]);
+        Assert.Equal(ReportLimits.MaxRows + 1, _executor.LastCommand.Parameters["@__take"]);
     }
 
     [Fact]

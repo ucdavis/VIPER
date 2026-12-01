@@ -9,6 +9,7 @@ import {
     parseChoices,
     toForm,
     toRequest,
+    withBinding,
     withType,
 } from "../admin/report-admin-form"
 import { rosterReport, rosterView } from "./report-admin-fixtures"
@@ -126,6 +127,15 @@ describe("parameters", () => {
         expect(withType(from, "Date", true).operator).toBe("From")
         expect(withType(from, "MultiChoice", true).operator).toBe("In")
         expect(withType(from, "Text", false).operator).toBeNull()
+    })
+
+    it("forces Equals when a view filter is bound to the signed-in user", () => {
+        expect.hasAssertions()
+        const contains = { ...newParameter(true), type: "Text" as const, operator: "Contains" as const }
+
+        expect(withBinding(contains, "CurrentUserLoginId", true).operator).toBe("Equals")
+        expect(withBinding(contains, "UserInput", true).operator).toBe("Contains")
+        expect(withBinding({ ...newParameter(false) }, "CurrentUserLoginId", false).operator).toBeNull()
     })
 
     it("offers the operators that suit each type", () => {

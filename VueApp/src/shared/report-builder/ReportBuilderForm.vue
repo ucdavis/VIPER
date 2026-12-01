@@ -10,21 +10,25 @@
         >
             <ReportChoiceField
                 v-if="isChoice(parameter)"
+                :class="{ 'required-field': parameter.required }"
                 :model-value="model[parameter.name] ?? null"
-                :label="fieldLabel(parameter)"
+                :label="parameter.label"
                 :choices="choicesFor(parameter)"
                 :multiple="parameter.type === 'MultiChoice'"
                 :required="parameter.required"
                 :rules="rules(parameter)"
+                :aria-required="parameter.required"
                 @update:model-value="update(parameter.name, $event)"
             />
             <q-input
                 v-else
+                :class="{ 'required-field': parameter.required }"
                 :model-value="inputValue(parameter.name)"
-                :label="fieldLabel(parameter)"
+                :label="parameter.label"
                 :type="INPUT_TYPES[parameter.type]"
                 :rules="rules(parameter)"
                 :clearable="!parameter.required"
+                :aria-required="parameter.required"
                 stack-label
                 outlined
                 dense
@@ -81,10 +85,6 @@ function choicesFor(parameter: ReportViewerParameter): ReportChoice[] {
     return parameter.type === "Boolean" ? YES_NO : (parameter.choices ?? [])
 }
 
-function fieldLabel(parameter: ReportViewerParameter): string {
-    return parameter.required ? `${parameter.label} *` : parameter.label
-}
-
 function rules(parameter: ReportViewerParameter) {
     return parameter.required
         ? [(value: ReportParameterValue) => !isEmptyValue(value) || `${parameter.label} is required.`]
@@ -106,3 +106,10 @@ function update(name: string, value: ReportParameterValue): void {
     model.value = { ...model.value, [name]: value }
 }
 </script>
+
+<style scoped>
+.required-field :deep(.q-field__label)::after {
+    content: " *";
+    color: var(--q-negative);
+}
+</style>

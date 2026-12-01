@@ -214,13 +214,13 @@ export function useReportBuilder(slug: MaybeRefOrGetter<string>, options: Report
         values.value = report
             ? initialValues(report.parameters, syncQuery ? route.query : {}, toValue(options.params))
             : {}
+        // The report's default sort (if any) is applied by the server when sortBy is empty; it
+        // isn't sent here as an explicit request, because the default sort column may be a
+        // hidden or unsortable one (only an explicit, user-chosen sort must be visible and
+        // sortable), or the source may be a procedure that pages itself and rejects any explicit
+        // sort, even one that just repeats its own default order.
         pagination.value = report
-            ? {
-                  ...emptyPagination(),
-                  rowsPerPage: report.paginate ? report.pageSize : ALL_ROWS,
-                  sortBy: report.sortBy,
-                  descending: report.sortDescending,
-              }
+            ? { ...emptyPagination(), rowsPerPage: report.paginate ? report.pageSize : ALL_ROWS }
             : emptyPagination()
         settledValues = report ? valuesKey(report) : ""
         loading.value = false

@@ -73,6 +73,7 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from "vue"
+import { useTitle } from "@vueuse/core"
 import StatusBanner from "@/components/StatusBanner.vue"
 import { checkHasOnePermission } from "@/composables/CheckPagePermission"
 import { REPORT_ADMIN_PERMISSION } from "@/Reports/admin/report-admin-permissions"
@@ -85,6 +86,8 @@ const areas = ref<ReportArea[]>([])
 const loading = ref(true)
 const failed = ref(false)
 const isAdmin = checkHasOnePermission([REPORT_ADMIN_PERMISSION])
+
+useTitle("Reports | VIPER")
 
 async function loadCatalog(): Promise<void> {
     const catalog = await reportBuilderService.getCatalog()

@@ -1,5 +1,6 @@
 <template>
     <BreadcrumbHeading
+        ref="headingRef"
         :label="heading"
         parent-label="Manage reports"
         :parent-to="{ name: 'ReportAdmin' }"
@@ -45,11 +46,18 @@
         :reload="reload"
         :apply-version="applyVersion"
     />
+    <div
+        role="status"
+        class="sr-only"
+    >
+        {{ savedMessage }}
+    </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, useTemplateRef, watch } from "vue"
 import { useRoute } from "vue-router"
+import { useTitle } from "@vueuse/core"
 import BreadcrumbHeading from "@/components/BreadcrumbHeading.vue"
 import StatusBanner from "@/components/StatusBanner.vue"
 import { useConfirmLeave } from "@/composables/use-confirm-leave"
@@ -73,6 +81,7 @@ const {
     saving,
     errors,
     conflict,
+    savedMessage,
     isDirty,
     isView,
     views,
@@ -89,6 +98,18 @@ const {
 
 useConfirmLeave(isDirty)
 
+// Creating a report replaces this page's content with the new report's own (its form remounts
+// with a fresh key once the id in the route changes), which would otherwise drop focus to the
+// body; moving it to the heading instead keeps a screen reader user oriented on the new page.
+const headingRef = useTemplateRef("headingRef")
+watch(loading, (isLoading, was) => {
+    if (was && !isLoading && savedMessage.value === "Report created.") {
+        headingRef.value?.focus()
+    }
+})
+
 const heading = computed(() => (definition.value === null ? "New report" : definition.value.report.title))
 const request = computed(() => toRequest(form.value))
+
+useTitle(computed(() => `${heading.value} | VIPER`))
 </script>

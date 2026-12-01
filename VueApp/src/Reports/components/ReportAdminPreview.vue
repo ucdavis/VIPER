@@ -46,6 +46,8 @@
             :rows="result.rows"
             :pagination="pagination"
             :paginate="true"
+            :can-sort="true"
+            fixed-page-size
             title="Preview"
             :loading="running"
             @request="changePage"
@@ -54,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue"
+import { computed, ref } from "vue"
 import StatusBanner from "@/components/StatusBanner.vue"
 import ReportBuilderTable from "@/shared/report-builder/ReportBuilderTable.vue"
 import type { ReportPagination } from "@/shared/report-builder/use-report-builder"
@@ -79,7 +81,27 @@ const pagination = ref<ReportPagination>({
     rowsNumber: 0,
 })
 
+// So the last request's reply wins, not whichever reply happens to arrive first.
+let requestId = 0
+
+/** The columns a sort request can still use; one the admin just removed or hid can't. */
+const sortableColumns = computed(
+    () =>
+        new Set(
+            report.columns.filter((column) => column.visible && column.sortable).map((column) => column.sourceColumn),
+        ),
+)
+
 async function preview(page: number): Promise<void> {
+    requestId += 1
+    const id = requestId
+
+    // A sort from before the admin removed, hid or renamed that column would otherwise fail
+    // every preview from here on, since nothing else ever clears it.
+    if (pagination.value.sortBy !== null && !sortableColumns.value.has(pagination.value.sortBy)) {
+        pagination.value = { ...pagination.value, sortBy: null, descending: false }
+    }
+
     running.value = true
     const { sortBy, descending } = pagination.value
     const outcome = await reportAdminService.preview(report, {
@@ -90,6 +112,10 @@ async function preview(page: number): Promise<void> {
         sortDescending: descending,
         search: null,
     })
+    if (id !== requestId) {
+        return
+    }
+
     running.value = false
     result.value = outcome.result
     errors.value = outcome.errors

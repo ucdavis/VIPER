@@ -36,6 +36,7 @@ function setState(overrides: Record<string, unknown> = {}) {
         saving: ref(false),
         errors: ref<string[]>([]),
         conflict: ref(false),
+        savedMessage: ref(""),
         isDirty: ref(false),
         isView: ref(true),
         views: ref([]),
@@ -53,9 +54,10 @@ function setState(overrides: Record<string, unknown> = {}) {
     return values
 }
 
-function mountPage(id?: string) {
+function mountPage(id?: string, attach = false) {
     route.params = id === undefined ? {} : { id }
     return mount(ReportAdminEdit, {
+        ...(attach ? { attachTo: document.body } : {}),
         global: {
             plugins: [[Quasar, {}]],
             stubs: {
@@ -146,6 +148,28 @@ describe("report admin edit page", () => {
 
         expect(setDeleted).toHaveBeenCalledWith(false)
         expect(changeSource).toHaveBeenCalledWith("usp_Leave")
+    })
+
+    it("announces a save, so a screen reader user isn't left guessing", () => {
+        expect.hasAssertions()
+        setState({ savedMessage: ref("Report saved.") })
+
+        const wrapper = mountPage("4")
+
+        expect(wrapper.find("[role='status'].sr-only").text()).toBe("Report saved.")
+    })
+
+    it("moves focus to the heading once a newly created report finishes loading", async () => {
+        expect.hasAssertions()
+        const loading = ref(true)
+        setState({ loading, savedMessage: ref("Report created.") })
+        const wrapper = mountPage("5", true)
+
+        loading.value = false
+        await wrapper.vm.$nextTick()
+
+        expect(document.activeElement?.tagName).toBe("H1")
+        wrapper.unmount()
     })
 
     it("updates the form from the basics section", () => {

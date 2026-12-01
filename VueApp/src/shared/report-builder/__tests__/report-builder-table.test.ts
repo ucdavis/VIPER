@@ -6,7 +6,7 @@ import { roster } from "./report-builder-fixtures"
 
 const pagination: ReportPagination = { page: 1, rowsPerPage: 25, sortBy: null, descending: false, rowsNumber: 2 }
 
-function mountTable(overrides: Partial<ReportPagination> = {}, paginate = true) {
+function mountTable(overrides: Partial<ReportPagination> = {}, paginate = true, canSort = true) {
     return mount(ReportBuilderTable, {
         props: {
             columns: roster.columns,
@@ -16,6 +16,7 @@ function mountTable(overrides: Partial<ReportPagination> = {}, paginate = true) 
             ],
             pagination: { ...pagination, ...overrides },
             paginate,
+            canSort,
             title: "Faculty roster",
         },
         global: { plugins: [[Quasar, {}]] },
@@ -127,6 +128,14 @@ describe("report table", () => {
         const props = table(mountTable({ rowsPerPage: 0 }, false)).props()
 
         expect([props.hidePagination, props.virtualScroll]).toStrictEqual([true, true])
+    })
+
+    it("makes every column unsortable when the source can't be sorted", () => {
+        expect.hasAssertions()
+
+        const columns = table(mountTable({}, true, false)).props("columns") as { sortable: boolean }[]
+
+        expect(columns.map((column) => column.sortable)).toStrictEqual([false, false])
     })
 
     it("names its scrolling region after the report", () => {

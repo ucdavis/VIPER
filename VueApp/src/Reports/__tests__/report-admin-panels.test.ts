@@ -156,6 +156,61 @@ describe("report preview section", () => {
         expect(wrapper.text()).toContain("Show at least one column.")
         expect(wrapper.findComponent(ReportBuilderTable).exists()).toBeFalsy()
     })
+
+    it("keeps only the last preview request's reply", async () => {
+        expect.hasAssertions()
+        service.preview.mockResolvedValueOnce({ result: page, errors: [] })
+        const wrapper = mount(ReportAdminPreview, { props: { report: rosterReport }, global })
+        await button(wrapper, "Preview")?.trigger("click")
+        await flushPromises()
+
+        const first = deferred<{ result: null; errors: string[] }>()
+        const second = deferred<{ result: typeof page; errors: [] }>()
+        service.preview.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+        const table = wrapper.findComponent(ReportBuilderTable)
+        table.vm.$emit("request", { page: 2, rowsPerPage: 50, sortBy: null, descending: false })
+        table.vm.$emit("request", { page: 3, rowsPerPage: 50, sortBy: null, descending: false })
+
+        second.resolve({ result: { ...page, page: 3 }, errors: [] })
+        await flushPromises()
+        first.resolve({ result: null, errors: ["stale"] })
+        await flushPromises()
+
+        expect(wrapper.text()).not.toContain("stale")
+        expect(wrapper.findComponent(ReportBuilderTable).props("pagination")).toMatchObject({ page: 3 })
+    })
+
+    it("drops a sort on a column the admin removed, instead of repeating the same failure", async () => {
+        expect.hasAssertions()
+        service.preview.mockResolvedValue({ result: page, errors: [] })
+        const wrapper = mount(ReportAdminPreview, {
+            props: { report: { ...rosterReport, columns: [] } },
+            global,
+        })
+        await button(wrapper, "Preview")?.trigger("click")
+        await flushPromises()
+        wrapper
+            .findComponent(ReportBuilderTable)
+            .vm.$emit("request", { page: 1, rowsPerPage: 50, sortBy: "Name", descending: true })
+        await flushPromises()
+        await button(wrapper, "Preview")?.trigger("click")
+        await flushPromises()
+
+        expect(service.preview).toHaveBeenLastCalledWith(
+            expect.anything(),
+            expect.objectContaining({ sortBy: null, sortDescending: false }),
+        )
+    })
+
+    it("hides the rows-per-page choice, since the preview's page size is fixed", async () => {
+        expect.hasAssertions()
+        service.preview.mockResolvedValue({ result: page, errors: [] })
+        const wrapper = mount(ReportAdminPreview, { props: { report: rosterReport }, global })
+        await button(wrapper, "Preview")?.trigger("click")
+        await flushPromises()
+
+        expect(wrapper.findComponent(ReportBuilderTable).props("fixedPageSize")).toBeTruthy()
+    })
 })
 
 describe("report history section", () => {

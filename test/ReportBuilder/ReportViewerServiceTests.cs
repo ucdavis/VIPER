@@ -25,7 +25,7 @@ public sealed class ReportViewerServiceTests : IDisposable
         DbContextOptions<ReportBuilderDbContext> options = ReportBuilderTestDb.CreateOptions();
         _context = new ReportBuilderDbContext(options);
         _service = new ReportViewerService(
-            _context, _users, new ReportChoiceService(_catalog, _executor), NullLogger<ReportViewerService>.Instance);
+            _context, _users, _catalog, new ReportChoiceService(_catalog, _executor), NullLogger<ReportViewerService>.Instance);
         _users.Permissions.Add(ViewerPermission);
         _catalog.Sources.Add(new ReportSourceDetail
         {
@@ -198,6 +198,47 @@ public sealed class ReportViewerServiceTests : IDisposable
         Assert.Equal(ReportLimits.DefaultPageSize, definition.PageSize);
         Assert.Empty(definition.Columns);
         Assert.Empty(Assert.Single(definition.Parameters).Choices!);
+    }
+
+    [Fact]
+    public async Task Definition_ForASqlPagedProcedure_CannotSortOrSearch()
+    {
+        ReportDefinition report = Report(1, "Roster", "Personnel");
+        report.Source = "usp_Paged";
+        await AddAsync(report);
+        _catalog.Sources.Add(new ReportSourceDetail
+        {
+            Name = "usp_Paged",
+            Kind = ReportSourceKind.Procedure,
+            Columns = [],
+            Parameters = [],
+            PagesInSql = true,
+        });
+
+        ReportViewerDefinition definition = Assert.IsType<ReportViewerDefinition>((await DefinitionAsync()).Definition);
+
+        Assert.False(definition.CanSort);
+        Assert.False(definition.CanSearch);
+    }
+
+    [Fact]
+    public async Task Definition_ForAView_CanSortAndSearch()
+    {
+        ReportDefinition report = Report(1, "Roster", "Personnel");
+        await AddAsync(report);
+        _catalog.Sources.Add(new ReportSourceDetail
+        {
+            Name = "FacultyRoster",
+            Kind = ReportSourceKind.View,
+            Columns = [],
+            Parameters = [],
+            PagesInSql = false,
+        });
+
+        ReportViewerDefinition definition = Assert.IsType<ReportViewerDefinition>((await DefinitionAsync()).Definition);
+
+        Assert.True(definition.CanSort);
+        Assert.True(definition.CanSearch);
     }
 
     [Fact]

@@ -107,7 +107,9 @@ public static class ReportParameterBinder
         {
             Name = definition.Name!,
             Type = ReportParameterType.Text,
-            Operator = definition.Operator,
+            // Enforced here too, not only by ReportDefinitionValidator at save time: a filter
+            // bound to the signed-in user must match exactly, or it could return other users' rows.
+            Operator = ReportFilterOperator.Equals,
             Value = value,
             FromUser = false,
         };
@@ -119,7 +121,13 @@ public static class ReportParameterBinder
         IReadOnlyDictionary<string, IReadOnlyList<ReportChoice>> choices,
         List<string> errors)
     {
-        List<string> raw = [.. (given ?? []).Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim())];
+        ReportParameterType type = definition.Type ?? ReportParameterType.Text;
+        bool isChoice = type is ReportParameterType.Choice or ReportParameterType.MultiChoice;
+
+        // A choice's value is whatever the source view offers, padding and all; trimming it
+        // could turn a value that matches an offered choice into one that doesn't. Free text
+        // (and an admin-typed default) still gets trimmed.
+        List<string> raw = [.. (given ?? []).Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => isChoice ? v : v.Trim())];
         if (raw.Count == 0 && !string.IsNullOrWhiteSpace(definition.DefaultValue))
         {
             raw.Add(definition.DefaultValue.Trim());
@@ -135,7 +143,6 @@ public static class ReportParameterBinder
             return null;
         }
 
-        ReportParameterType type = definition.Type ?? ReportParameterType.Text;
         object? value = Convert(definition, type, raw, choices, errors);
         return value is null
             ? null
@@ -194,14 +201,25 @@ public static class ReportParameterBinder
             return null;
         }
 
-        var allowedValues = new HashSet<string>(allowed.Select(c => c.Value), StringComparer.OrdinalIgnoreCase);
-        if (raw.Any(value => !allowedValues.Contains(value)))
+        Dictionary<string, string> byValue = allowed
+            .DistinctBy(choice => choice.Value, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(choice => choice.Value, choice => choice.Value, StringComparer.OrdinalIgnoreCase);
+
+        // Matched to the choice's own value (not the client's copy of it) so the filter always
+        // runs with exactly what the source offered.
+        var matched = new List<string>();
+        foreach (string value in raw)
         {
-            errors.Add($"{LabelOf(definition)} has a value that isn't one of its choices.");
-            return null;
+            if (!byValue.TryGetValue(value, out string? canonical))
+            {
+                errors.Add($"{LabelOf(definition)} has a value that isn't one of its choices.");
+                return null;
+            }
+
+            matched.Add(canonical);
         }
 
-        return [.. raw.Distinct(StringComparer.OrdinalIgnoreCase)];
+        return [.. matched.Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
     private static object? Error(List<string> errors, string message)

@@ -182,6 +182,13 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
             CheckLength($"{label}'s default", parameter.DefaultValue, errors);
             if (parameter.Binding != ReportParameterBinding.UserInput)
             {
+                // A view filter bound to the signed-in user must match exactly: any looser
+                // operator (Contains, From, In, ...) could return other users' rows.
+                if (isView && parameter.Operator is not (null or ReportFilterOperator.Equals))
+                {
+                    errors.Add($"{label} is filled in automatically and must use 'Equals'.");
+                }
+
                 continue; // Filled in from the signed-in user; type, choices and default don't apply.
             }
 

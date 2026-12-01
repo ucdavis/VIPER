@@ -63,6 +63,8 @@ public sealed class ReportBuilderControllerTests
             AllowExcel = true,
             AllowPdf = false,
             SortDescending = false,
+            CanSort = true,
+            CanSearch = true,
             Columns = [],
             Parameters = [],
         };

@@ -309,12 +309,27 @@ public sealed class ReportDefinitionValidatorTests
     [Fact]
     public async Task CurrentUserParameters_SkipTypeChoiceAndDefaultChecks()
     {
-        ReportValidation result = await Validate(Roster(Parameter("Name", ReportParameterType.MultiChoice, ReportFilterOperator.Contains, "x") with
+        ReportValidation result = await Validate(Roster(Parameter("Name", ReportParameterType.MultiChoice, ReportFilterOperator.Equals, "x") with
         {
             Binding = ReportParameterBinding.CurrentUserLoginId,
         }));
 
         Assert.Empty(result.Errors);
+    }
+
+    [Theory]
+    [InlineData(ReportFilterOperator.Contains)]
+    [InlineData(ReportFilterOperator.From)]
+    [InlineData(ReportFilterOperator.To)]
+    [InlineData(ReportFilterOperator.In)]
+    public async Task CurrentUserParameters_OnAView_MustUseEquals(ReportFilterOperator op)
+    {
+        ReportValidation result = await Validate(Roster(Parameter("Name", ReportParameterType.Text, op) with
+        {
+            Binding = ReportParameterBinding.CurrentUserLoginId,
+        }));
+
+        Assert.Equal(["The parameter 'Name' is filled in automatically and must use 'Equals'."], result.Errors);
     }
 
     [Fact]

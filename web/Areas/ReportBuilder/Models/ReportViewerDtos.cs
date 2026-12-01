@@ -35,6 +35,14 @@ public sealed record ReportViewerDefinition
     public string? SortBy { get; init; }
 
     public required bool SortDescending { get; init; }
+
+    /// <summary>
+    /// False only for a procedure that pages itself in SQL: it hands back one page in its own
+    /// order, so the viewer can't ask it for another sort or search those rows don't include.
+    /// </summary>
+    public required bool CanSort { get; init; }
+
+    public required bool CanSearch { get; init; }
     public required IReadOnlyList<ReportResultColumn> Columns { get; init; }
 
     /// <summary>The parameters the user fills in; ones set from the signed-in user aren't listed.</summary>

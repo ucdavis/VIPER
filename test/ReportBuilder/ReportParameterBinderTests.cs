@@ -135,7 +135,9 @@ public sealed class ReportParameterBinderTests
     [Fact]
     public void Choice_MustBeOneOfTheChoices()
     {
-        Assert.Equal("vme", BoundValue(Bind(Parameter("Dept", ReportParameterType.Choice), Input(("Dept", ["vme"])), DeptChoices)));
+        // Matched case-insensitively, but bound to the choice's own value, not the client's copy
+        // of it, so a difference in case or padding can't make the filter miss the offered row.
+        Assert.Equal("VME", BoundValue(Bind(Parameter("Dept", ReportParameterType.Choice), Input(("Dept", ["vme"])), DeptChoices)));
 
         Assert.Equal(["Dept has a value that isn't one of its choices."],
             Bind(Parameter("Dept", ReportParameterType.Choice), Input(("Dept", ["XYZ"])), DeptChoices).Errors);

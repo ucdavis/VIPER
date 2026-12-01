@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Viper.Areas.ReportBuilder.Models;
 
@@ -14,6 +15,15 @@ public sealed record ReportSqlCommand
     public string? CountText { get; init; }
 
     public required IReadOnlyDictionary<string, object> Parameters { get; init; }
+}
+
+/// <summary>
+/// A filter's value list, passed as one JSON-array parameter instead of one parameter per value
+/// so a handful of multi-choice filters can't add up to SQL Server's 2,100-parameter limit.
+/// </summary>
+public sealed record ReportJsonListParameter
+{
+    public required string Json { get; init; }
 }
 
 /// <summary>What to read from a view: columns, filters, search, order and paging.</summary>
@@ -67,8 +77,10 @@ public static partial class ReportSqlBuilder
         string source = Qualified(query.Source);
         string columns = string.Join(", ", query.Columns.Select(Quote));
         string direction = query.SortDescending ? "DESC" : "ASC";
+        // Paged queries need a real order so OFFSET/FETCH doesn't skip or repeat rows across
+        // pages; with no explicit sort, the shown columns themselves give a stable one.
         string orderBy = query.SortColumn is null
-            ? "ORDER BY (SELECT NULL)"
+            ? $"ORDER BY {string.Join(", ", query.Columns.Select(Quote))}"
             : $"ORDER BY {Quote(query.SortColumn)} {direction}";
 
         if (query.Skip is { } skip && query.Take is { } take)
@@ -181,12 +193,25 @@ public static partial class ReportSqlBuilder
                 parameters[placeholder] = filter.Value;
                 return $"{column} >= {placeholder}";
             case ReportFilterOperator.To when filter.Value is DateTime date:
-                // A date's whole day counts, whatever time of day the column holds.
-                parameters[placeholder] = date.Date.AddDays(1);
-                return $"{column} < {placeholder}";
+                {
+                    (string comparison, DateTime bound) = ExclusiveUpperBound(date);
+                    parameters[placeholder] = bound;
+                    return $"{column} {comparison} {placeholder}";
+                }
+
             case ReportFilterOperator.To:
                 parameters[placeholder] = filter.Value;
                 return $"{column} <= {placeholder}";
+            case ReportFilterOperator.Equals when filter.Value is DateTime date:
+                {
+                    // A date column may carry a time of day; a date filter matches the whole day.
+                    (string comparison, DateTime bound) = ExclusiveUpperBound(date);
+                    string endPlaceholder = placeholder + "_end";
+                    parameters[placeholder] = date.Date;
+                    parameters[endPlaceholder] = bound;
+                    return $"{column} >= {placeholder} AND {column} {comparison} {endPlaceholder}";
+                }
+
             case ReportFilterOperator.In:
                 return InList(column, placeholder, [Convert.ToString(filter.Value, CultureInfo.InvariantCulture) ?? string.Empty], parameters);
             default:
@@ -195,17 +220,25 @@ public static partial class ReportSqlBuilder
         }
     }
 
+    /// <summary>
+    /// The exclusive upper bound for "the whole day", and the comparison to use with it. A date
+    /// of 9999-12-31 has no following day, so that one case compares inclusively against the
+    /// latest possible value instead of overflowing <see cref="DateTime"/>.
+    /// </summary>
+    private static (string Operator, DateTime Bound) ExclusiveUpperBound(DateTime date)
+    {
+        DateTime day = date.Date;
+        return day == DateTime.MaxValue.Date ? ("<=", DateTime.MaxValue) : ("<", day.AddDays(1));
+    }
+
+    /// <summary>
+    /// One value per selected item would risk SQL Server's 2,100-parameter limit across several
+    /// large filters, so the list goes as a single JSON-array parameter instead.
+    /// </summary>
     private static string InList(string column, string placeholder, IReadOnlyList<string> values, Dictionary<string, object> parameters)
     {
-        var names = new List<string>();
-        for (int i = 0; i < values.Count; i++)
-        {
-            string name = $"{placeholder}_{i}";
-            parameters[name] = values[i];
-            names.Add(name);
-        }
-
-        return $"{column} IN ({string.Join(", ", names)})";
+        parameters[placeholder] = new ReportJsonListParameter { Json = JsonSerializer.Serialize(values) };
+        return $"{column} IN (SELECT [value] FROM OPENJSON({placeholder}))";
     }
 
     private static string Like(string column, string placeholder)

@@ -7,6 +7,7 @@ import type {
     ReportColumnEdit,
     ReportEditRequest,
     ReportFilterOperator,
+    ReportParameterBinding,
     ReportParameterEdit,
     ReportSourceDetail,
     ReportValueKind,
@@ -190,6 +191,17 @@ function withType(parameter: FormParameter, type: ReportParameterType, isView: b
     return { ...parameter, type, operator: keep ? parameter.operator : (allowed[0] ?? null) }
 }
 
+/**
+ * The parameter with its binding changed. A filter bound to the signed-in user must match
+ * exactly (the server enforces this too), so switching to one forces Equals even though the
+ * Match field is then hidden; switching back to the user's own input leaves the operator as is.
+ */
+function withBinding(parameter: FormParameter, binding: ReportParameterBinding, isView: boolean): FormParameter {
+    return !isView || binding === "UserInput"
+        ? { ...parameter, binding }
+        : { ...parameter, binding, operator: "Equals" }
+}
+
 /** What a parameter can be bound to: a view's showable columns, or a procedure's parameters. */
 function parameterTargets(source: ReportSourceDetail | null): string[] {
     if (source === null) {
@@ -210,6 +222,7 @@ export {
     parseChoices,
     toForm,
     toRequest,
+    withBinding,
     withType,
 }
 export type { ChoicesFrom, FormColumn, FormParameter, ReportAdminForm }

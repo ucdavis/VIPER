@@ -39,6 +39,7 @@
                 :model-value="model.source || null"
                 label="Data source *"
                 :options="sourceOptions"
+                :rules="[(value: string | null) => !!value || 'Choose a data source.']"
                 option-value="value"
                 option-label="label"
                 emit-value
