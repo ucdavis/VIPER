@@ -1,4 +1,6 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Viper.Areas.ReportBuilder.Models;
 using Viper.Areas.ReportBuilder.Models.Entities;
 
@@ -19,13 +21,19 @@ public static class ReportAccess
             return null;
         }
 
-        return await context.Reports
+        // Serializable so the split query's separate statements all see one committed state; an
+        // admin save in between them could otherwise pair the old Source with new Permissions
+        // (or the reverse), passing a viewer through on access it no longer has.
+        await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        ReportDefinition? report = await context.Reports
             .AsNoTracking()
             .Include(r => r.Permissions)
             .Include(r => r.Columns)
             .Include(r => r.Parameters)
             .AsSplitQuery()
             .FirstOrDefaultAsync(r => r.Slug == id && r.DeletedOn == null, ct);
+        await transaction.CommitAsync(ct);
+        return report;
     }
 
     /// <summary>Admins see every report; others need one of its permissions. A report with none is admin-only.</summary>

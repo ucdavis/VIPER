@@ -933,9 +933,7 @@ public sealed class ReportRunServiceTests : IDisposable
     [Fact]
     public async Task Run_WhoseLogCannotBeSaved_StillReturnsTheRows()
     {
-        DbContextOptions<ReportBuilderDbContext> options = new DbContextOptionsBuilder<ReportBuilderDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
-            .Options;
+        DbContextOptions<ReportBuilderDbContext> options = ReportBuilderTestDb.CreateOptions();
         await using var failing = new FailingSaveContext(options);
         await using (var seed = new ReportBuilderDbContext(options))
         {
