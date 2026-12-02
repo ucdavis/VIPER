@@ -1,6 +1,6 @@
 import { getCurrentScope, ref, watch } from "vue"
 import { isNavigationFailure, NavigationFailureType } from "vue-router"
-import type { NavigationFailure, RouteLocationNormalized, RouteLocationNormalizedLoaded } from "vue-router"
+import type { RouteLocationNormalized, RouteLocationNormalizedLoaded } from "vue-router"
 
 /**
  * A one-time message for the page a route guard redirects to, saying why the user did not reach
@@ -29,10 +29,10 @@ function setAccessNotice(message: string): void {
 function redeliverAccessNotice(
     _to: RouteLocationNormalized,
     _from: RouteLocationNormalizedLoaded,
-    failure?: NavigationFailure | void,
+    failure?: unknown,
 ): void {
     if (pendingNotice.value !== null && isNavigationFailure(failure, NavigationFailureType.duplicated)) {
-        redelivery.value++
+        redelivery.value += 1
     }
 }
 
