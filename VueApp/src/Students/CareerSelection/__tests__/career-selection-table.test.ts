@@ -196,8 +196,10 @@ describe("career selection table exports", () => {
         const run = wrapper.findComponent(ExportToolbar).props(exportProp) as () => Promise<void>
         await run()
         const handler = (wrapper.props() as Record<string, unknown>)[exportProp] as ReturnType<typeof vi.fn>
+        const lastCall = handler.mock.lastCall
+        expect(lastCall).toBeDefined()
         // Spread: the keys are built in the component, and toStrictEqual rejects a foreign Array.
-        return [...((handler.mock.lastCall?.[0] as string[] | undefined) ?? [])]
+        return [...(lastCall![0] as string[])]
     }
 
     async function search(wrapper: VueWrapper, text: string): Promise<void> {
