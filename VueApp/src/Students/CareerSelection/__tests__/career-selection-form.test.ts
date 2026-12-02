@@ -17,7 +17,7 @@ vi.mock("vue-router", () => ({
     useRouter: () => ({ push: vi.fn<(to: unknown) => void>(), replace: mockReplace }),
 }))
 vi.mock("@/composables/CheckPagePermission", () => ({ checkHasOnePermission: () => false }))
-vi.mock("@/composables/use-confirm-leave", () => ({ useConfirmLeave: () => {} }))
+vi.mock("@/composables/use-confirm-leave", () => ({ useConfirmLeave: () => undefined }))
 
 const detail: StudentCareerDetail = {
     personId: 42,
@@ -56,7 +56,7 @@ function mountForm() {
 describe("career selection form", () => {
     it("stays loading until the dropdown options arrive, not just the record", async () => {
         expect.hasAssertions()
-        let resolveOptions: (options: CareerDropdownOption[]) => void = () => {}
+        let resolveOptions: (options: CareerDropdownOption[]) => void = () => undefined
         const pendingOptions = new Promise<CareerDropdownOption[]>((resolve) => {
             resolveOptions = resolve
         })

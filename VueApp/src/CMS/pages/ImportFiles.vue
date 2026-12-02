@@ -91,8 +91,7 @@
             </StatusBanner>
             <p class="text-body2">
                 {{ importableCount }} of {{ preview.length }} {{ inflect("file", preview.length) }} will be imported
-                into <strong>{{ options.folder }}</strong
-                >. Nothing has been moved yet.
+                into <strong>{{ options.folder }}</strong>. Nothing has been moved yet.
             </p>
             <ul class="text-body2 q-mt-none">
                 <li>
