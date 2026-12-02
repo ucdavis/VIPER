@@ -95,9 +95,7 @@
                     <table class="report-table">
                         <caption class="sr-only">
                             Clinical effort for
-                            {{
-                                jobGroup.jobGroupDescription
-                            }}
+                            {{ jobGroup.jobGroupDescription }}
                         </caption>
                         <thead>
                             <tr>

@@ -13,7 +13,7 @@ import type { StudentCareerReport } from "../types"
  * and the phone card, and hands every career field to the page through its two slots.
  */
 
-vi.mock("@/composables/use-scrollable-table-region", () => ({ useScrollableTableRegion: () => {} }))
+vi.mock("@/composables/use-scrollable-table-region", () => ({ useScrollableTableRegion: () => undefined }))
 
 function reportRow(overrides: Partial<StudentCareerReport> = {}): StudentCareerReport {
     return {
@@ -197,7 +197,7 @@ describe("career selection table exports", () => {
         await run()
         const handler = (wrapper.props() as Record<string, unknown>)[exportProp] as ReturnType<typeof vi.fn>
         // Spread: the keys are built in the component, and toStrictEqual rejects a foreign Array.
-        return [...(handler.mock.lastCall?.[0] as string[])]
+        return [...((handler.mock.lastCall?.[0] as string[] | undefined) ?? [])]
     }
 
     async function search(wrapper: VueWrapper, text: string): Promise<void> {
