@@ -5,9 +5,15 @@
     >
         <h2 id="report-admin-preview">Preview</h2>
         <p class="text-grey">
-            Runs the report as the form now stands, without saving it, {{ PREVIEW_ROWS }} rows at a time. Parameters use
-            their defaults.
+            Runs the report as the form now stands, without saving it, {{ PREVIEW_ROWS }} rows at a time. Parameters
+            start at their defaults; change them below to test a particular value.
         </p>
+        <ReportBuilderForm
+            v-if="previewParameters.length > 0"
+            v-model="previewValues"
+            :parameters="previewParameters"
+            @submit="preview(1)"
+        />
         <q-btn
             outline
             no-caps
@@ -56,19 +62,63 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, ref, watch } from "vue"
 import StatusBanner from "@/components/StatusBanner.vue"
+import ReportBuilderForm from "@/shared/report-builder/ReportBuilderForm.vue"
 import ReportBuilderTable from "@/shared/report-builder/ReportBuilderTable.vue"
 import type { ReportPagination } from "@/shared/report-builder/use-report-builder"
-import type { ReportRunResult } from "@/shared/report-builder/report-builder-types"
+import { initialValues, toRequestParameters } from "@/shared/report-builder/report-builder-query"
+import type {
+    ReportParameterValues,
+    ReportRunResult,
+    ReportViewerParameter,
+} from "@/shared/report-builder/report-builder-types"
 import { reportAdminService } from "../admin/report-admin-service"
-import type { ReportEditRequest } from "../admin/report-admin-types"
+import type { ReportEditRequest, ReportParameterEdit } from "../admin/report-admin-types"
 
 /** A page of the unsaved report, so the admin can check it before saving. */
 const { report } = defineProps<{ report: ReportEditRequest }>()
 
 // The server's preview page size (ReportLimits.PreviewRows).
 const PREVIEW_ROWS = 50
+
+/**
+ * Only a user-entered parameter needs a preview input: the others (computed, fixed) never
+ * take a run-time value. A choice list that comes from a `choicesSource` view can't be resolved
+ * here, so that parameter previews as free text instead of an empty, unusable dropdown.
+ */
+function toPreviewParameters(parameters: ReportParameterEdit[]): ReportViewerParameter[] {
+    return parameters
+        .filter((parameter) => parameter.binding === "UserInput")
+        .map((parameter) => {
+            const hasChoices = (parameter.choicesList?.length ?? 0) > 0
+            const unresolvableChoices = (parameter.type === "Choice" || parameter.type === "MultiChoice") && !hasChoices
+            return {
+                name: parameter.name,
+                label: parameter.label ?? parameter.name,
+                type: unresolvableChoices ? "Text" : parameter.type,
+                required: parameter.required,
+                defaultValue: parameter.defaultValue,
+                choices: unresolvableChoices ? null : parameter.choicesList,
+            }
+        })
+}
+
+const previewParameters = computed(() => toPreviewParameters(report.parameters))
+const previewValues = ref<ReportParameterValues>(initialValues(previewParameters.value, {}))
+
+// Seeds defaults for a parameter the admin just added, without clobbering one they're already
+// editing.
+watch(previewParameters, (parameters) => {
+    const seeded = initialValues(parameters, {})
+    const next: ReportParameterValues = { ...previewValues.value }
+    for (const parameter of parameters) {
+        if (!(parameter.name in next)) {
+            next[parameter.name] = seeded[parameter.name]
+        }
+    }
+    previewValues.value = next
+})
 
 const result = ref<ReportRunResult | null>(null)
 const errors = ref<string[]>([])
@@ -105,7 +155,7 @@ async function preview(page: number): Promise<void> {
     running.value = true
     const { sortBy, descending } = pagination.value
     const outcome = await reportAdminService.preview(report, {
-        parameters: {},
+        parameters: toRequestParameters(previewParameters.value, previewValues.value),
         page,
         perPage: null,
         sortBy,

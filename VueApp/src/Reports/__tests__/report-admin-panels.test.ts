@@ -5,10 +5,11 @@ import ReportAdminPreview from "../components/ReportAdminPreview.vue"
 import ReportAdminHistory from "../components/ReportAdminHistory.vue"
 import ReportAdminStatus from "../components/ReportAdminStatus.vue"
 import ReportBuilderTable from "@/shared/report-builder/ReportBuilderTable.vue"
+import ReportChoiceField from "@/shared/report-builder/ReportChoiceField.vue"
 import { reportAdminService } from "../admin/report-admin-service"
 import { rosterReport, saved } from "./report-admin-fixtures"
 import { deferred } from "./deferred"
-import type { ReportHistoryVersion } from "../admin/report-admin-types"
+import type { ReportHistoryVersion, ReportParameterEdit } from "../admin/report-admin-types"
 
 vi.mock("../admin/report-admin-service", () => ({
     reportAdminService: {
@@ -210,6 +211,110 @@ describe("report preview section", () => {
         await flushPromises()
 
         expect(wrapper.findComponent(ReportBuilderTable).props("fixedPageSize")).toBeTruthy()
+    })
+})
+
+describe("report preview parameter form", () => {
+    const page = { columns: [], rows: [{ Name: "Ada" }], page: 1, perPage: 50, totalRows: 75, truncated: false }
+    const awardYear: ReportParameterEdit = {
+        name: "AwardYear",
+        label: "Award year",
+        type: "Number",
+        operator: "Equals",
+        required: true,
+        defaultValue: null,
+        choicesSource: null,
+        choicesList: null,
+        binding: "UserInput",
+    }
+
+    it("lets the admin fill in a required parameter so the preview can run", async () => {
+        expect.hasAssertions()
+        service.preview.mockResolvedValue({ result: page, errors: [] })
+        const wrapper = mount(ReportAdminPreview, {
+            props: { report: { ...rosterReport, parameters: [awardYear] } },
+            global,
+        })
+
+        await wrapper.find("input").setValue("2026")
+        await button(wrapper, "Preview")?.trigger("click")
+        await flushPromises()
+
+        expect(service.preview).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ parameters: { AwardYear: ["2026"] } }),
+        )
+    })
+
+    it("seeds the parameter form with each parameter's configured default", async () => {
+        expect.hasAssertions()
+        service.preview.mockResolvedValue({ result: page, errors: [] })
+        const wrapper = mount(ReportAdminPreview, {
+            props: { report: { ...rosterReport, parameters: [{ ...awardYear, defaultValue: "2025" }] } },
+            global,
+        })
+
+        expect((wrapper.find("input").element as HTMLInputElement).value).toBe("2025")
+
+        await button(wrapper, "Preview")?.trigger("click")
+        await flushPromises()
+
+        expect(service.preview).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ parameters: { AwardYear: ["2025"] } }),
+        )
+    })
+
+    it("previews a choice parameter whose choices need a database it can't reach, as free text", () => {
+        expect.hasAssertions()
+        const wrapper = mount(ReportAdminPreview, {
+            props: {
+                report: {
+                    ...rosterReport,
+                    parameters: [{ ...awardYear, type: "Choice", choicesSource: "DeptList", choicesList: null }],
+                },
+            },
+            global,
+        })
+
+        expect(wrapper.findComponent(ReportChoiceField).exists()).toBeFalsy()
+        expect(wrapper.find("input").exists()).toBeTruthy()
+    })
+
+    it("shows no parameter field for one the report fills in itself", () => {
+        expect.hasAssertions()
+        const wrapper = mount(ReportAdminPreview, {
+            props: {
+                report: { ...rosterReport, parameters: [{ ...awardYear, binding: "CurrentUserLoginId" }] },
+            },
+            global,
+        })
+
+        expect(wrapper.find("input").exists()).toBeFalsy()
+    })
+
+    it("keeps a value the admin already typed when another parameter is added", async () => {
+        expect.hasAssertions()
+        service.preview.mockResolvedValue({ result: page, errors: [] })
+        const wrapper = mount(ReportAdminPreview, {
+            props: { report: { ...rosterReport, parameters: [awardYear] } },
+            global,
+        })
+        await wrapper.find("input").setValue("2026")
+
+        await wrapper.setProps({
+            report: {
+                ...rosterReport,
+                parameters: [awardYear, { ...awardYear, name: "MinAmount", defaultValue: "100" }],
+            },
+        })
+        await button(wrapper, "Preview")?.trigger("click")
+        await flushPromises()
+
+        expect(service.preview).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ parameters: { AwardYear: ["2026"], MinAmount: ["100"] } }),
+        )
     })
 })
 
