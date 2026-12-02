@@ -133,9 +133,7 @@ onMounted(loadAccessStatus)
             :icon="bannerIcon"
         >
             <template v-if="status === 'ready'">
-                <div class="q-mb-xs">
-                    Student editing is <strong>{{ appOpen ? "open" : "closed" }}</strong>
-                </div>
+                <div class="q-mb-xs">Student editing is <strong>{{ appOpen ? "open" : "closed" }}</strong></div>
                 <div
                     v-if="individualGrantCount !== undefined"
                     class="q-mb-xs"

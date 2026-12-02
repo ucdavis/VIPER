@@ -55,9 +55,7 @@
                 >
                     <div class="row items-center q-gutter-sm">
                         <template v-if="!rolloverYearOverride">
-                            <span class="text-body2"
-                                >Year: <strong>{{ rolloverYear }}</strong></span
-                            >
+                            <span class="text-body2">Year: <strong>{{ rolloverYear }}</strong></span>
                             <q-btn
                                 label="Change"
                                 flat
