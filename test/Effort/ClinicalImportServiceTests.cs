@@ -839,6 +839,40 @@ public sealed class ClinicalImportServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AddNewOnly_UsesValidAaudTitle_WhenAnotherRowForThePersonIsInvalid()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedTermAndCourseAsync();
+        await SeedSourceDataAsync("INST0024", "DVM", "453", weekCount: 2, seedAaud: false);
+        await SeedViperPersonAsync("INST0024", 24);
+        // The invalid row first, so a first-row-only check would skip the person
+        foreach (var (pkey, title) in new[] { ("PK024A", "9999"), ("PK024B", "1234") })
+        {
+            _aaudContext.Ids.Add(new Id { IdsPKey = pkey, IdsTermCode = TermCodeStr, IdsClientid = "C024", IdsMothraid = "INST0024" });
+            _aaudContext.Employees.Add(new Employee
+            {
+                EmpPKey = pkey,
+                EmpTermCode = TermCodeStr,
+                EmpClientid = "C024",
+                EmpHomeDept = "VME",
+                EmpAltDeptCode = "",
+                EmpSchoolDivision = "SVM",
+                EmpCbuc = "",
+                EmpStatus = "A",
+                EmpEffortTitleCode = title
+            });
+            await _aaudContext.SaveChangesAsync(ct);
+        }
+
+        var preview = await _service.GetPreviewAsync(TermCode, ClinicalImportMode.AddNewOnly, ct);
+        var result = await _service.ExecuteImportAsync(TermCode, ClinicalImportMode.AddNewOnly, modifiedBy: 1, ct);
+
+        Assert.Equal((1, 1, 0), (preview.AddCount, result.RecordsAdded, result.RecordsNotImportable));
+        var person = await _context.Persons.AsNoTracking().SingleAsync(p => p.PersonId == 24, ct);
+        Assert.Equal("1234", person.EffortTitleCode);
+    }
+
+    [Fact]
     public async Task ExecuteImportAsync_SkipsRecord_WhenNoAaudTitleCode()
     {
         // Arrange - source data, VIPER person, but NO AAUD record → should skip
