@@ -1,5 +1,5 @@
 import { mount, flushPromises } from "@vue/test-utils"
-import { Quasar, Notify } from "quasar"
+import { Quasar, Notify, Dialog } from "quasar"
 import ClinicalImportDialog from "../components/ClinicalImportDialog.vue"
 import { clinicalService } from "../services/clinical-service"
 import type { ClinicalImportPreviewDto } from "../types"
@@ -52,6 +52,31 @@ describe("clinicalImportDialog preview loading", () => {
 
         expect(document.body.innerHTML).toContain("fresh preview")
         expect(document.body.innerHTML).not.toContain("stale preview")
+
+        wrapper.unmount()
+    })
+})
+
+describe("clinicalImportDialog confirmation", () => {
+    it("describes what the selected mode does", async () => {
+        expect.assertions(1)
+
+        vi.mocked(clinicalService.getPreview).mockResolvedValueOnce({ ...previewWithWarning("w"), addCount: 1 })
+
+        const wrapper = mount(ClinicalImportDialog, {
+            props: { modelValue: false, termCode: 202409, termName: "Fall 2024" },
+            global: { plugins: [[Quasar, { plugins: { Notify, Dialog } }]] },
+            attachTo: document.body,
+        })
+        await wrapper.setProps({ modelValue: true })
+        await flushPromises()
+        const confirm = [...document.body.querySelectorAll("button")].find((b) =>
+            b.textContent?.includes("Confirm Import"),
+        )
+        confirm?.click()
+        await flushPromises()
+
+        expect(document.body.textContent).toContain("Existing records are kept")
 
         wrapper.unmount()
     })
