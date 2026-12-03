@@ -101,11 +101,25 @@ public sealed class ClinicalImportServiceTests : IDisposable
     [Theory]
     [InlineData("DVM 463", "DVM 478", "DVM 463")] // neither in the priority table: lowest code
     [InlineData("DVM 478", "DVM 463", "DVM 463")] // same answer whatever the list order
-    [InlineData("DVM 492", "DVM 491", "DVM 491")] // table priority still wins
-    [InlineData("DVM 400", "DVM 447", "DVM 447")] // a listed course beats an unlisted one
+    [InlineData("DVM 492", "DVM 491", "DVM 491")] // a pair rule still wins
     public void GetPriorityCourse_IsIndependentOfListOrder(string first, string second, string expected)
     {
         Assert.Equal(expected, ClinicalImportService.GetPriorityCourse([first, second]));
+    }
+
+    // Matches VIPER 1's pairwise rules
+    [Theory]
+    [InlineData("DVM 499,DVM 453", "DVM 453")] // Comm Surgery beats everything
+    [InlineData("DVM 400,DVM 447", "DVM 400")] // EduLead loses to everything
+    [InlineData("DVM 447", "DVM 447")]
+    [InlineData("DVM 443,DVM 466", "DVM 466")] // Internal med: Med C last
+    [InlineData("DVM 466,DVM 493", "DVM 493")] // Internal med: Med A first
+    [InlineData("DVM 491,DVM 476", "DVM 476")] // different pairs tie: lowest code
+    [InlineData("DVM 476,DVM 400", "DVM 400")] // a listed course does not beat an unlisted one
+    [InlineData("DVM 490,DVM 500,DVM 476", "DVM 476")] // a pair's loser drops out before the tie-break
+    public void GetPriorityCourse_MatchesViper1Rules(string courses, string expected)
+    {
+        Assert.Equal(expected, ClinicalImportService.GetPriorityCourse([.. courses.Split(',')]));
     }
 
     #endregion
