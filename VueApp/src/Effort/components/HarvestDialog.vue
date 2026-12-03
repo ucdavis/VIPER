@@ -45,7 +45,7 @@
                     </div>
                     <ul class="q-mb-none q-pl-lg">
                         <li
-                            v-for="(warning, idx) in preview.warnings.slice(0, 5)"
+                            v-for="(warning, idx) in visibleWarnings"
                             :key="idx"
                         >
                             <span v-if="warning.phase">{{ warning.phase }}: </span>{{ warning.message }}
@@ -57,12 +57,17 @@
                             </div>
                         </li>
                     </ul>
-                    <div
+                    <!-- Expandable so every warning, like the names of faculty not added, can be seen -->
+                    <q-btn
                         v-if="preview.warnings.length > 5"
-                        class="text-caption text-grey-7"
-                    >
-                        ...and {{ preview.warnings.length - 5 }} more
-                    </div>
+                        :label="warningToggleLabel"
+                        flat
+                        dense
+                        no-caps
+                        size="sm"
+                        color="primary"
+                        @click="showAllWarnings = !showAllWarnings"
+                    />
                 </StatusBanner>
 
                 <!-- Errors -->
@@ -507,7 +512,8 @@
                     >
                         <div class="text-caption text-grey-8 q-mb-sm">
                             Active senate, federation, and teaching faculty with no effort in CREST, Non-CREST, or
-                            Clinical. They are added with no effort records so they can verify "no effort".
+                            Clinical. They are added with no teaching effort (at most a zero-hour generic R-course
+                            placeholder) so they can verify "no effort".
                         </div>
                         <div class="row items-center justify-between q-mb-sm">
                             <div class="text-subtitle2">Instructors ({{ preview.facultyInstructors.length }})</div>
@@ -609,6 +615,13 @@ const isLoading = ref(false)
 const loadError = ref<string | null>(null)
 const isCommitting = ref(false)
 const activeTab = ref("crest")
+const showAllWarnings = ref(false)
+const visibleWarnings = computed(() =>
+    showAllWarnings.value ? (preview.value?.warnings ?? []) : (preview.value?.warnings.slice(0, 5) ?? []),
+)
+const warningToggleLabel = computed(() =>
+    showAllWarnings.value ? "Show fewer" : `Show ${(preview.value?.warnings.length ?? 0) - 5} more`,
+)
 
 // Progress tracking
 const harvestProgress = ref(0)
@@ -716,6 +729,20 @@ watch(
             preview.value = null
             loadError.value = null
             activeTab.value = "crest"
+            showAllWarnings.value = false
+            for (const filter of [
+                crestInstructorFilter,
+                crestCourseFilter,
+                crestEffortFilter,
+                nonCrestInstructorFilter,
+                nonCrestCourseFilter,
+                nonCrestEffortFilter,
+                clinicalInstructorFilter,
+                clinicalCourseFilter,
+                facultyInstructorFilter,
+            ]) {
+                filter.value = ""
+            }
         }
     },
 )

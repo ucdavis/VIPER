@@ -84,7 +84,7 @@ public sealed class ClinicalHarvestPhase : HarvestPhaseBase
                 personWeekCourses[schedule.MothraId][schedule.WeekId] = [];
             }
 
-            var courseKey = $"{schedule.SubjCode} {schedule.CrseNumb}";
+            var courseKey = ClinicalImportService.BuildNormalizedCourseKey(schedule.SubjCode, schedule.CrseNumb);
             if (!personWeekCourses[schedule.MothraId][schedule.WeekId].Contains(courseKey))
             {
                 personWeekCourses[schedule.MothraId][schedule.WeekId].Add(courseKey);
@@ -103,14 +103,23 @@ public sealed class ClinicalHarvestPhase : HarvestPhaseBase
         // Populate title lookup on context for BuildClinicalInstructorPreviewsAsync
         await EnsureTitleLookupsAsync(context, ct);
 
+        // Faculty the harvest adds to the term anyway (on leave, no AAUD term row) get their
+        // weeks too, as the standalone import credits anyone already in the term.
+        var scheduledMothraIds = uniqueMothraIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ppsOnlyFaculty = (await GetPpsFacultyPreviewsAsync(context, ct))
+            .Where(f => scheduledMothraIds.Contains(f.MothraId) && !importableMothraIds.Contains(f.MothraId))
+            .ToList();
+        context.ClinicalPpsOnlyMothraIds.UnionWith(ppsOnlyFaculty.Select(f => f.MothraId));
+
         // Build effort records with priority resolution (uses shared priority from ClinicalImportService)
         var effortByPersonCourse = new Dictionary<string, HarvestRecordPreview>();
+        var countedWeeks = new HashSet<(string EffortKey, int WeekId)>();
 
         foreach (var schedule in clinicalData.Where(s =>
             !string.IsNullOrEmpty(s.MothraId) && !string.IsNullOrEmpty(s.SubjCode)
-            && importableMothraIds.Contains(s.MothraId)))
+            && (importableMothraIds.Contains(s.MothraId) || context.ClinicalPpsOnlyMothraIds.Contains(s.MothraId))))
         {
-            var courseKey = $"{schedule.SubjCode} {schedule.CrseNumb}";
+            var courseKey = ClinicalImportService.BuildNormalizedCourseKey(schedule.SubjCode, schedule.CrseNumb);
             var effortKey = $"{schedule.MothraId}-{courseKey}";
 
             // Check if this course is the priority for this person/week
@@ -135,15 +144,23 @@ public sealed class ClinicalHarvestPhase : HarvestPhaseBase
                 };
             }
 
-            effortByPersonCourse[effortKey].Weeks = (effortByPersonCourse[effortKey].Weeks ?? 0) + 1;
+            // Two rotations for one course in one week are still one week, as in the import.
+            if (countedWeeks.Add((effortKey, schedule.WeekId)))
+            {
+                effortByPersonCourse[effortKey].Weeks = (effortByPersonCourse[effortKey].Weeks ?? 0) + 1;
+            }
         }
 
         context.Preview.ClinicalEffort.AddRange(effortByPersonCourse.Values.Where(e => e.Weeks > 0));
 
-        // Get unique clinical courses
+        // Unique clinical courses, only those credited above: the import creates a course only
+        // with a record for it, so a course taught only by people it skips is not added
+        var creditedCourseKeys = context.Preview.ClinicalEffort.Select(e => e.CourseCode).ToHashSet();
         var clinicalCourses = clinicalData
-            .Where(c => !string.IsNullOrEmpty(c.SubjCode) && !string.IsNullOrEmpty(c.CrseNumb))
-            .Select(c => new { c.SubjCode, c.CrseNumb })
+            .Where(c => !string.IsNullOrEmpty(c.SubjCode) && !string.IsNullOrEmpty(c.CrseNumb)
+                && creditedCourseKeys.Contains(ClinicalImportService.BuildNormalizedCourseKey(c.SubjCode, c.CrseNumb)))
+            // Normalized like the effort record CourseKey so padded rows do not make a second course
+            .Select(c => new { SubjCode = c.SubjCode!.Trim().ToUpperInvariant(), CrseNumb = c.CrseNumb!.Trim().ToUpperInvariant() })
             .Distinct()
             .ToList();
 
@@ -180,7 +197,7 @@ public sealed class ClinicalHarvestPhase : HarvestPhaseBase
         // Build clinical instructor previews (only for importable instructors, reuse AAUD data)
         await BuildClinicalInstructorPreviewsAsync(context,
             clinicalData.Select(c => ((string?)c.MothraId, (string?)c.PersonName)).ToList(),
-            importableMothraIds, aaudTitleLookup, ct);
+            importableMothraIds, aaudTitleLookup, ppsOnlyFaculty, ct);
     }
 
     /// <inheritdoc />
@@ -190,6 +207,16 @@ public sealed class ClinicalHarvestPhase : HarvestPhaseBase
         {
             return;
         }
+
+        // The import service only creates people with AAUD data for the term, but credits anyone
+        // already in it. Add the PPS-only faculty here, saved first because its existence check
+        // queries the database.
+        foreach (var instructor in context.Preview.ClinicalInstructors
+            .Where(i => context.ClinicalPpsOnlyMothraIds.Contains(i.MothraId)))
+        {
+            await ImportPersonAsync(instructor, context, ct);
+        }
+        await context.EffortContext.SaveChangesAsync(ct);
 
         // Single code path: delegate to ClinicalImportService for all clinical record creation
         // (persons, courses, and effort records are created as needed)
@@ -203,7 +230,7 @@ public sealed class ClinicalHarvestPhase : HarvestPhaseBase
         context.RecordsImported += result.RecordsAdded;
         await context.ForceReportProgressAsync(PhaseName);
 
-        if (result.RecordsSkipped > 0)
+        if (result.RecordsNotImportable > 0)
         {
             var details = result.SkippedInstructors.Count > 0
                 ? $"Skipped MothraIds: {string.Join(", ", result.SkippedInstructors)}"
@@ -212,7 +239,7 @@ public sealed class ClinicalHarvestPhase : HarvestPhaseBase
             context.Warnings.Add(new HarvestWarning
             {
                 Phase = EffortConstants.PhaseClinical,
-                Message = $"{result.RecordsSkipped} clinical records skipped (no AAUD record or invalid title)",
+                Message = $"{result.RecordsNotImportable} clinical records not imported (no VIPER person, AAUD record, or valid title)",
                 Details = details
             });
         }
@@ -223,6 +250,7 @@ public sealed class ClinicalHarvestPhase : HarvestPhaseBase
         List<(string? MothraId, string? PersonName)> clinicalPersonData,
         HashSet<string> importableMothraIds,
         Dictionary<string, string> aaudTitleLookup,
+        List<HarvestPersonPreview> ppsOnlyFaculty,
         CancellationToken ct)
     {
         // Only build previews for importable instructors (those with valid AAUD data + title code)
@@ -270,6 +298,14 @@ public sealed class ClinicalHarvestPhase : HarvestPhaseBase
                 Source = EffortConstants.SourceClinical,
                 IsNew = !existingMothraIds.Contains(mothraId)
             });
+        }
+
+        // Already built with PPS title and department, and the person fields the import needs
+        foreach (var person in ppsOnlyFaculty)
+        {
+            person.Source = EffortConstants.SourceClinical;
+            person.IsNew = !existingMothraIds.Contains(person.MothraId);
+            context.Preview.ClinicalInstructors.Add(person);
         }
 
         // Sort clinical instructors by name

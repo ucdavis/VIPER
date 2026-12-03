@@ -106,12 +106,7 @@
                         </span>
                     </div>
                     <div class="text-caption text-grey-7">
-                        <template v-if="selectedMode === 'ClearReplace'">
-                            Clear & Replace mode will delete all existing clinical records before importing.
-                        </template>
-                        <template v-else>
-                            Sync mode will remove clinical records that no longer exist in the source.
-                        </template>
+                        {{ DELETE_EXPLANATIONS[selectedMode] }}
                     </div>
                 </StatusBanner>
 
@@ -205,6 +200,14 @@ function handleClose() {
     }
 }
 
+// Shown in the import confirmation
+const modeDescriptions: Record<ClinicalImportMode, string> = {
+    AddNewOnly:
+        "Existing records are kept, except any whose weeks move to an added course, which are lowered or removed.",
+    ClearReplace: "This will delete ALL existing clinical records before importing.",
+    Sync: "This will sync clinical data with the source, including deletions.",
+}
+
 // Import mode options
 const modeOptions = [
     {
@@ -227,11 +230,21 @@ const selectedMode = ref<ClinicalImportMode>("AddNewOnly")
 const isLoading = ref(false)
 const loadError = ref<string | null>(null)
 const isCommitting = ref(false)
+// Bumped on every load and on close, so a response for an earlier request is dropped
+let previewRequestId = 0
 
 // Progress tracking
 const importProgress = ref(0)
 const importPhase = ref("")
 const importDetail = ref("")
+
+// Why the preview lists deletions, per mode
+const DELETE_EXPLANATIONS: Record<ClinicalImportMode, string> = {
+    ClearReplace: "Clear & Replace mode will delete all existing clinical records before importing.",
+    Sync: "Sync mode will remove clinical records that no longer exist in the source.",
+    AddNewOnly:
+        "A course being added takes every scheduled week from these records, so they are removed to keep each week credited to one course.",
+}
 
 // Computed total changes (excluding skipped)
 const totalChanges = computed(() => {
@@ -247,6 +260,8 @@ watch(
             selectedMode.value = "AddNewOnly"
             await loadPreview()
         } else if (!open) {
+            previewRequestId++
+            isLoading.value = false
             preview.value = null
             loadError.value = null
         }
@@ -260,20 +275,25 @@ async function onModeChange() {
 async function loadPreview() {
     if (!props.termCode) return
 
+    const requestId = ++previewRequestId
     isLoading.value = true
     loadError.value = null
 
     try {
         const result = await clinicalService.getPreview(props.termCode, selectedMode.value)
+        if (requestId !== previewRequestId) return
         if (result) {
             preview.value = result
         } else {
             loadError.value = "Failed to load clinical import preview"
         }
     } catch (err) {
+        if (requestId !== previewRequestId) return
         loadError.value = err instanceof Error ? err.message : "Failed to load clinical import preview"
     } finally {
-        isLoading.value = false
+        if (requestId === previewRequestId) {
+            isLoading.value = false
+        }
     }
 }
 
@@ -293,12 +313,7 @@ function confirmImport() {
     }
 
     const hasDeletes = preview.value.deleteCount > 0
-    const modeDescription =
-        selectedMode.value === "ClearReplace"
-            ? "This will delete ALL existing clinical records before importing."
-            : selectedMode.value === "Sync"
-              ? "This will sync clinical data with the source, including deletions."
-              : ""
+    const modeDescription = modeDescriptions[selectedMode.value]
 
     $q.dialog({
         title: hasDeletes ? "Confirm Clinical Import (Deletes Pending)" : "Confirm Clinical Import",
@@ -315,6 +330,12 @@ function confirmImport() {
     }).onOk(() => {
         commitImport()
     })
+}
+
+function notesSummary(moved: number, cut: number): string | null {
+    if (moved === 0) return null
+    const text = `${moved} ${inflect("note", moved)} moved to the new course`
+    return cut > 0 ? `${text} (${cut} cut to fit)` : text
 }
 
 function commitImport() {
@@ -354,6 +375,9 @@ function commitImport() {
                 recordsUpdated: number
                 recordsDeleted: number
                 recordsSkipped: number
+                recordsNotImportable: number
+                notesMoved: number
+                notesCut: number
                 errorMessage?: string
             }
         }
@@ -371,6 +395,10 @@ function commitImport() {
                 if (data.result.recordsUpdated > 0) summary.push(`${data.result.recordsUpdated} updated`)
                 if (data.result.recordsDeleted > 0) summary.push(`${data.result.recordsDeleted} deleted`)
                 if (data.result.recordsSkipped > 0) summary.push(`${data.result.recordsSkipped} skipped`)
+                if (data.result.recordsNotImportable > 0)
+                    summary.push(`${data.result.recordsNotImportable} not importable`)
+                const notes = notesSummary(data.result.notesMoved, data.result.notesCut)
+                if (notes) summary.push(notes)
 
                 $q.notify({
                     type: "positive",

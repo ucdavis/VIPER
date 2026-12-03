@@ -831,7 +831,7 @@ public sealed class InstructorServiceTests : IDisposable
     [InlineData("072200", "202402", "22220000", "202410", false)]
     [InlineData("072200", "202410", "33330000", "202410", false)]
     [InlineData("072200", "202410", "22220000", "202402", false)]
-    public async Task HasCahfsAppointmentAsync_MatchesCahfsJobForTerm(string jobDept, string jobTerm, string idsMothraId, string idsTerm, bool expected)
+    public async Task GetCahfsMothraIdsAsync_MatchesCahfsJobForTerm(string jobDept, string jobTerm, string idsMothraId, string idsTerm, bool expected)
     {
         // Arrange
         _aaudContext.Ids.Add(new Id
@@ -856,8 +856,8 @@ public sealed class InstructorServiceTests : IDisposable
         await _aaudContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _instructorService.HasCahfsAppointmentAsync("22220000", 202410, TestContext.Current.CancellationToken);
-        var termIds = await _instructorService.GetCahfsMothraIdsAsync(202410, TestContext.Current.CancellationToken);
+        var result = (await _instructorService.GetCahfsMothraIdsAsync(["22220000"], 202410, TestContext.Current.CancellationToken)).Contains("22220000");
+        var termIds = await _instructorService.GetCahfsMothraIdsAsync(null, 202410, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected, result);
@@ -870,7 +870,7 @@ public sealed class InstructorServiceTests : IDisposable
     [InlineData("072200", "Separated", "10000001", false)]
     [InlineData("072030", "Active", "10000001", false)]
     [InlineData("072200", "Active", "19999999", false)] // employee ID with no AAUD user
-    public async Task HasCahfsAppointmentAsync_MatchesCurrentPpsJob_WithoutAaudTermRow(string jobDept, string jobStatus, string userEmployeeId, bool expected)
+    public async Task GetCahfsMothraIdsAsync_MatchesCurrentPpsJob_WithoutAaudTermRow(string jobDept, string jobStatus, string userEmployeeId, bool expected)
     {
         // Arrange - no AAUD ids/jobs rows for the term, as for someone on unpaid leave
         _aaudContext.AaudUsers.Add(new AaudUser
@@ -890,8 +890,8 @@ public sealed class InstructorServiceTests : IDisposable
         SetPpsJobs(new VwPersonJobPosition { Emplid = "10000001", Deptid = jobDept, JobStatus1 = jobStatus });
 
         // Act
-        var result = await _instructorService.HasCahfsAppointmentAsync("22220000", 202410, TestContext.Current.CancellationToken);
-        var termIds = await _instructorService.GetCahfsMothraIdsAsync(202410, TestContext.Current.CancellationToken);
+        var result = (await _instructorService.GetCahfsMothraIdsAsync(["22220000"], 202410, TestContext.Current.CancellationToken)).Contains("22220000");
+        var termIds = await _instructorService.GetCahfsMothraIdsAsync(null, 202410, TestContext.Current.CancellationToken);
         var otherPerson = await _instructorService.GetCahfsMothraIdsAsync(["33330000"], 202410, TestContext.Current.CancellationToken);
 
         // Assert
@@ -940,6 +940,32 @@ public sealed class InstructorServiceTests : IDisposable
         {
             Assert.Empty(result);
         }
+    }
+
+    [Fact]
+    public async Task GetPpsFacultyAsync_KeepsNewestEffectiveRowPerEmployee()
+    {
+        // Arrange: an older emeritus row listed before the current job
+        VwPersonJobPosition Job(string jobcode, int year, int seq) => new()
+        {
+            Emplid = "10000001",
+            FirstName = "F",
+            LastName = "L",
+            Jobcode = jobcode,
+            EmpAcdmcSenateFlg = "Y",
+            JobStatus1 = "Active",
+            SubDivCd = "50",
+            Isprimary = 1,
+            Effdt = new DateTime(year, 7, 1, 0, 0, 0, DateTimeKind.Local),
+            Effseq = seq
+        };
+        SetPpsJobs(Job("001132", 2020, 0), Job("001900", 2025, 0), Job("001901", 2025, 1));
+
+        // Act
+        var result = await _instructorService.GetPpsFacultyAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal("001901", Assert.Single(result).JobCode);
     }
 
     [Fact]
