@@ -304,8 +304,8 @@ public class ClinicalImportService : IClinicalImportService
             var result = await RunImportAsync(termCode, mode, modifiedBy, progressChannel, ct);
 
             _logger.LogInformation(
-                "Clinical import completed for term {TermCode}: {Added} added, {Updated} updated, {Deleted} deleted, {Skipped} skipped",
-                termCode, result.RecordsAdded, result.RecordsUpdated, result.RecordsDeleted, result.RecordsSkipped);
+                "Clinical import completed for term {TermCode}: {Added} added, {Updated} updated, {Deleted} deleted, {Skipped} skipped, {NotImportable} not importable",
+                termCode, result.RecordsAdded, result.RecordsUpdated, result.RecordsDeleted, result.RecordsSkipped, result.RecordsNotImportable);
 
             await progressChannel.WriteAsync(ClinicalImportProgressEvent.Complete(result), ct);
             progressChannel.Complete();
@@ -373,14 +373,14 @@ public class ClinicalImportService : IClinicalImportService
             .ToList();
 
         // Write audit entry with skipped instructor details
-        var auditDetails = $"Clinical import ({mode}): {result.RecordsAdded} added, {result.RecordsUpdated} updated, {result.RecordsDeleted} deleted, {result.RecordsSkipped} skipped";
+        var auditDetails = $"Clinical import ({mode}): {result.RecordsAdded} added, {result.RecordsUpdated} updated, {result.RecordsDeleted} deleted, {result.RecordsSkipped} skipped, {result.RecordsNotImportable} not importable";
         if (result.NotesMoved > 0)
         {
             auditDetails += $", {result.NotesMoved} notes moved to the added course ({result.NotesCut} cut to {NotesMaxLength} characters)";
         }
         if (result.SkippedInstructors.Count > 0)
         {
-            auditDetails += $". Skipped instructors (no AAUD record, invalid title, or excluded appointment): {string.Join(", ", result.SkippedInstructors)}";
+            auditDetails += $". Skipped instructors (no VIPER person, AAUD record, or valid title): {string.Join(", ", result.SkippedInstructors)}";
         }
         _auditService.AddImportAudit(termCode, EffortAuditActions.ImportClinical, auditDetails);
 
@@ -789,7 +789,7 @@ public class ClinicalImportService : IClinicalImportService
                         }
                         else
                         {
-                            result.RecordsSkipped++;
+                            result.RecordsNotImportable++;
                         }
                     }
 
@@ -831,7 +831,7 @@ public class ClinicalImportService : IClinicalImportService
                     }
                     else
                     {
-                        result.RecordsSkipped++;
+                        result.RecordsNotImportable++;
                     }
 
                     await ReportProgressAsync();
@@ -874,7 +874,7 @@ public class ClinicalImportService : IClinicalImportService
                         }
                         else
                         {
-                            result.RecordsSkipped++;
+                            result.RecordsNotImportable++;
                         }
                     }
 
@@ -1067,6 +1067,7 @@ public class ClinicalImportService : IClinicalImportService
         if (person == null)
         {
             _logger.LogWarning("Person not found for MothraId {MothraId} during clinical import", mothraId);
+            _processedMothraIds[mothraId] = false; // reported in SkippedInstructors
             return null;
         }
 

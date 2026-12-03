@@ -397,6 +397,7 @@ public sealed class ClinicalImportServiceTests : IDisposable
         Assert.DoesNotContain(DisplacedMothraId, after.ImportableMothraIds);
         Assert.Equal((0, 0), (preview.AddCount, preview.DeleteCount));
         Assert.Equal((0, 0), (result.RecordsAdded, result.RecordsDeleted));
+        Assert.Contains(DisplacedMothraId, result.SkippedInstructors);
     }
 
     // A fresh import credits each shared week to the priority course only, and the losing
@@ -856,12 +857,13 @@ public sealed class ClinicalImportServiceTests : IDisposable
         // No AAUD data seeded — EnsureEffortPersonAsync should return false
 
         // Act
+        var preview = await _service.GetPreviewAsync(TermCode, ClinicalImportMode.AddNewOnly, TestContext.Current.CancellationToken);
         var result = await _service.ExecuteImportAsync(TermCode, ClinicalImportMode.AddNewOnly, modifiedBy: 1, TestContext.Current.CancellationToken);
 
-        // Assert — record should be skipped, not added
+        // Assert — not added, and counted apart from skipped (existing) records so it matches the preview
         Assert.True(result.Success);
         Assert.Equal(0, result.RecordsAdded);
-        Assert.True(result.RecordsSkipped > 0);
+        Assert.Equal((preview.SkipCount, 1), (result.RecordsSkipped, result.RecordsNotImportable));
     }
 
     #endregion

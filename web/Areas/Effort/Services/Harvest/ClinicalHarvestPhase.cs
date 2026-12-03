@@ -230,7 +230,7 @@ public sealed class ClinicalHarvestPhase : HarvestPhaseBase
         context.RecordsImported += result.RecordsAdded;
         await context.ForceReportProgressAsync(PhaseName);
 
-        if (result.RecordsSkipped > 0)
+        if (result.RecordsNotImportable > 0)
         {
             var details = result.SkippedInstructors.Count > 0
                 ? $"Skipped MothraIds: {string.Join(", ", result.SkippedInstructors)}"
@@ -239,7 +239,7 @@ public sealed class ClinicalHarvestPhase : HarvestPhaseBase
             context.Warnings.Add(new HarvestWarning
             {
                 Phase = EffortConstants.PhaseClinical,
-                Message = $"{result.RecordsSkipped} clinical records skipped (no AAUD record or invalid title)",
+                Message = $"{result.RecordsNotImportable} clinical records not imported (no VIPER person, AAUD record, or valid title)",
                 Details = details
             });
         }
