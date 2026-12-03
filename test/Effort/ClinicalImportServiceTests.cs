@@ -382,14 +382,19 @@ public sealed class ClinicalImportServiceTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         await SeedDisplacedScenarioAsync(sharedWeeks: 2, soloWeeks: 0);
+        var before = await _service.ValidateImportableInstructorsAsync([DisplacedMothraId], TermCode, ct);
         // Their VIPER person now belongs to another MothraId
         (await _context.ViperPersons.SingleAsync(vp => vp.MothraId == DisplacedMothraId, ct)).MothraId = "OTHER";
         await _context.SaveChangesAsync(ct);
         _context.ChangeTracker.Clear();
 
+        // The shared validation (also used by the harvest preview) drops them too
+        var after = await _service.ValidateImportableInstructorsAsync([DisplacedMothraId], TermCode, ct);
         var preview = await _service.GetPreviewAsync(TermCode, ClinicalImportMode.AddNewOnly, ct);
         var result = await _service.ExecuteImportAsync(TermCode, ClinicalImportMode.AddNewOnly, modifiedBy: 1, ct);
 
+        Assert.Contains(DisplacedMothraId, before.ImportableMothraIds);
+        Assert.DoesNotContain(DisplacedMothraId, after.ImportableMothraIds);
         Assert.Equal((0, 0), (preview.AddCount, preview.DeleteCount));
         Assert.Equal((0, 0), (result.RecordsAdded, result.RecordsDeleted));
     }

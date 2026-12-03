@@ -141,7 +141,14 @@ public class ClinicalImportService : IClinicalImportService
             .GroupBy(a => a.MothraId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().TitleCode!.Trim(), StringComparer.OrdinalIgnoreCase);
 
-        var importable = titleCodeByMothraId.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // The import also needs a VIPER person (CreateClinicalRecordAsync), so previews must too
+        var viperMothraIds = (await _context.ViperPersons
+            .AsNoTracking()
+            .Where(vp => EF.Parameter(mothraIdList).Contains(vp.MothraId))
+            .Select(vp => vp.MothraId)
+            .ToListAsync(ct))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var importable = titleCodeByMothraId.Keys.Where(viperMothraIds.Contains).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var skipped = mothraIdList
             .Where(id => !importable.Contains(id))
