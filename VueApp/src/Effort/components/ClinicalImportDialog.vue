@@ -200,6 +200,14 @@ function handleClose() {
     }
 }
 
+// Shown in the import confirmation
+const modeDescriptions: Record<ClinicalImportMode, string> = {
+    AddNewOnly:
+        "Existing records are kept, except any whose weeks move to an added course, which are lowered or removed.",
+    ClearReplace: "This will delete ALL existing clinical records before importing.",
+    Sync: "This will sync clinical data with the source, including deletions.",
+}
+
 // Import mode options
 const modeOptions = [
     {
@@ -305,12 +313,7 @@ function confirmImport() {
     }
 
     const hasDeletes = preview.value.deleteCount > 0
-    const modeDescription =
-        selectedMode.value === "ClearReplace"
-            ? "This will delete ALL existing clinical records before importing."
-            : selectedMode.value === "Sync"
-              ? "This will sync clinical data with the source, including deletions."
-              : ""
+    const modeDescription = modeDescriptions[selectedMode.value]
 
     $q.dialog({
         title: hasDeletes ? "Confirm Clinical Import (Deletes Pending)" : "Confirm Clinical Import",
