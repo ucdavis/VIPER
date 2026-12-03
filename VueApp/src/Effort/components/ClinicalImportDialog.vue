@@ -375,6 +375,7 @@ function commitImport() {
                 recordsUpdated: number
                 recordsDeleted: number
                 recordsSkipped: number
+                recordsNotImportable: number
                 notesMoved: number
                 notesCut: number
                 errorMessage?: string
@@ -394,6 +395,8 @@ function commitImport() {
                 if (data.result.recordsUpdated > 0) summary.push(`${data.result.recordsUpdated} updated`)
                 if (data.result.recordsDeleted > 0) summary.push(`${data.result.recordsDeleted} deleted`)
                 if (data.result.recordsSkipped > 0) summary.push(`${data.result.recordsSkipped} skipped`)
+                if (data.result.recordsNotImportable > 0)
+                    summary.push(`${data.result.recordsNotImportable} not importable`)
                 const notes = notesSummary(data.result.notesMoved, data.result.notesCut)
                 if (notes) summary.push(notes)
 

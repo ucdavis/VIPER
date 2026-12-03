@@ -95,7 +95,15 @@ public class ClinicalImportResultDto
     public int RecordsAdded { get; set; }
     public int RecordsUpdated { get; set; }
     public int RecordsDeleted { get; set; }
+    /// <summary>
+    /// Records left as they are because they already exist (the preview's skip count).
+    /// </summary>
     public int RecordsSkipped { get; set; }
+
+    /// <summary>
+    /// Schedule records not imported because their instructor cannot be added (listed in SkippedInstructors).
+    /// </summary>
+    public int RecordsNotImportable { get; set; }
 
     /// <summary>
     /// Removed records whose notes were moved to the course that took their weeks.

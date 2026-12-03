@@ -747,7 +747,7 @@ public sealed class HarvestServiceTests : IDisposable
             .Returns(_ =>
             {
                 savedBeforeImport = _context.Persons.AsNoTracking().Any(p => p.PersonId == 140 && p.TermCode == semesterTerm);
-                return new ClinicalImportResultDto { Success = true, RecordsSkipped = 1, SkippedInstructors = ["00000042"] };
+                return new ClinicalImportResultDto { Success = true, RecordsNotImportable = 1, SkippedInstructors = ["00000042"] };
             });
 
         // Act
@@ -758,7 +758,7 @@ public sealed class HarvestServiceTests : IDisposable
         var person = Assert.Single(_context.Persons.Local);
         Assert.Equal((140, "001901", "VME"), (person.PersonId, person.EffortTitleCode, person.EffortDept));
         var warning = Assert.Single(context.Warnings);
-        Assert.StartsWith("1 clinical records skipped", warning.Message);
+        Assert.StartsWith("1 clinical records not imported", warning.Message);
         Assert.Contains("00000042", warning.Details);
     }
 
