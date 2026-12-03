@@ -1145,34 +1145,13 @@ public class ClinicalImportService : IClinicalImportService
             return true;
         }
 
-        // Look up AAUD employee data for title code
-        var termCodeStr = termCode.ToString();
-        var aaudInfo = await _aaudContext.Ids
-            .AsNoTracking()
-            .Where(ids => ids.IdsMothraid == mothraId && ids.IdsTermCode == termCodeStr)
-            .Join(_aaudContext.Employees.Where(e => e.EmpTermCode == termCodeStr),
-                ids => ids.IdsPKey,
-                emp => emp.EmpPKey,
-                (ids, emp) => new { emp.EmpEffortTitleCode })
-            .FirstOrDefaultAsync(ct);
-
-        var titleCode = aaudInfo?.EmpEffortTitleCode?.Trim() ?? "";
-
-        // Validate title code
-        if (_titleLookup == null || _jobGroupLookup == null)
-        {
-            var titleCodes = await _instructorService.GetTitleCodesAsync(ct);
-            _titleLookup ??= titleCodes.ToDictionary(t => t.Code, t => t.Name, StringComparer.OrdinalIgnoreCase);
-            _jobGroupLookup ??= titleCodes.ToDictionary(t => t.Code, t => t.JobGroupId, StringComparer.OrdinalIgnoreCase);
-        }
-
-        var excludedTitleCodes = _excludedTitleCodes ??= await _instructorService.GetExcludedTitleCodesAsync(ct);
-
-        if (string.IsNullOrEmpty(titleCode) || !_titleLookup.ContainsKey(titleCode) || excludedTitleCodes.Contains(titleCode))
+        // Title picked by the preview's rule, so a person with several AAUD rows gets the same answer
+        var validation = await ValidateImportableInstructorsAsync([mothraId], termCode, ct);
+        if (!validation.TitleCodeByMothraId.TryGetValue(mothraId, out var titleCode))
         {
             _logger.LogWarning(
-                "Skipping clinical instructor {MothraId}: no AAUD record, invalid title, or excluded (emeritus/recall) title code '{TitleCode}'",
-                mothraId, titleCode);
+                "Skipping clinical instructor {MothraId}: no AAUD record, invalid title, or excluded (emeritus/recall) title code",
+                mothraId);
             _processedMothraIds[mothraId] = false;
             return false;
         }
