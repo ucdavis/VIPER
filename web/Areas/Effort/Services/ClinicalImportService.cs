@@ -23,34 +23,29 @@ public class ClinicalImportService : IClinicalImportService
     private readonly IEffortAuditService _auditService;
     private readonly ILogger<ClinicalImportService> _logger;
 
+    private const string CommSurgeryCourse = "DVM 453";
+    private const string EduLeadCourse = "DVM 447";
+
     /// <summary>
-    /// Clinical course priority lookup. Lower values = higher priority.
-    /// When an instructor is assigned to multiple rotations in the same week,
-    /// only the highest priority course is credited.
-    /// Shared with ClinicalHarvestPhase for preview generation.
+    /// VIPER 1's pairwise rules for a week with several rotations: each group is ordered
+    /// highest priority first, and ranks only its own courses against each other.
     /// </summary>
-    internal static readonly Dictionary<string, int> ClinicalCoursePriority = new()
-    {
-        ["DVM 453"] = -100, // Comm surgery - highest priority
-        ["DVM 491"] = 10,   // SA emergency over ICU
-        ["DVM 492"] = 11,
-        ["DVM 476"] = 20,   // LA anest over SA anest
-        ["DVM 490"] = 21,
-        ["DVM 477"] = 30,   // LA radio over SA radio
-        ["DVM 494"] = 31,
-        ["DVM 482"] = 40,   // Med onc over rad onc
-        ["DVM 487"] = 41,
-        ["DVM 493"] = 50,   // Internal med: Med A first
-        ["DVM 466"] = 51,
-        ["DVM 443"] = 52,
-        ["DVM 451"] = 60,   // Clin path over anat path
-        ["DVM 485"] = 61,
-        ["DVM 457"] = 70,   // Equine emergency over S&L
-        ["DVM 462"] = 71,
-        ["DVM 459"] = 80,   // Equine field over in-house
-        ["DVM 460"] = 81,
-        ["DVM 447"] = 100,  // EduLead - lowest priority
-    };
+    private static readonly string[][] ClinicalCourseGroups =
+    [
+        ["DVM 493", "DVM 466", "DVM 443"], // Internal med: Med A first, Med C last
+        ["DVM 451", "DVM 485"], // Clin path over anat path
+        ["DVM 457", "DVM 462"], // Equine emergency over S&L
+        ["DVM 459", "DVM 460"], // Equine field over in-house
+        ["DVM 476", "DVM 490"], // LA anest over SA anest
+        ["DVM 477", "DVM 494"], // LA radio over SA radio
+        ["DVM 482", "DVM 487"], // Med onc over rad onc
+        ["DVM 491", "DVM 492"], // SA emergency over ICU
+    ];
+
+    private static readonly Dictionary<string, (int Group, int Rank)> ClinicalCourseGroupRanks =
+        ClinicalCourseGroups
+            .SelectMany((group, g) => group.Select((course, rank) => (course, g, rank)))
+            .ToDictionary(x => x.course, x => (x.g, x.rank));
 
     /// <summary>
     /// Tracks MothraIds that have already been processed for EffortPerson creation
@@ -1251,13 +1246,31 @@ public class ClinicalImportService : IClinicalImportService
             return courses[0];
         }
 
-        // Ties (courses not in the table) go to the lowest course code, never to list order:
-        // the list follows database row order, which differs between preview and import.
-        return courses
-            .OrderBy(c => ClinicalCoursePriority.GetValueOrDefault(c, int.MaxValue))
-            .ThenBy(c => c, StringComparer.Ordinal)
-            .First();
+        // Follows VIPER 1: Comm Surgery always wins, EduLead always loses, a course loses to a
+        // higher one in its own group, and anything else is a tie. VIPER 1 kept query order
+        // (lowest course code) for ties, so the lowest remaining code wins. Never list order:
+        // it follows database row order, which differs between preview and import.
+        if (courses.Contains(CommSurgeryCourse))
+        {
+            return CommSurgeryCourse;
+        }
+
+        var candidates = courses.Where(c => c != EduLeadCourse).Distinct().ToList();
+        if (candidates.Count == 0)
+        {
+            return courses[0];
+        }
+
+        return candidates
+            .Where(c => !candidates.Any(other => OutranksInGroup(other, c)))
+            .Min(StringComparer.Ordinal)!;
     }
+
+    private static bool OutranksInGroup(string course, string other) =>
+        ClinicalCourseGroupRanks.TryGetValue(course, out var a)
+        && ClinicalCourseGroupRanks.TryGetValue(other, out var b)
+        && a.Group == b.Group
+        && a.Rank < b.Rank;
 
     /// <summary>
     /// Creates a normalized course key for case-insensitive lookups (uppercase, trimmed whitespace).
