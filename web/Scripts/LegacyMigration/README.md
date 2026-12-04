@@ -10,6 +10,7 @@ Available today:
 | `RunSchemaCompare.bat` | Compares two exports of the same database (e.g. Test vs Production) | No, reads the exported files only |
 | `RunAnalysis.bat` | Checks a database's data quality: refreshes the export, then runs automatic and declared checks | Yes, read-only; reads table data, but its report holds only counts, keys, codes, and dates |
 | `RunSuggestions.bat` | Suggests what the declarations file lacks: guesses from the export, and the tables to choose an `include` from | Yes, read-only, catalog metadata only (refreshes the export) |
+| `RunFix.bat` | Changes data with a hand-written fix from `Areas\<ConnectionName>\fixes\`. Defaults to a dry run. With `apply`, it commits the changes after you confirm they are correct. | Yes, and it is the only tool that writes |
 
 The export, compare, and suggestions never read table rows. The analysis does, under the [output and privacy rules](docs/ANALYSIS-REFERENCE.md#output-and-privacy-rules). It was built and tested against PhoneLists and ClinicalScheduler, then tried on Effort and on one project each in SIS (CareerSelection) and VIPER (the migrated `phones` schema), comparing with those migrations' own analysis scripts where they exist. [docs/ANALYSIS-REFERENCE.md](docs/ANALYSIS-REFERENCE.md) describes every check and the declarations file in full.
 
@@ -18,7 +19,7 @@ The export, compare, and suggestions never read table rows. The analysis does, u
 - .NET 10 SDK
 - AWS credentials that can read Parameter Store (the same access the other migration scripts use), when the connection string comes from there. A connection string in `appsettings` or an environment variable needs none (see [Connection names](#connection-names)).
 - Network or VPN access to the SQL Server, for the export and the analysis
-- For `identifiesOnePerson` checks that look people up in `VIPER.users.Person`: the VIPER connection string for the same environment (`/<Environment>/ConnectionStrings/VIPER`), resolved the same way as the legacy one
+- For `identifiesOnePerson` checks that look people up in `VIPER.users.Person`, and for fixes, which look up who is running them: the VIPER connection string for the same environment (`/<Environment>/ConnectionStrings/VIPER`), looked up the same way as the database's own connection string (see [Connection names](#connection-names))
 - A login with `VIEW DEFINITION` on the database and `SELECT` on `sys.sql_expression_dependencies` (which by default only `db_owner` has). Without them the export still runs, but warns and is incomplete (see [Permissions](#permissions)).
 
 ## Quick start
@@ -226,6 +227,50 @@ Before reporting success, it reads the file back and binds it against the export
 
 Declarations files allow `//` comments and trailing commas. Standard JSON does not, so the repo's VS Code settings open `analysis.json` and `analysis.suggestions.json` as JSON with Comments; other editors may flag the comments as errors.
 
+## Running fixes
+
+```
+RunFix.bat <ConnectionName> <Development|Test|Production> <FixName> [apply]
+```
+
+A fix is a hand-written SQL file, `Areas\<ConnectionName>\fixes\<FixName>.sql`, committed and reviewed like other code. It runs over the connection string as stored, without the read-only setting the other commands add. The file is split into sections. `@preview` shows what the fix would change, `@apply` holds the statements that make the change, and `@verify` checks the result after a commit. A dry run runs `@preview` and `@apply`, then rolls both back. [Writing a fix](#writing-a-fix) describes the format.
+
+Each run:
+
+1. Reads the fix file and checks it before connecting. A file with a SQL syntax error, or one that breaks the rules in [Writing a fix](#writing-a-fix), is refused, and the message lists the problems found. For a section with a syntax error, it shows only the first error, and the section isn't checked against the rules until that error is fixed.
+2. Finds who is running it: your Windows user name, matched to `LoginId` in `VIPER.users.Person` through the VIPER connection. It stops unless the matching rows hold exactly one MothraId, ignoring blank ones, and passes that MothraId to the fix as `@RunBy`.
+3. Runs the `@preview` and `@apply` sections in one transaction, then rolls it back. Without the `apply` argument, this dry run is the whole run.
+4. With the `apply` argument, writes the dry run's output and asks you to type the environment name. It then runs the `@apply` section again in a new transaction and commits only if every statement reports the same row count as in the dry run. If a count differs, it rolls back and shows both counts. The check compares counts, not rows. If the app changes the table while you confirm, the commit can change rows the preview didn't show, as long as every count stays the same. Any `OUTPUT` from the commit, in the `apply-N.csv` files, shows the rows it changed. No transaction is open while it waits for you, so a live app isn't blocked. If the dry run changed no rows in any table, there is nothing to commit, and it says so instead of asking. When the counts can't be matched to the fix's statements, as described in [Fix output](#fix-output), it always asks, since it can't tell whether anything changed.
+5. After a commit, runs the `@verify` section. If `@verify` fails, the output says the fix was committed and shows the error. If the commit itself fails, the output says it may or may not have taken effect, and a new dry run shows what is left to change.
+
+### Writing a fix
+
+Each section starts with a comment line on its own: `-- @preview`, `-- @apply`, or `-- @verify`. Only `@apply` is required, and text before the first section may hold only comments. Sections can use `@RunBy`, the MothraId of the person running the fix, as a `varchar(8)`. The runner refuses a section that:
+
+- begins, commits, rolls back, or saves a transaction, since the runner manages it;
+- turns on `SET NOCOUNT`, which hides the row counts the runner compares;
+- uses `GO`, since each section runs as one command;
+- in `@preview` or `@verify`, uses anything other than `SELECT` (without `INTO`), `DECLARE`, `SET`, `IF`, `WHILE`, `BEGIN ... END`, `PRINT`, `THROW` or `RAISERROR`. A write in `@preview` would change what `@apply` sees in the dry run, and `@verify` runs after the commit, outside any transaction.
+
+We recommend making each fix idempotent, since a fix on a live app may need to run again later to catch rows the app has written since.
+
+A `-- @safeText: column, column` line names the text columns whose values may appear in the output. Use it for codes and person ID columns, never for names or free text.
+
+The runner finds the section and `@safeText` lines line by line before it parses the SQL. It reads one inside a `/* */` comment as real, so keep these lines out of block comments.
+
+There is no undo command. We recommend that a fix's `@preview` section, or the `OUTPUT` clauses in its `@apply` section, return what someone would need to restore the data by hand, such as the deleted rows' values.
+
+### Fix output
+
+Each run writes to `Output\<ConnectionName>\fixes\<Environment>\<yyyyMMdd-HHmmss>-<FixName>-<dryrun|apply>\`, which is gitignored:
+
+- `run.txt`: the fix, connection, and database, the runner's MothraId, the start time, the mode, and the outcome. It then lists the row count of each `@apply` statement in the dry run. After you confirm, it also lists the counts from running `@apply` again, whether that run was committed or rolled back. Last, it lists each CSV under its section with what it holds. A CSV holding a single value, such as a count to check, is shown with that value (`GroupsLeft = 0`). Any other CSV is shown with its size in lines, which counts CSV lines, not database rows.
+- One CSV per result set, named for its section and numbered in the order the section returns them: `preview-1.csv`, `apply-dryrun-1.csv`, `apply-1.csv`, `verify-1.csv`.
+
+`run.txt` labels each count and CSV, so you can tell which statement in the section it came from. A change to a table is labeled by its verb and table, such as `DELETE FROM ClinicalScheduler.dbo.ServiceChief`. A `SELECT`, or a change to a table variable such as `@Groups`, is labeled by the first sentence of the comment directly above it. Without a comment, the label is `SELECT`, or the verb and the table variable's name. When a section has a counted statement inside `IF`, `WHILE`, or `BEGIN ... END`, or runs a procedure or dynamic SQL with `EXEC`, the counts can't be matched to statements by order, and they are shown numbered without labels. Applying such a section always asks for confirmation, even when every count is 0.
+
+Numbers, dates, and flags are written as they are. In a CSV, an empty field is NULL and `""` is an empty string. Text is written only for columns named under `@safeText`, and other text shows as `<masked>`. `run.txt` lists the masked columns. A fix's own `THROW` message (error 50000 and up) is shown as written. For other SQL Server errors, only the error number and the line of the section it came from are shown, since the message can quote data such as a duplicate key value. The message's wording, without the data, is in `sys.messages`, for example `SELECT text FROM sys.messages WHERE message_id = 2627 AND language_id = 1033;`.
+
 ## Permissions
 
 The catalog only shows a login the objects it has some permission on. So:
@@ -238,27 +283,30 @@ If two environments' exports disagree, check whether the logins' permissions dif
 
 The analysis also needs `SELECT` on the tables and views it checks. A table the login cannot read shows as failed to run.
 
+A fix needs a login that can write to the tables its `@apply` section changes.
+
 ## What these tools do not do
 
 - **Read table data, for the export and compare.** They query catalog views only, and row counts come from partition metadata. The analysis does read table data, and its report holds only what its privacy rules allow.
 - **Find inbound references.** `externalReferences` is outbound only: what this database uses elsewhere. Other databases, SQL Agent jobs, and applications that use this database are not visible from inside it.
 - **See application queries.** References made from application code (e.g. inline queries in a ColdFusion app) never reach the database catalog.
 - **See dynamic SQL.** Names built into strings and run with `EXEC` or `sp_executesql`, or passed through `OPENQUERY`, are not tracked as dependencies. `moduleDependencies` marks the objects that run dynamic SQL, and `linkedServerMentions` lists those that use `OPENQUERY` and similar, but not what they query.
-- **Write to any database.** Every connection is opened with `ApplicationIntent=ReadOnly`, and the tools only run `SELECT`s. On a standalone server `ApplicationIntent` does not itself block writes, so this read-only guarantee comes from the code.
-- **Fix anything.** The analysis only reports. Deciding what to do about each problem stays with the developers and the people who sign off on the migration.
+- **Write to any database, apart from fixes.** The export, compare, analysis, and suggestions open every connection with `ApplicationIntent=ReadOnly` and only run `SELECT`s. On a standalone server `ApplicationIntent` does not itself block writes, so this read-only guarantee comes from the code.
+- **Decide fixes.** The analysis only reports, and a fix runs only what its file says. Deciding what to do about each problem stays with the developers and the people who sign off on the migration.
 
 ## For developers
 
-- `Program.cs` routes each command (`schema-export`, `schema-compare`, `analysis`, `suggestions`) to its class. Each `.bat` launcher is a thin wrapper that calls `dotnet run -- <command>`.
+- `Program.cs` routes each command (`schema-export`, `schema-compare`, `analysis`, `suggestions`, `fix`) to its class. Each `.bat` launcher is a thin wrapper that calls `dotnet run -- <command>`.
 - `LegacyMigrationScriptHelper.cs` holds the shared configuration, connection, and argument handling.
 - `PersonIdRules.cs` holds the word lists behind `personIdColumns`. Adding an ID type or a "who did it" verb is one line.
 - The analysis is in `Analysis/`. Checks build SQL only from `TableRef` and `ColumnRef`, which come only from the schema export, so a name that is not in the export can never reach a query; values go in as parameters, apart from `canConvertTo`'s `type` (checked against a fixed list) and the tool's own quoted constants, such as the placeholder words. The one query run as written is a `customSql` file, which `CustomSqlValidator` (Microsoft's T-SQL parser, ScriptDom) must first show to be a single read-only `SELECT` of tables in the export.
 - To add a check: an automatic check implements `IAutomaticCheck`; a declared check is a `CheckDeclaration` (its fields, and binding them to the export) plus a `DeclaredCheck` (running it). Register either in `CheckRegistry` in `Checks.cs`. `ResultSql.cs` has the shared pieces, such as counting affected rows with example keys and dates, and describing values by shape. `AutomaticResult.cs` applies the declarations' overrides and keeps only the tables with findings. A result that raises a choice for the migration sets `CheckResult.Decision`, which the report lists first, under DECISIONS FOR THE MIGRATION. `noDuplicates` declarations are run by the automatic Duplicate rows check (`DuplicateRowsCheck` calls `NoDuplicatesCheck.AddSection`), so each table's duplicates are one result. `AnalysisReport` prints each design observation as one table across tables; `results.json` keeps one result per table.
 - `TableProfile.cs` is the shared read of each table (one query, split into a few for a wide table so none passes SQL Server's 4,096-item select list), cached by `AnalysisContext.Profile`. A check that needs per-column counts should add its aggregates there rather than read the table again; `ProfileProblemCheck` and `ProfileObservationCheck` turn those counts into results, and its shared conditions (`LeadingSpacesWhere`, `UnusualCharacterKinds`, and the like) list the rows behind a count, so counts and rows always agree. `ColumnRef.IsPadded` marks `char` and `nchar` columns, whose padding checks trim or ignore.
 - `Suggestions.cs` writes the suggested declarations.
+- The fix command is in `Fixes/`. `FixScript` reads and checks a fix file, `FixStatements` labels the statements behind its row counts and result sets, `FixRun` runs the dry run and the commit, `FixOutput` writes the run folder and masks text, and `RunnerIdentity` finds who is running it. `FixRun` writes through `IFixDatabase`, so tests can stand in for SQL Server.
 - The project is excluded from the web build (`Viper.csproj`) and linted at pre-commit by `scripts/lint-staged-dotnet.js`.
 - **Tests** are in `test/LegacyMigration/`, in the main test project, which references this one. Run them with `npm run test:backend -- LegacyMigration`. This is a tool meant to be run again and again, so add tests with every change.
-  - **What they cover:** everything that runs without a database. The export's scripts and `summary.json`, written from a catalog the tests build in memory (`SchemaExport.Write`); binding `analysis.json` to the schema export (every declared check, `include`, `exclude`, `dateColumns`, `automaticChecks`, `safeColumns`, and the `customSql` validator and its key tracing); which columns count as person columns; which columns' values are shown and how others are masked; how object names are quoted; the name rules behind several checks; the report's layout; the comparison with the last run; the suggestions (each kind of guess, what is left out, and that what is written binds); the Parameter Store fallback; and the schema comparison (against two export folders the tests write).
+  - **What they cover:** everything that runs without a database. The export's scripts and `summary.json`, written from a catalog the tests build in memory (`SchemaExport.Write`); binding `analysis.json` to the schema export (every declared check, `include`, `exclude`, `dateColumns`, `automaticChecks`, `safeColumns`, and the `customSql` validator and its key tracing); which columns count as person columns; which columns' values are shown and how others are masked; how object names are quoted; the name rules behind several checks; the report's layout; the comparison with the last run; the suggestions (each kind of guess, what is left out, and that what is written binds); the Parameter Store fallback; the schema comparison (against two export folders the tests write); and fixes: reading and refusing fix files (including every committed one), the order of dry run, confirmation, commit and verify, labeling counts and result sets with their statements, masking in the output, and finding the runner.
   - **The checks themselves** run against `FakeDatabase.cs`, which stands in for SQL Server through `IAnalysisDatabase`: it answers each query by a fragment of its SQL, records every query with its parameters, fails a test on a query it has no answer for, and refuses a parameter reused across queries, as SQL Server does. `TestSchema.cs` holds a small schema export shaped like the legacy databases, and `ProfileRow.cs` builds the profile read's one wide row in the order `TableProfile` asks for it. A new check gets tests of what it reports from known rows, and of what it must keep out of the report.
   - **Culture:** `Program.Main` runs the toolkit under the invariant culture, so numbers and dates format the same on every machine (`1,234`, `10.6%`); test classes carry `[InvariantCulture]` to match, and a new one should too.
   - **Not covered:** whether the SQL itself is right for SQL Server, including the catalog queries in `Catalog.Load`, which running the tool verifies.
