@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using MimeKit;
 using NSubstitute;
 using NSubstitute.ReturnsExtensions;
 using Viper.Models.AAUD;
@@ -60,12 +59,11 @@ public class EmailServiceTests
 
     private void AssertSentTo(string address) =>
         _smtpClientMock.Received(1).SendAsync(
-            Arg.Is<MimeMessage>(m => m.To.Mailboxes.Single().Address == address),
-            Arg.Any<CancellationToken>(),
-            Arg.Any<ITransferProgress>());
+            Arg.Is<ISendRequest>(r => r.Message.To.Mailboxes.Single().Address == address),
+            Arg.Any<CancellationToken>());
 
     private void AssertNothingSent() =>
-        _smtpClientMock.DidNotReceiveWithAnyArgs().SendAsync(default(MimeMessage)!);
+        _smtpClientMock.DidNotReceiveWithAnyArgs().SendAsync(default(ISendRequest)!);
 
     [Fact]
     public async Task SendMultipartEmailAsync_NoBody_ThrowsArgumentException()
