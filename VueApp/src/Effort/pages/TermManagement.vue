@@ -23,6 +23,25 @@
                 {{ closeError }}
             </StatusBanner>
 
+            <StatusBanner
+                v-if="harvestWarnings.length > 0"
+                type="warning"
+                live="assertive"
+                dismissible
+                @update:visible="harvestWarnings = []"
+            >
+                Harvest finished with {{ harvestWarnings.length }} {{ inflect("warning", harvestWarnings.length) }}:
+                <ul class="q-my-none">
+                    <li
+                        v-for="(warning, idx) in harvestWarnings"
+                        :key="idx"
+                    >
+                        <span v-if="warning.phase">{{ warning.phase }}: </span>{{ warning.message }}
+                        <span v-if="warning.details"> ({{ warning.details }})</span>
+                    </li>
+                </ul>
+            </StatusBanner>
+
             <!-- Action Buttons -->
             <div class="row q-gutter-sm q-mb-md">
                 <q-btn
@@ -584,6 +603,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue"
 import { useQuasar } from "quasar"
+import { inflect } from "inflection"
 import { termService } from "../services/term-service"
 import { rolloverService } from "../services/rollover-service"
 import { useDateFunctions } from "@/composables/DateFunctions"
@@ -591,7 +611,7 @@ import HarvestDialog from "../components/HarvestDialog.vue"
 import PercentRolloverDialog from "../components/PercentRolloverDialog.vue"
 import ClinicalImportDialog from "../components/ClinicalImportDialog.vue"
 import StatusBanner from "@/components/StatusBanner.vue"
-import type { TermDto, AvailableTermDto } from "../types"
+import type { TermDto, AvailableTermDto, HarvestResultDto } from "../types"
 import type { QTableColumn } from "quasar"
 
 const $q = useQuasar()
@@ -861,7 +881,16 @@ function openHarvestDialog(term: TermDto) {
     harvestDialogOpen.value = true
 }
 
-function onHarvested() {
+// Kept on the page after the dialog closes so staff can act on each warning
+const harvestWarnings = ref<HarvestResultDto["warnings"]>([])
+
+function onHarvested(warnings: HarvestResultDto["warnings"]) {
+    // Add to (not replace) warnings from earlier harvests, tagged with the term they came from
+    const term = harvestTermName.value
+    harvestWarnings.value = [
+        ...harvestWarnings.value,
+        ...warnings.map((w) => ({ ...w, phase: w.phase ? `${term}, ${w.phase}` : term })),
+    ]
     loadTerms({ background: true })
 }
 

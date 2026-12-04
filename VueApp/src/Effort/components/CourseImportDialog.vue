@@ -531,6 +531,7 @@ async function doImport() {
                 showImportOptionsDialog.value = false
                 emit("update:modelValue", false)
                 emit("imported", result.course.id)
+                showCrossListWarnings(result.course.crossListWarnings)
                 if (result.wasExisting) {
                     $q.notify({ type: "info", message: "Course was already imported" })
                 }
@@ -544,6 +545,7 @@ async function doImport() {
                 showImportOptionsDialog.value = false
                 emit("update:modelValue", false)
                 emit("imported", result.course.id)
+                showCrossListWarnings(result.course.crossListWarnings)
             } else {
                 importError.value = result.error ?? "Failed to import course"
                 $q.notify({ type: "negative", message: importError.value })
@@ -556,6 +558,17 @@ async function doImport() {
         isImporting.value = false
         importingCrn.value = null
     }
+}
+
+// Staff must decide which record is right, so the import waits for an acknowledgement
+function showCrossListWarnings(warnings: string[] | undefined) {
+    if (!warnings?.length) return
+    $q.dialog({
+        title: "Course imported with cross-list warnings",
+        message: [...warnings, "", "This effort stays on the child course until staff correct it."].join("\n"),
+        style: "white-space: pre-line",
+        ok: { label: "OK", color: "primary" },
+    })
 }
 </script>
 
