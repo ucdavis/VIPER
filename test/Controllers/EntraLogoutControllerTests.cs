@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -66,13 +67,15 @@ namespace Viper.test.Controllers
         }
 
         private (EntraLogoutController Controller, EntraSessionRevocationStore Store, RecordingHandler Handler)
-            Build(string? forwardTo = ViperOne)
+            Build(string? forwardTo = ViperOne, IDistributedCache? shared = null)
         {
             var store = new EntraSessionRevocationStore(
-                new MemoryCache(new MemoryCacheOptions()), TimeSpan.FromHours(12));
+                new MemoryCache(new MemoryCacheOptions()),
+                shared ?? new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())),
+                TimeSpan.FromHours(12));
 
             // Stand in for the request that would have introduced "session-a" to the store.
-            store.NoteActive("session-a");
+            store.NoteActiveAsync("session-a", TestContext.Current.CancellationToken).GetAwaiter().GetResult();
 
             var handler = _handler = new RecordingHandler();
             var factory = Substitute.For<IHttpClientFactory>();
@@ -101,7 +104,40 @@ namespace Viper.test.Controllers
 
             await controller.FrontChannelLogout("session-a", ExpectedIssuer);
 
-            Assert.True(store.IsRevoked("session-a"));
+            Assert.True(await store.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
+        }
+
+        private static IDistributedCache FailingCache()
+        {
+            var shared = Substitute.For<IDistributedCache>();
+            shared.GetAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+                .Returns(Task.FromException<byte[]?>(new InvalidOperationException("pool timeout")));
+            return shared;
+        }
+
+        // Entra sends the notification once. A database failure while recording the revocation
+        // must not also keep VIPER 1 from hearing about the sign-out.
+        [Fact]
+        public async Task FrontChannelLogout_SharedStoreFails_StillRelaysAndAnswersOk()
+        {
+            var (controller, _, handler) = Build(shared: FailingCache());
+
+            var result = await controller.FrontChannelLogout("session-a", ExpectedIssuer);
+
+            Assert.Single(handler.Requests);
+            Assert.IsType<OkResult>(result);
+        }
+
+        // With the shared store down, the instance that served the session still stops
+        // honouring it, so the one notification Entra sends is not lost outright.
+        [Fact]
+        public async Task FrontChannelLogout_SharedStoreFails_RevokesOnThisInstance()
+        {
+            var (controller, store, _) = Build(shared: FailingCache());
+
+            await controller.FrontChannelLogout("session-a", ExpectedIssuer);
+
+            Assert.True(await store.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
         }
 
         // Anyone can reach this endpoint with any sid, so an oversized one must not reach either
@@ -114,7 +150,7 @@ namespace Viper.test.Controllers
 
             var result = await controller.FrontChannelLogout(sid, ExpectedIssuer);
 
-            Assert.False(store.IsRevoked(sid));
+            Assert.False(await store.IsRevokedAsync(sid, TestContext.Current.CancellationToken));
             Assert.Empty(handler.Requests);
             Assert.IsType<OkResult>(result);
         }
@@ -159,7 +195,7 @@ namespace Viper.test.Controllers
             await controller.FrontChannelLogout(
                 "session-a", "https://login.microsoftonline.com/someone-else/v2.0");
 
-            Assert.False(store.IsRevoked("session-a"));
+            Assert.False(await store.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
             Assert.Empty(handler.Requests);
         }
 
@@ -174,7 +210,7 @@ namespace Viper.test.Controllers
 
             await controller.FrontChannelLogout("session-a", iss);
 
-            Assert.True(store.IsRevoked("session-a"));
+            Assert.True(await store.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
         }
 
         [Fact]
@@ -184,7 +220,7 @@ namespace Viper.test.Controllers
 
             await controller.FrontChannelLogout("session-a", ExpectedIssuer + "/");
 
-            Assert.True(store.IsRevoked("session-a"));
+            Assert.True(await store.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
         }
 
         // VIPER 1 being down or slow must not cost VIPER 2 its own sign-out, and must not hand
@@ -197,7 +233,7 @@ namespace Viper.test.Controllers
 
             var result = await controller.FrontChannelLogout("session-a", ExpectedIssuer);
 
-            Assert.True(store.IsRevoked("session-a"));
+            Assert.True(await store.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
             Assert.IsType<OkResult>(result);
         }
 
@@ -209,7 +245,7 @@ namespace Viper.test.Controllers
 
             var result = await controller.FrontChannelLogout("session-a", ExpectedIssuer);
 
-            Assert.True(store.IsRevoked("session-a"));
+            Assert.True(await store.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
             Assert.IsType<OkResult>(result);
         }
 
@@ -221,7 +257,7 @@ namespace Viper.test.Controllers
 
             var result = await controller.FrontChannelLogout("session-a", ExpectedIssuer);
 
-            Assert.True(store.IsRevoked("session-a"));
+            Assert.True(await store.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
             Assert.IsType<OkResult>(result);
         }
 
@@ -235,7 +271,7 @@ namespace Viper.test.Controllers
 
             await controller.FrontChannelLogout("session-a", ExpectedIssuer);
 
-            Assert.True(store.IsRevoked("session-a"));
+            Assert.True(await store.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
             Assert.Empty(handler.Requests);
         }
 
