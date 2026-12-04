@@ -95,7 +95,25 @@ public class ClinicalImportResultDto
     public int RecordsAdded { get; set; }
     public int RecordsUpdated { get; set; }
     public int RecordsDeleted { get; set; }
+    /// <summary>
+    /// Records left as they are because they already exist (the preview's skip count).
+    /// </summary>
     public int RecordsSkipped { get; set; }
+
+    /// <summary>
+    /// Schedule records not imported because their instructor cannot be added (listed in SkippedInstructors).
+    /// </summary>
+    public int RecordsNotImportable { get; set; }
+
+    /// <summary>
+    /// Removed records whose notes were moved to the course that took their weeks.
+    /// </summary>
+    public int NotesMoved { get; set; }
+
+    /// <summary>
+    /// Moved notes cut to fit the Notes column when joined with others on the same record.
+    /// </summary>
+    public int NotesCut { get; set; }
     public string? ErrorMessage { get; set; }
 
     /// <summary>

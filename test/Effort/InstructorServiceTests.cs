@@ -831,7 +831,7 @@ public sealed class InstructorServiceTests : IDisposable
     [InlineData("072200", "202402", "22220000", "202410", false)]
     [InlineData("072200", "202410", "33330000", "202410", false)]
     [InlineData("072200", "202410", "22220000", "202402", false)]
-    public async Task HasCahfsAppointmentAsync_MatchesCahfsJobForTerm(string jobDept, string jobTerm, string idsMothraId, string idsTerm, bool expected)
+    public async Task GetCahfsMothraIdsAsync_MatchesCahfsJobForTerm(string jobDept, string jobTerm, string idsMothraId, string idsTerm, bool expected)
     {
         // Arrange
         _aaudContext.Ids.Add(new Id
@@ -856,8 +856,8 @@ public sealed class InstructorServiceTests : IDisposable
         await _aaudContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _instructorService.HasCahfsAppointmentAsync("22220000", 202410, TestContext.Current.CancellationToken);
-        var termIds = await _instructorService.GetCahfsMothraIdsAsync(202410, TestContext.Current.CancellationToken);
+        var result = (await _instructorService.GetCahfsMothraIdsAsync(["22220000"], 202410, TestContext.Current.CancellationToken)).Contains("22220000");
+        var termIds = await _instructorService.GetCahfsMothraIdsAsync(null, 202410, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected, result);
@@ -870,7 +870,7 @@ public sealed class InstructorServiceTests : IDisposable
     [InlineData("072200", "Separated", "10000001", false)]
     [InlineData("072030", "Active", "10000001", false)]
     [InlineData("072200", "Active", "19999999", false)] // employee ID with no AAUD user
-    public async Task HasCahfsAppointmentAsync_MatchesCurrentPpsJob_WithoutAaudTermRow(string jobDept, string jobStatus, string userEmployeeId, bool expected)
+    public async Task GetCahfsMothraIdsAsync_MatchesCurrentPpsJob_WithoutAaudTermRow(string jobDept, string jobStatus, string userEmployeeId, bool expected)
     {
         // Arrange - no AAUD ids/jobs rows for the term, as for someone on unpaid leave
         _aaudContext.AaudUsers.Add(new AaudUser
@@ -890,14 +890,124 @@ public sealed class InstructorServiceTests : IDisposable
         SetPpsJobs(new VwPersonJobPosition { Emplid = "10000001", Deptid = jobDept, JobStatus1 = jobStatus });
 
         // Act
-        var result = await _instructorService.HasCahfsAppointmentAsync("22220000", 202410, TestContext.Current.CancellationToken);
-        var termIds = await _instructorService.GetCahfsMothraIdsAsync(202410, TestContext.Current.CancellationToken);
+        var result = (await _instructorService.GetCahfsMothraIdsAsync(["22220000"], 202410, TestContext.Current.CancellationToken)).Contains("22220000");
+        var termIds = await _instructorService.GetCahfsMothraIdsAsync(null, 202410, TestContext.Current.CancellationToken);
         var otherPerson = await _instructorService.GetCahfsMothraIdsAsync(["33330000"], 202410, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(expected, result);
         Assert.Equal(expected, termIds.Contains("22220000"));
         Assert.Empty(otherPerson);
+    }
+
+    [Theory]
+    [InlineData("Y", "N", "N", "Active", "50", 1, true)]
+    [InlineData("N", "Y", "N", "Inactive", "50", 1, true)] // on leave
+    [InlineData("N", "N", "Y", "Active", "50", 1, true)]
+    [InlineData("N", "N", "N", "Active", "50", 1, false)]
+    [InlineData("Y", "N", "N", "Separated", "50", 1, false)]
+    [InlineData("Y", "N", "N", "Active", "300000", 1, false)] // primary job in another college
+    [InlineData("Y", "N", "N", "Active", "50", 0, false)] // secondary job
+    public async Task GetPpsFacultyAsync_ReturnsFlaggedUnseparatedSvmPrimaryJobs(
+        string senate, string federation, string teaching, string jobStatus, string subDiv, int isPrimary, bool expected)
+    {
+        // Arrange
+        SetPpsJobs(new VwPersonJobPosition
+        {
+            Emplid = "10000001",
+            FirstName = "Fay",
+            LastName = "Culty",
+            Jobcode = "001901",
+            JobcodeDesc = "PROF-SFT-VM",
+            Deptid = "072030",
+            EmpAcdmcSenateFlg = senate,
+            EmpAcdmcFederationFlg = federation,
+            EmpTeachingFacultyFlg = teaching,
+            JobStatus1 = jobStatus,
+            SubDivCd = subDiv,
+            Isprimary = isPrimary
+        });
+
+        // Act
+        var result = await _instructorService.GetPpsFacultyAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        if (expected)
+        {
+            Assert.Equal(new PpsFacultyMember(null, "Fay", "Culty", "001901", "PROF-SFT-VM", "072030"), Assert.Single(result));
+        }
+        else
+        {
+            Assert.Empty(result);
+        }
+    }
+
+    [Fact]
+    public async Task GetPpsFacultyAsync_KeepsNewestEffectiveRowPerEmployee()
+    {
+        // Arrange: an older emeritus row listed before the current job
+        VwPersonJobPosition Job(string jobcode, int year, int seq) => new()
+        {
+            Emplid = "10000001",
+            FirstName = "F",
+            LastName = "L",
+            Jobcode = jobcode,
+            EmpAcdmcSenateFlg = "Y",
+            JobStatus1 = "Active",
+            SubDivCd = "50",
+            Isprimary = 1,
+            Effdt = new DateTime(year, 7, 1, 0, 0, 0, DateTimeKind.Local),
+            Effseq = seq
+        };
+        SetPpsJobs(Job("001132", 2020, 0), Job("001900", 2025, 0), Job("001901", 2025, 1));
+
+        // Act
+        var result = await _instructorService.GetPpsFacultyAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal("001901", Assert.Single(result).JobCode);
+    }
+
+    [Fact]
+    public async Task GetPpsFacultyAsync_MapsEmployeeIdToCurrentMothraId()
+    {
+        // Arrange - 10000001 had their MothraId reissued, 10000002 is on leave with only a
+        // non-current row, 10000003 has no AAUD user
+        AaudUser User(string employeeId, string mothraId, int current) => new()
+        {
+            MothraId = mothraId,
+            EmployeeId = employeeId,
+            ClientId = mothraId,
+            FirstName = "F",
+            LastName = "L",
+            DisplayFirstName = "F",
+            DisplayLastName = "L",
+            DisplayFullName = "L, F",
+            Current = current
+        };
+        _aaudContext.AaudUsers.AddRange(
+            User("10000001", "NEW00001", 1),
+            User("10000001", "OLD00001", 0),
+            User("10000002", "LEAVE002", 0));
+        await _aaudContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        VwPersonJobPosition Job(string emplid) => new()
+        {
+            Emplid = emplid,
+            FirstName = "F",
+            LastName = "L",
+            EmpAcdmcSenateFlg = "Y",
+            JobStatus1 = "Active",
+            SubDivCd = "50",
+            Isprimary = 1
+        };
+        SetPpsJobs(Job("10000001"), Job("10000002"), Job("10000003"));
+
+        // Act
+        var result = await _instructorService.GetPpsFacultyAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(["NEW00001", "LEAVE002", null], result.Select(f => f.MothraId));
     }
 
     #endregion

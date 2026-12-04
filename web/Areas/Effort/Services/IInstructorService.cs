@@ -187,17 +187,19 @@ public interface IInstructorService
         List<string> mothraIds, int termCode, CancellationToken ct = default);
 
     /// <summary>
-    /// Whether the person has a current PPS job, or an AAUD job for the term, in the CAHFS department (072200).
+    /// MothraIds with a current PPS job, or an AAUD job for the term, in the CAHFS department (072200).
+    /// Limited to <paramref name="mothraIds"/> when given; null means everyone.
     /// </summary>
-    Task<bool> HasCahfsAppointmentAsync(string mothraId, int termCode, CancellationToken ct = default);
+    Task<IReadOnlySet<string>> GetCahfsMothraIdsAsync(IReadOnlyCollection<string>? mothraIds, int termCode, CancellationToken ct = default);
 
     /// <summary>
-    /// The subset of the given MothraIds with a current PPS job, or an AAUD job for the term, in the CAHFS department (072200).
+    /// Everyone whose current primary PPS job is in the school, is not separated, and carries
+    /// a senate, federation, or teaching faculty flag. Includes people on leave.
     /// </summary>
-    Task<IReadOnlySet<string>> GetCahfsMothraIdsAsync(IReadOnlyCollection<string> mothraIds, int termCode, CancellationToken ct = default);
-
-    /// <summary>
-    /// All MothraIds with a current PPS job, or an AAUD job for the term, in the CAHFS department (072200).
-    /// </summary>
-    Task<IReadOnlySet<string>> GetCahfsMothraIdsAsync(int termCode, CancellationToken ct = default);
+    Task<List<PpsFacultyMember>> GetPpsFacultyAsync(CancellationToken ct = default);
 }
+
+/// <summary>
+/// A faculty member from PPS. MothraId is null when the employee ID matches no AAUD user.
+/// </summary>
+public sealed record PpsFacultyMember(string? MothraId, string FirstName, string LastName, string JobCode, string JobTitle, string? DeptId);
