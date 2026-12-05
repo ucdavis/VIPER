@@ -5,8 +5,8 @@ namespace Viper.test.LegacyMigration;
 /// <summary>
 /// Tests what a fix run writes. Text is written only for columns the fix lists under @safeText and is
 /// masked otherwise, while numbers, dates and flags are written as they are. run.txt says what happened
-/// and labels each row count and result set with its statement. SQL Server's own error messages have
-/// quoted and bracketed text withheld.
+/// and labels each row count and result set with its statement. SQL Server's own error messages are
+/// withheld from their first quote or opening parenthesis.
 /// </summary>
 [InvariantCulture]
 public class FixOutputTests
@@ -132,9 +132,9 @@ public class FixOutputTests
 
         Assert.Equal(
             [
-                new FixResultFile("preview-1.csv", "Preview (what the fix would change)",
+                new FixResultFile("Preview (what the fix would change)",
                     "preview-1.csv, 2 lines: Every row in a duplicate group and what the fix does to it."),
-                new FixResultFile("apply-dryrun-1.csv", "Apply, dry run (rolled back)",
+                new FixResultFile("Apply, dry run (rolled back)",
                     "apply-dryrun-1.csv: id = 73. DELETE FROM ClinicalScheduler.dbo.ServiceChief."),
             ],
             files);
@@ -249,16 +249,22 @@ public class FixOutputTests
     }
 
     [Fact]
-    public void Mask_WithholdsQuotedAndBracketedText_KeepsTheNumber()
+    public void Mask_WithholdsFromTheFirstQuoteOrParenthesis_KeepsTheNumber()
     {
         var message = "Violation of UNIQUE KEY constraint 'UQ_X'. Cannot insert duplicate key in object 'dbo.T'. The duplicate key value is (12345678, 42).";
 
-        var masked = FixErrors.Mask(message, 2627);
+        Assert.Equal("Violation of UNIQUE KEY constraint <withheld> (error 2627)", FixErrors.Mask(message, 2627));
+    }
 
-        Assert.DoesNotContain("12345678", masked);
-        Assert.DoesNotContain("dbo.T", masked);
-        Assert.Contains("(<withheld>)", masked);
-        Assert.EndsWith("(error 2627)", masked);
+    [Theory]
+    [InlineData("The duplicate key value is (Patient (A), Smith).", "Smith")]
+    [InlineData("Conversion failed when converting the varchar value 'O'Brien' to data type int.", "Brien")]
+    public void Mask_NestedParenthesesAndApostrophes_WithholdEverythingAfter(string message, string value)
+    {
+        var masked = FixErrors.Mask(message, 245);
+
+        Assert.DoesNotContain(value, masked);
+        Assert.EndsWith("<withheld> (error 245)", masked);
     }
 
     private static FixRunInfo Info(bool applying) =>

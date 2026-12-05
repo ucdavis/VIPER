@@ -188,6 +188,23 @@ public class FixRunTests
         Assert.StartsWith("Nothing was committed: ", result.Message);
     }
 
+    [Theory]
+    [InlineData("run preview", 1, 1)]
+    [InlineData("run apply", 2, 2)]
+    public void SectionFailsAndRollbackFails_KeepsTheSectionErrorFirst(string step, int occurrence, int rollback)
+    {
+        var db = new FakeFixDatabase().CountsForApply([3]).FailAt(step, occurrence).FailRollback(rollback);
+
+        var result = FixRun.Execute(Script, db, "12345678", apply: true, _ => true);
+
+        Assert.Equal(FixRunOutcome.Failed, result.Outcome);
+        Assert.DoesNotContain("commit", db.Log);
+        Assert.StartsWith("Nothing was committed: ", result.Message);
+        Assert.True(result.Message!.IndexOf("(error 2627)", StringComparison.Ordinal)
+            < result.Message.IndexOf("Rolling back also failed: ", StringComparison.Ordinal));
+        Assert.Contains("(error 3903)", result.Message);
+    }
+
     [Fact]
     public void Apply_CommitFails_SaysItMayHaveTakenEffect()
     {
@@ -266,11 +283,21 @@ public class FixRunTests
         private readonly Queue<int[]> _applyCounts = new();
         private string? _failStep;
         private int _failOccurrence;
+        private int _failRollbackOccurrence;
 
         public FakeFixDatabase FailAt(string step, int occurrence = 1)
         {
             _failStep = step;
             _failOccurrence = occurrence;
+            return this;
+        }
+
+        /// <summary>
+        /// Makes the given rollback throw error 3903, told apart from FailAt's 2627.
+        /// </summary>
+        public FakeFixDatabase FailRollback(int occurrence)
+        {
+            _failRollbackOccurrence = occurrence;
             return this;
         }
 
@@ -309,6 +336,10 @@ public class FixRunTests
         {
             Log.Add("rollback");
             InTransaction = false;
+            if (Log.Count(s => s == "rollback") == _failRollbackOccurrence)
+            {
+                throw SqlExceptionFactory.Create(3903);
+            }
         }
 
         public FixSectionResult Run(string sql, string runBy)

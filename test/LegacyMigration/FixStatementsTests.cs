@@ -38,6 +38,19 @@ public class FixStatementsTests
     }
 
     [Fact]
+    public void DataChange_AliasReusedInsideASubquery_ResolvesToTheOuterTable()
+    {
+        var statements = Apply("""
+            DECLARE @Scratch TABLE (Id int, A int);
+            UPDATE t SET t.A = s.A
+            FROM (SELECT t.Id, t.A FROM @Scratch AS t) AS s
+            JOIN dbo.Target AS t ON t.Id = s.Id;
+            """);
+
+        Assert.Equal([new FixStatement("UPDATE dbo.Target", ReturnsRows: false, ChangesData: true)], statements);
+    }
+
+    [Fact]
     public void TableVariableChanges_AreLabeledByTheirComment_AndChangeNoData()
     {
         var statements = Apply("""

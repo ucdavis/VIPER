@@ -26,7 +26,7 @@ grad year to the week's year first):
     and week.
 */
 
--- @safeText: GroupKind, FixAction, Change, Mothra_ID, mothraID, modBy, Rot_Abbrev, role, NewRole, OldRole, area, action, CfPage
+-- @safeText: GroupKind, FixAction, Change, Mothra_ID, mothraID, modBy, Modified_by, Rot_Abbrev, role, NewRole, OldRole, area, action, CfPage
 
 -- @preview
 -- One line per row in a duplicate group, with what the fix does to it. GroupKind helps pick samples:

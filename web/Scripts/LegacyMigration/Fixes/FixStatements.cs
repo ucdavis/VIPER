@@ -101,11 +101,22 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                 return spec.Target;
             }
 
-            var aliases = new AliasedTableVisitor();
-            from.Accept(aliases);
-            return aliases.Tables.FirstOrDefault(t =>
+            return from.TableReferences.SelectMany(OuterTables).FirstOrDefault(t =>
                 string.Equals(t.Alias?.Value, named.SchemaObject.BaseIdentifier.Value, StringComparison.OrdinalIgnoreCase)) ?? spec.Target;
         }
+
+        /// <summary>
+        /// The tables and table variables named in a FROM clause's own scope, following joins but not
+        /// entering subqueries, whose aliases can't be seen outside them.
+        /// </summary>
+        private static IEnumerable<TableReferenceWithAlias> OuterTables(TableReference reference) => reference switch
+        {
+            JoinTableReference join => OuterTables(join.FirstTableReference).Concat(OuterTables(join.SecondTableReference)),
+            JoinParenthesisTableReference parenthesis => OuterTables(parenthesis.Join),
+            NamedTableReference named => new TableReferenceWithAlias[] { named },
+            VariableTableReference variable => new TableReferenceWithAlias[] { variable },
+            _ => Enumerable.Empty<TableReferenceWithAlias>()
+        };
 
         private static string TargetName(TableReference target) => target switch
         {
@@ -182,26 +193,6 @@ namespace Viper.Scripts.LegacyMigration.Fixes
             public bool Found { get; private set; }
 
             public override void Visit(ExecuteSpecification node) => Found = true;
-        }
-
-        /// <summary>
-        /// Tables and table variables given an alias in a FROM clause.
-        /// </summary>
-        private sealed class AliasedTableVisitor : TSqlFragmentVisitor
-        {
-            public List<TableReferenceWithAlias> Tables { get; } = [];
-
-            public override void Visit(NamedTableReference node) => Add(node);
-
-            public override void Visit(VariableTableReference node) => Add(node);
-
-            private void Add(TableReferenceWithAlias node)
-            {
-                if (node.Alias != null)
-                {
-                    Tables.Add(node);
-                }
-            }
         }
     }
 }

@@ -129,7 +129,8 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                     for (var i = 0; i < reader.FieldCount; i++)
                     {
                         columns[i] = reader.GetName(i);
-                        isText[i] = IsText(reader.GetFieldType(i));
+                        // A column with no reported type is masked, like sql_variant.
+                        isText[i] = IsText(reader.GetFieldType(i) ?? typeof(object));
                     }
 
                     var rows = new List<object?[]>();

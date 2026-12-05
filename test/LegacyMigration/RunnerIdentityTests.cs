@@ -3,8 +3,8 @@ using Viper.Scripts.LegacyMigration.Fixes;
 namespace Viper.test.LegacyMigration;
 
 /// <summary>
-/// Tests that the person running a fix is found by matching the Windows user name to exactly one
-/// LoginId in VIPER, and that the run stops when no person or several people match.
+/// Tests that the person running a fix is found by matching the Windows user name to LoginId in VIPER,
+/// and that the run stops unless the matching rows hold exactly one MothraId.
 /// </summary>
 [InvariantCulture]
 public class RunnerIdentityTests

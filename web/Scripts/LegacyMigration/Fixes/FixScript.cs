@@ -124,7 +124,11 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                 var where = $"the @{name} section";
                 if (ParseSection(sql, where, errors) is { } script)
                 {
-                    CheckSection(script, where, errors);
+                    CheckSection(script, where, errors, refuseWrites: name == "verify");
+                    if (name == "apply" && sql.Trim().Length > 0 && !script.Batches.Any(b => b.Statements.Count > 0))
+                    {
+                        errors.Add("the @apply section holds only comments");
+                    }
                     parsed[name] = (sql, FixStatements.Describe(script));
                 }
             }
@@ -154,19 +158,19 @@ namespace Viper.Scripts.LegacyMigration.Fixes
             return (TSqlScript)fragment;
         }
 
-        private static void CheckSection(TSqlScript script, string where, List<string> errors)
+        private static void CheckSection(TSqlScript script, string where, List<string> errors, bool refuseWrites)
         {
-            if (script.Batches.Count > 1)
+            if (script.ScriptTokenStream.Any(t => t.TokenType == TSqlTokenType.Go))
             {
-                errors.Add($"{where} has more than one batch (GO); each section runs as one command");
+                errors.Add($"{where} uses GO, which only SQL client tools understand; each section runs as one command");
             }
 
-            var visitor = new RefusedStatementVisitor();
+            var visitor = new RefusedStatementVisitor(refuseWrites);
             script.Accept(visitor);
             errors.AddRange(visitor.Refused.Distinct().Select(refused => $"{where} {refused}"));
         }
 
-        private sealed class RefusedStatementVisitor : TSqlFragmentVisitor
+        private sealed class RefusedStatementVisitor(bool refuseWrites) : TSqlFragmentVisitor
         {
             public List<string> Refused { get; } = [];
 
@@ -183,6 +187,35 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                 if (node.IsOn && node.Options.HasFlag(SetOptions.NoCount))
                 {
                     Refused.Add("turns on SET NOCOUNT, which hides the row counts the runner compares");
+                }
+            }
+
+            public override void Visit(InsertStatement node) => RefuseWrite("INSERT");
+
+            public override void Visit(UpdateStatement node) => RefuseWrite("UPDATE");
+
+            public override void Visit(DeleteStatement node) => RefuseWrite("DELETE");
+
+            public override void Visit(MergeStatement node) => RefuseWrite("MERGE");
+
+            public override void Visit(TruncateTableStatement node) => RefuseWrite("TRUNCATE TABLE");
+
+            public override void Visit(ExecuteStatement node) => RefuseWrite("EXEC");
+
+            public override void Visit(SelectStatement node)
+            {
+                if (node.Into != null)
+                {
+                    RefuseWrite("SELECT ... INTO");
+                }
+            }
+
+            // @verify runs after the commit with no transaction, so a write there would be committed unchecked.
+            private void RefuseWrite(string statement)
+            {
+                if (refuseWrites)
+                {
+                    Refused.Add($"uses {statement}, which can change data after the commit");
                 }
             }
         }

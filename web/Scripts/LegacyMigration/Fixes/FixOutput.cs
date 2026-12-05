@@ -14,9 +14,9 @@ namespace Viper.Scripts.LegacyMigration.Fixes
         string FixName, string Connection, string Environment, string Server, string Database, string RunBy, DateTime Started, bool Applying);
 
     /// <summary>
-    /// One result set's CSV file, the section it came from, and its line in the summary.
+    /// The section a result set's CSV came from, and the CSV's line in the summary.
     /// </summary>
-    public sealed record FixResultFile(string File, string Section, string Line);
+    public sealed record FixResultFile(string Section, string Line);
 
     /// <summary>
     /// Writes a run's folder: run.txt, and one CSV per result set. Text values are written only for
@@ -126,7 +126,7 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                     var line = set.Rows.Count == 1 && set.Columns.Count == 1
                         ? $"{file}: {set.Columns[0]} = {SingleValue(set, script.SafeText)}.{label}"
                         : $"{file}, {Lines(set.Rows.Count)}{(label.Length > 0 ? ":" + label : ".")}";
-                    files.Add(new FixResultFile(file, part.Title, line));
+                    files.Add(new FixResultFile(part.Title, line));
                 }
             }
             return files;

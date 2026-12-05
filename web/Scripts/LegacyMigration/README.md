@@ -238,9 +238,9 @@ A fix is a hand-written SQL file, `Areas\<ConnectionName>\fixes\<FixName>.sql`, 
 Each run:
 
 1. Reads the fix file and checks it before connecting. A file with a SQL syntax error, or one that breaks the rules in [Writing a fix](#writing-a-fix), is refused, and the message lists the problems found. For a section with a syntax error, it shows only the first error, and the section isn't checked against the rules until that error is fixed.
-2. Finds who is running it: your Windows user name, matched to `LoginId` in `VIPER.users.Person` through the VIPER connection. It stops unless exactly one person matches, and passes that person's MothraId to the fix as `@RunBy`.
+2. Finds who is running it: your Windows user name, matched to `LoginId` in `VIPER.users.Person` through the VIPER connection. It stops unless the matching rows hold exactly one MothraId, ignoring blank ones, and passes that MothraId to the fix as `@RunBy`.
 3. Runs the `@preview` and `@apply` sections in one transaction, then rolls it back. Without the `apply` argument, this dry run is the whole run.
-4. With the `apply` argument, writes the dry run's output and asks you to type the environment name. It then runs the `@apply` section again in a new transaction and commits only if every statement reports the same row count as in the dry run. If a count differs, it rolls back and shows both counts. No transaction is open while it waits for you, so a live app isn't blocked. If the dry run changed no rows in any table (except for a section that runs `EXEC`, described in [Fix output](#fix-output)), there is nothing to commit, and it says so instead of asking.
+4. With the `apply` argument, writes the dry run's output and asks you to type the environment name. It then runs the `@apply` section again in a new transaction and commits only if every statement reports the same row count as in the dry run. If a count differs, it rolls back and shows both counts. The check compares counts, not rows. If the app changes the table while you confirm, the commit can change rows the preview didn't show, as long as every count stays the same. Any `OUTPUT` from the commit, in the `apply-N.csv` files, shows the rows it changed. No transaction is open while it waits for you, so a live app isn't blocked. If the dry run changed no rows in any table (except for a section that runs `EXEC`, described in [Fix output](#fix-output)), there is nothing to commit, and it says so instead of asking.
 5. After a commit, runs the `@verify` section. If `@verify` fails, the output says the fix was committed and shows the error. If the commit itself fails, the output says it may or may not have taken effect, and a new dry run shows what is left to change.
 
 ### Writing a fix
@@ -249,7 +249,8 @@ Each section starts with a comment line on its own: `-- @preview`, `-- @apply`, 
 
 - begins, commits, rolls back, or saves a transaction, since the runner manages it;
 - turns on `SET NOCOUNT`, which hides the row counts the runner compares;
-- holds more than one batch (`GO`), since each section runs as one command.
+- uses `GO`, since each section runs as one command;
+- in `@verify`, uses `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `TRUNCATE TABLE`, `SELECT ... INTO` or `EXEC`, since `@verify` runs after the commit, outside any transaction.
 
 We recommend making each fix idempotent, since a fix on a live app may need to run again later to catch rows the app has written since.
 
@@ -268,7 +269,7 @@ Each run writes to `Output\<ConnectionName>\fixes\<Environment>\<yyyyMMdd-HHmmss
 
 `run.txt` labels each count and CSV, so you can tell which statement in the section it came from. A change to a table is labeled by its verb and table, such as `DELETE FROM ClinicalScheduler.dbo.ServiceChief`. A `SELECT`, or a change to a table variable such as `@Groups`, is labeled by the first sentence of the comment directly above it. Without a comment, the label is `SELECT`, or the verb and the table variable's name. When a section has a counted statement inside `IF`, `WHILE`, or `BEGIN ... END`, or runs a procedure or dynamic SQL with `EXEC`, the counts can't be matched to statements by order, and they are shown numbered without labels. Applying such a section always asks for confirmation, even when every count is 0.
 
-Numbers, dates, and flags are written as they are. Text is written only for columns named under `@safeText`, and other text shows as `<masked>`. `run.txt` lists the masked columns. A fix's own `THROW` message (error 50000 and up) is shown as written. Other SQL Server errors have quoted and bracketed text withheld, since they can quote data such as a duplicate key value.
+Numbers, dates, and flags are written as they are. Text is written only for columns named under `@safeText`, and other text shows as `<masked>`. `run.txt` lists the masked columns. A fix's own `THROW` message (error 50000 and up) is shown as written. For other SQL Server errors, everything from the first quote or opening parenthesis is withheld, since the rest can quote data such as a duplicate key value. The error number is kept.
 
 ## Permissions
 

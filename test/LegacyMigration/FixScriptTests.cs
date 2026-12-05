@@ -4,8 +4,9 @@ namespace Viper.test.LegacyMigration;
 
 /// <summary>
 /// Tests splitting a fix file into its sections and refusing files the runner can't run safely: those
-/// with SQL outside a section, transaction statements, SET NOCOUNT ON, more than one batch, or a syntax
-/// error. It also checks every fix file under Areas, and which fix names are accepted.
+/// with SQL outside a section, transaction statements, SET NOCOUNT ON, GO, a syntax
+/// error, or a write in @verify. It also checks every fix file under Areas, and which fix names are
+/// accepted.
 /// </summary>
 [InvariantCulture]
 public class FixScriptTests
@@ -57,14 +58,32 @@ public class FixScriptTests
     [InlineData("-- @apply\nDELETE FROM dbo.T;\nROLLBACK TRANSACTION;\n", "rolls back")]
     [InlineData("-- @apply\nSAVE TRANSACTION here;\nDELETE FROM dbo.T;\n", "saves a transaction point")]
     [InlineData("-- @apply\nSET NOCOUNT ON;\nDELETE FROM dbo.T;\n", "SET NOCOUNT")]
-    [InlineData("-- @apply\nDELETE FROM dbo.T;\nGO\nDELETE FROM dbo.U;\n", "more than one batch")]
+    [InlineData("-- @apply\nDELETE FROM dbo.T;\nGO\nDELETE FROM dbo.U;\n", "uses GO")]
+    [InlineData("-- @apply\nDELETE FROM dbo.T;\nGO\n", "uses GO")]
     [InlineData("-- @apply\nDELETE FROM WHERE;\n", "syntax error")]
+    [InlineData("-- @apply\n-- TODO\n", "the @apply section holds only comments")]
+    [InlineData("-- @apply\nDELETE FROM dbo.T;\n-- @verify\nUPDATE dbo.T SET A = 1;\n", "@verify section uses UPDATE")]
+    [InlineData("-- @apply\nDELETE FROM dbo.T;\n-- @verify\nINSERT INTO dbo.T (A) VALUES (1);\n", "@verify section uses INSERT")]
+    [InlineData("-- @apply\nDELETE FROM dbo.T;\n-- @verify\nDELETE FROM dbo.T;\n", "@verify section uses DELETE")]
+    [InlineData("-- @apply\nDELETE FROM dbo.T;\n-- @verify\nTRUNCATE TABLE dbo.T;\n", "@verify section uses TRUNCATE TABLE")]
+    [InlineData("-- @apply\nDELETE FROM dbo.T;\n-- @verify\nSELECT A INTO dbo.Copy FROM dbo.T;\n", "@verify section uses SELECT ... INTO")]
+    [InlineData("-- @apply\nDELETE FROM dbo.T;\n-- @verify\nEXEC dbo.Cleanup;\n", "@verify section uses EXEC")]
     public void Parse_UnsafeOrBrokenFile_IsRefusedSayingWhy(string text, string expected)
     {
         var ex = Assert.Throws<ArgumentException>(() => FixScript.Parse(text, "fix.sql"));
 
         Assert.StartsWith("fix.sql cannot be run:", ex.Message);
         Assert.Contains(expected, ex.Message);
+    }
+
+    [Fact]
+    public void Parse_WritesOutsideVerify_AreAllowed()
+    {
+        var script = FixScript.Parse(
+            "-- @preview\nEXEC dbo.Report;\n-- @apply\nUPDATE dbo.T SET A = 1;\nINSERT INTO dbo.T (A) VALUES (1);\nTRUNCATE TABLE dbo.U;\nSELECT A INTO #copy FROM dbo.T;\nEXEC dbo.Cleanup;\n-- @verify\nSELECT COUNT(*) AS RowsLeft FROM dbo.T;\n",
+            "fix.sql");
+
+        Assert.Contains("TRUNCATE", script.Apply);
     }
 
     [Fact]

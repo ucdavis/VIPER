@@ -37,7 +37,7 @@ popd
 
 echo.
 if %EXIT_CODE% EQU 0 (
-    echo Fix run completed. The summary above is saved as run.txt, with one CSV per result set, in the folder shown.
+    echo Fix run completed. Check above for "Saved to:", which gives the output folder, or "OUTPUT NOT SAVED".
     exit /b 0
 )
 if %EXIT_CODE% EQU 2 (

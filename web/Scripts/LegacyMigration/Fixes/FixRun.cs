@@ -59,10 +59,12 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                     preview = HasSql(script.Preview) ? db.Run(script.Preview, runBy) : null;
                     dryRunApply = db.Run(script.Apply, runBy);
                 }
-                finally
+                catch (SqlException ex)
                 {
-                    db.Rollback();
+                    return new FixRunResult(FixRunOutcome.Failed, preview, dryRunApply, null, null,
+                        "Nothing was committed: " + FixErrors.Describe(ex) + RollbackAfterError(db));
                 }
+                db.Rollback();
 
                 var dryRun = new FixRunResult(FixRunOutcome.DryRun, preview, dryRunApply, null, null, null);
                 if (ChangesNothing(script.ApplyStatements, dryRunApply.StatementCounts))
@@ -85,10 +87,10 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                 {
                     applied = db.Run(script.Apply, runBy);
                 }
-                catch (SqlException)
+                catch (SqlException ex)
                 {
-                    db.Rollback();
-                    throw;
+                    return new FixRunResult(FixRunOutcome.Failed, preview, dryRunApply, null, null,
+                        "Nothing was committed: " + FixErrors.Describe(ex) + RollbackAfterError(db));
                 }
 
                 var difference = CountDifference(dryRunApply.StatementCounts, applied.StatementCounts);
@@ -126,6 +128,23 @@ namespace Viper.Scripts.LegacyMigration.Fixes
             {
                 return new FixRunResult(FixRunOutcome.Failed, preview, dryRunApply, applied, null,
                     "Nothing was committed: " + FixErrors.Describe(ex));
+            }
+        }
+
+        /// <summary>
+        /// Rolls back after a section fails. A rollback that also fails is described after the section's
+        /// error, which stays the main one; closing the connection then ends the transaction.
+        /// </summary>
+        private static string RollbackAfterError(IFixDatabase db)
+        {
+            try
+            {
+                db.Rollback();
+                return "";
+            }
+            catch (SqlException ex)
+            {
+                return $" Rolling back also failed: {FixErrors.Describe(ex)}";
             }
         }
 
