@@ -515,7 +515,11 @@ try
     {
         app.UseForwardedHeaders();
         app.UseExceptionHandler("/Error"); // Error page for production
-        app.UseHttpsRedirection(); // Force HTTPS
+        // Force HTTPS, except for probes from this server: the ARR health test and the deploy
+        // script call a blue/green slot on plain-HTTP localhost and cannot follow the redirect.
+        app.UseWhen(
+            context => !Viper.Classes.ForwardedHeadersExtensions.IsLoopbackRequest(context),
+            branch => branch.UseHttpsRedirection());
 
         // Implement HTTP Strict Transport Security see https://aka.ms/aspnetcore-hsts.
         app.UseHsts();
