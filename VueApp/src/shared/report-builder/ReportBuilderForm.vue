@@ -4,6 +4,12 @@
         @submit="emit('submit')"
     >
         <div
+            v-if="hasRequired"
+            class="col-12 text-caption text-grey-7"
+        >
+            <span aria-hidden="true">*</span> required
+        </div>
+        <div
             v-for="parameter in parameters"
             :key="parameter.name"
             class="col-12 col-sm-6 col-md-4"
@@ -39,6 +45,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from "vue"
 import ReportChoiceField from "./ReportChoiceField.vue"
 import { isEmptyValue } from "./report-builder-query"
 import type {
@@ -54,13 +61,15 @@ import type {
  * change; pressing Enter in a field runs it straight away. Required fields are checked here for
  * quick feedback; the server checks them again, along with every other rule.
  */
-defineProps<{
+const props = defineProps<{
     parameters: ReportViewerParameter[]
 }>()
 
 const emit = defineEmits<{ (e: "submit"): void }>()
 
 const model = defineModel<ReportParameterValues>({ required: true })
+
+const hasRequired = computed(() => props.parameters.some((parameter) => parameter.required))
 
 const INPUT_TYPES: Record<ReportParameterType, "date" | "number" | "text"> = {
     Text: "text",

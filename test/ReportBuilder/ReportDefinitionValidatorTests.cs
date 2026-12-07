@@ -254,6 +254,17 @@ public sealed class ReportDefinitionValidatorTests
     }
 
     [Fact]
+    public async Task ChoicesView_NeedsValueAndLabelColumns()
+    {
+        ReportValidation result = await Validate(Roster(Parameter("Dept", ReportParameterType.Choice) with
+        {
+            ChoicesSource = "FacultyRoster",
+        }));
+
+        Assert.Equal(["The parameter 'Dept''s choices view 'FacultyRoster' needs a 'Value' and a 'Label' column."], result.Errors);
+    }
+
+    [Fact]
     public async Task ChoiceLists_NeedDistinctValues()
     {
         ReportValidation result = await Validate(Roster(Parameter("Dept", ReportParameterType.Choice) with

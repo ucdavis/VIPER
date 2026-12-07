@@ -11,6 +11,12 @@
                     : "Values passed to the procedure."
             }}
         </p>
+        <div
+            v-if="parameters.length > 0"
+            class="text-caption text-grey-7 q-mb-sm"
+        >
+            <span aria-hidden="true">*</span> required
+        </div>
         <SortableList
             v-model="parameters"
             item-key="key"

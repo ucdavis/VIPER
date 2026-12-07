@@ -373,6 +373,20 @@ public sealed class ReportRunServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ViewPastTheRowCap_CanStillBePaged()
+    {
+        // A view pages itself in SQL, so it isn't buffered in memory and has no reason to honor
+        // the row cap meant for a procedure that can't page itself.
+        await AddRosterAsync();
+        AnswerRows();
+
+        ReportRunResult result = Ok(await RunAsync(RosterSlug, new ReportRunRequest { Page = 2_001, PerPage = 25 }));
+
+        Assert.Equal(50_000, _executor.LastCommand.Parameters["@__skip"]);
+        Assert.Equal(42, result.TotalRows);
+    }
+
+    [Fact]
     public async Task UnsortableColumn_CannotBeSortedBy()
     {
         await AddRosterAsync(r => r.Columns = [Column("Name", 1, sortable: false)]);
