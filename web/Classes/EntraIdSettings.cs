@@ -23,8 +23,10 @@ namespace Web.Authorization
 
         /// <summary>
         /// Path Entra calls, in a hidden iframe, when the user signs out anywhere in the tenant.
-        /// Registered as the app registration's single "Front-channel logout URL" (TEST registers
-        /// "https://&lt;host&gt;/2/frontchannel-logout"; the PathBase is applied by routing).
+        /// Registered as the app registration's single "Front-channel logout URL", which every
+        /// environment shares, so only PROD's "https://&lt;host&gt;/2/frontchannel-logout" is
+        /// registered (the PathBase is applied by routing). Other environments never receive these
+        /// notifications; their sessions outlive an Entra sign-out until the cookie expires.
         /// </summary>
         /// <remarks>
         /// A const rather than a setting: it is a route attribute on
