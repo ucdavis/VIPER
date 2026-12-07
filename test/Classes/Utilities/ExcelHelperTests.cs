@@ -74,6 +74,47 @@ public sealed class ExcelHelperTests
         Assert.Equal("", ExcelHelper.SanitizeStringCell(null));
     }
 
+    [Fact]
+    public void SanitizeStringCell_DoublesALeadingApostrophe()
+    {
+        // ClosedXML treats a literal leading apostrophe as Excel's "format as text" marker and
+        // drops it, so the value's own apostrophe must be doubled to survive.
+        Assert.Equal("''Ada", ExcelHelper.SanitizeStringCell("'Ada"));
+    }
+
+    [Fact]
+    public void SanitizeStringCell_LeavesAnApostropheElsewhereUnchanged()
+    {
+        Assert.Equal("O'Brien", ExcelHelper.SanitizeStringCell("O'Brien"));
+    }
+
+    #endregion
+
+    #region SanitizeSheetName Tests
+
+    [Fact]
+    public void SanitizeSheetName_TrimsATrailingApostrophe()
+    {
+        // ClosedXML rejects a sheet name that begins or ends with an apostrophe.
+        Assert.Equal("Students", ExcelHelper.SanitizeSheetName("Students'"));
+    }
+
+    [Fact]
+    public void SanitizeSheetName_TrimsATrailingApostropheLeftByTruncation()
+    {
+        string name = new string('A', 30) + "'s Report";
+        string sanitized = ExcelHelper.SanitizeSheetName(name);
+
+        Assert.True(sanitized.Length <= 31);
+        Assert.False(sanitized.EndsWith('\''));
+    }
+
+    [Fact]
+    public void SanitizeSheetName_TrimsALeadingApostrophe()
+    {
+        Assert.Equal("Name", ExcelHelper.SanitizeSheetName("'Name"));
+    }
+
     #endregion
 
     #region BuildExportFilename Tests

@@ -201,7 +201,7 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
             if (IsChoice(parameter.Type))
             {
                 sources ??= await _catalog.GetSourcesAsync(ct);
-                choices = CheckChoices(label, parameter, sources, errors);
+                choices = await CheckChoicesAsync(label, parameter, sources, errors, ct);
             }
 
             CheckDefault(label, parameter, choices, errors);
@@ -225,8 +225,8 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
     }
 
     /// <summary>The fixed choices, if the parameter has them; checks that it has some way to get choices.</summary>
-    private static IReadOnlyList<ReportChoice>? CheckChoices(
-        string label, ReportParameterEdit parameter, IReadOnlyList<ReportSourceSummary> sources, List<string> errors)
+    private async Task<IReadOnlyList<ReportChoice>?> CheckChoicesAsync(
+        string label, ReportParameterEdit parameter, IReadOnlyList<ReportSourceSummary> sources, List<string> errors, CancellationToken ct)
     {
         if (parameter.ChoicesList is { Count: > 0 } list)
         {
@@ -257,8 +257,22 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
         {
             errors.Add($"{label}'s choices view '{Echo(view)}' isn't a view in the [report] schema.");
         }
+        else
+        {
+            ReportSourceDetail? detail = await _catalog.GetSourceAsync(view, ct);
+            if (detail is not { Columns.Count: > 0 } || !HasChoiceColumns(detail.Columns))
+            {
+                errors.Add($"{label}'s choices view '{Echo(view)}' needs a 'Value' and a 'Label' column.");
+            }
+        }
 
         return null;
+    }
+
+    private static bool HasChoiceColumns(IReadOnlyList<ReportSourceColumn> columns)
+    {
+        bool HasColumn(string name) => columns.Any(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
+        return HasColumn("Value") && HasColumn("Label");
     }
 
     private static void CheckDefault(string label, ReportParameterEdit parameter, IReadOnlyList<ReportChoice>? choices, List<string> errors)

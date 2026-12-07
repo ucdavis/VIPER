@@ -43,6 +43,14 @@ public sealed class ReportAdminServiceTests : IDisposable
             Parameters = [FakeReportSourceCatalog.Parameter("LoginId"), FakeReportSourceCatalog.Parameter("Kind")],
             PagesInSql = false,
         });
+        _catalog.Sources.Add(new ReportSourceDetail
+        {
+            Name = "DeptChoices",
+            Kind = ReportSourceKind.View,
+            Columns = [FakeReportSourceCatalog.Column("Value"), FakeReportSourceCatalog.Column("Label")],
+            Parameters = [],
+            PagesInSql = true,
+        });
     }
 
     public void Dispose()
@@ -200,7 +208,7 @@ public sealed class ReportAdminServiceTests : IDisposable
                     Name = "Kind",
                     Type = ReportParameterType.Choice,
                     Operator = ReportFilterOperator.Equals,
-                    ChoicesSource = " FacultyRoster ",
+                    ChoicesSource = " DeptChoices ",
                     Binding = ReportParameterBinding.UserInput,
                 },
             ],
@@ -208,7 +216,7 @@ public sealed class ReportAdminServiceTests : IDisposable
 
         List<ReportParameter> parameters = [.. Stored(created.Id).Parameters.OrderBy(p => p.DisplayOrder)];
         Assert.Equal<(string?, ReportParameterType?, bool?, string?, ReportFilterOperator?)>(("LoginId", ReportParameterType.Text, false, null, null), (parameters[0].Name, parameters[0].Type, parameters[0].Required, parameters[0].DefaultValue, parameters[0].Operator));
-        Assert.Equal(("FacultyRoster", null), (parameters[1].ChoicesSource, parameters[1].Operator));
+        Assert.Equal(("DeptChoices", null), (parameters[1].ChoicesSource, parameters[1].Operator));
     }
 
     // Reading

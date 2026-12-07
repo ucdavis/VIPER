@@ -286,8 +286,7 @@ public sealed class ReportRunService : IReportRunService
             perPage = asked;
         }
 
-        // Pages past the row cap can't hold rows, so they're refused (and the skip can't overflow).
-        if (paginate && (request.Page < 1 || (long)(request.Page - 1) * perPage >= ReportLimits.MaxRows))
+        if (paginate && !PageExists(request.Page, perPage, source.PagesInSql))
         {
             errors.Add("That page doesn't exist.");
         }
@@ -316,6 +315,23 @@ public sealed class ReportRunService : IReportRunService
             Timeout = screen ? ReportLimits.ScreenTimeout : ReportLimits.ExportTimeout,
         };
         return new ReportRunOutcome { Status = ReportRunStatus.Ok };
+    }
+
+    /// <summary>
+    /// Whether a requested page could hold rows. A view or a procedure that pages itself in SQL
+    /// has no row cap to enforce here (its page is read straight from the database); one that
+    /// doesn't must be buffered up to the row cap, so a page past it can't hold rows. Either way
+    /// the skip must fit an Int32.
+    /// </summary>
+    private static bool PageExists(int page, int perPage, bool pagesInSql)
+    {
+        if (page < 1)
+        {
+            return false;
+        }
+
+        long skip = (long)(page - 1) * perPage;
+        return skip <= int.MaxValue && (pagesInSql || skip < ReportLimits.MaxRows);
     }
 
     /// <summary>

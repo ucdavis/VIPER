@@ -2,16 +2,17 @@
     <div class="row q-col-gutter-sm items-start">
         <q-select
             :model-value="model.name || null"
-            :label="isView ? 'Column to filter *' : 'Procedure parameter *'"
+            :label="isView ? 'Column to filter' : 'Procedure parameter'"
             :options="targets"
             :rules="[
                 (value: string | null) =>
                     !!value || (isView ? 'Choose a column to filter.' : 'Choose a procedure parameter.'),
             ]"
+            aria-required="true"
             outlined
             dense
             options-dense
-            class="col-12 col-sm-4"
+            class="required-field col-12 col-sm-4"
             @update:model-value="update({ name: $event ?? '' })"
         />
         <q-input
@@ -168,3 +169,10 @@ function update(change: Partial<FormParameter>): void {
     model.value = { ...model.value, ...change }
 }
 </script>
+
+<style scoped>
+.required-field :deep(.q-field__label)::after {
+    content: " *";
+    color: var(--q-negative);
+}
+</style>

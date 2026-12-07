@@ -200,6 +200,7 @@ export function useReportBuilder(slug: MaybeRefOrGetter<string>, options: Report
         loadId += 1
         const id = loadId
         runId += 1
+        running.value = false
         loading.value = true
         result.value = null
         errors.value = []

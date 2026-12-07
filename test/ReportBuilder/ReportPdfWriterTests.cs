@@ -57,4 +57,23 @@ public sealed class ReportPdfWriterTests
     {
         Assert.Throws<ArgumentNullException>(() => ReportPdfWriter.Write(null!));
     }
+
+    [Fact]
+    public void Write_RendersALongFilterSummary()
+    {
+        // A multi-choice filter can carry up to ReportLimits.MaxChoices (1,000) labels; the
+        // summary must be able to run past one page, which only the paginated content (not the
+        // repeating header) can do.
+        ReportAppliedFilter filter = new()
+        {
+            Label = "Department",
+            Value = string.Join("; ", Enumerable.Range(1, 1_000).Select(i => $"Choice label number {i} is reasonably long")),
+        };
+        ReportExportDocument document = Document(heading: false, landscape: false) with { Filters = [filter] };
+
+        byte[] pdf = ReportPdfWriter.Write(document);
+
+        Assert.True(pdf.Length > 0);
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdf, 0, 5));
+    }
 }

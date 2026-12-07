@@ -23,10 +23,14 @@ public static partial class ExcelHelper
     /// Prefixes a leading apostrophe when the first character that is not whitespace or a control
     /// character is =, +, -, or @. Leading tabs, line breaks and spaces are skipped rather than
     /// trusted, because some spreadsheet apps strip them on import and then evaluate the formula.
+    /// A value whose literal first character is already an apostrophe gets one more: ClosedXML
+    /// treats a leading apostrophe as Excel's own "format as text" marker and drops it, so without
+    /// this the value's own apostrophe would silently disappear.
     /// </summary>
     public static string SanitizeStringCell(string? value)
     {
         if (string.IsNullOrEmpty(value)) return value ?? string.Empty;
+        if (value[0] == '\'') return "'" + value;
         var first = value.FirstOrDefault(c => !char.IsWhiteSpace(c) && !char.IsControl(c));
         return first is '=' or '+' or '-' or '@' ? "'" + value : value;
     }
@@ -83,11 +87,13 @@ public static partial class ExcelHelper
         if (string.IsNullOrWhiteSpace(name)) return "Sheet";
 
         var sanitized = InvalidSheetNameCharsRegex().Replace(name, "");
-        sanitized = WhitespaceRegex().Replace(sanitized, " ").Trim();
+        // ClosedXML rejects a sheet name that begins or ends with an apostrophe, so one left by
+        // truncation below must be trimmed too, not just one already at an edge of the title.
+        sanitized = WhitespaceRegex().Replace(sanitized, " ").Trim().Trim('\'');
 
         if (sanitized.Length > 31)
         {
-            sanitized = sanitized[..31].TrimEnd();
+            sanitized = sanitized[..31].TrimEnd().TrimEnd('\'');
         }
 
         return string.IsNullOrWhiteSpace(sanitized) ? "Sheet" : sanitized;

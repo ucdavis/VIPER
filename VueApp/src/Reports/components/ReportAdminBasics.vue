@@ -4,15 +4,17 @@
         class="q-mb-lg"
     >
         <h2 id="report-admin-basics">Report</h2>
+        <div class="col-12 text-caption text-grey-7"><span aria-hidden="true">*</span> required</div>
         <div class="row q-col-gutter-md">
             <q-input
                 :model-value="model.title"
-                label="Title *"
+                label="Title"
+                class="required-field col-12 col-md-6"
                 :rules="[(value: string) => value.trim() !== '' || 'Enter a title.']"
+                aria-required="true"
                 maxlength="500"
                 outlined
                 dense
-                class="col-12 col-md-6"
                 @update:model-value="update({ title: String($event ?? '') })"
             />
             <q-input
@@ -37,9 +39,11 @@
             />
             <q-select
                 :model-value="model.source || null"
-                label="Data source *"
+                label="Data source"
+                class="required-field col-12 col-md-6"
                 :options="sourceOptions"
                 :rules="[(value: string | null) => !!value || 'Choose a data source.']"
+                aria-required="true"
                 option-value="value"
                 option-label="label"
                 emit-value
@@ -47,7 +51,6 @@
                 outlined
                 dense
                 options-dense
-                class="col-12 col-md-6"
                 @update:model-value="emit('source', $event ?? '')"
             >
                 <template #option="scope">
@@ -116,3 +119,10 @@ function update(change: Partial<ReportAdminForm>): void {
     model.value = { ...model.value, ...change }
 }
 </script>
+
+<style scoped>
+.required-field :deep(.q-field__label)::after {
+    content: " *";
+    color: var(--q-negative);
+}
+</style>

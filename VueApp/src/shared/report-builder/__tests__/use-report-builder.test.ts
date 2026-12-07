@@ -3,7 +3,7 @@ import { ref } from "vue"
 import { useReportBuilder } from "../use-report-builder"
 import { reportBuilderService } from "../report-builder-service"
 import type { ReportViewerDefinition } from "../report-builder-types"
-import { resultOf, roster, textParameter } from "./report-builder-fixtures"
+import { hiredParameter, resultOf, roster, textParameter } from "./report-builder-fixtures"
 
 const { route, mockReplace } = vi.hoisted(() => ({
     route: { query: {} as Record<string, unknown> },
@@ -141,6 +141,30 @@ describe("report builder state - loading", () => {
         await flushPromises()
 
         expect(report.definition.value?.title).toBe("Faculty roster")
+    })
+
+    it("resets running when the next report loaded needs a value before it will run", async () => {
+        expect.hasAssertions()
+        reset(roster)
+        const requiredNoDefault: ReportViewerDefinition = {
+            ...roster,
+            parameters: [{ ...hiredParameter, defaultValue: null }],
+        }
+        vi.mocked(reportBuilderService.getDefinition)
+            .mockResolvedValueOnce(roster)
+            .mockResolvedValueOnce(requiredNoDefault)
+        const stillRunning = deferred<{ result: typeof rows; errors: [] }>()
+        vi.mocked(reportBuilderService.run).mockReturnValueOnce(stillRunning.promise)
+        const slug = ref("first")
+
+        const report = useReportBuilder(slug)
+        await flushPromises()
+        expect(report.running.value).toBeTruthy()
+
+        slug.value = "second"
+        await flushPromises()
+
+        expect(report.running.value).toBeFalsy()
     })
 })
 
