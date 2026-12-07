@@ -22,6 +22,7 @@ public class InstructorService : IInstructorService
     private readonly EffortDbContext _context;
     private readonly VIPERContext _viperContext;
     private readonly AAUDContext _aaudContext;
+    private readonly PPSContext _ppsContext;
     private readonly DictionaryContext _dictionaryContext;
     private readonly IEffortAuditService _auditService;
     private readonly ICourseClassificationService _classificationService;
@@ -77,6 +78,7 @@ public class InstructorService : IInstructorService
         EffortDbContext context,
         VIPERContext viperContext,
         AAUDContext aaudContext,
+        PPSContext ppsContext,
         DictionaryContext dictionaryContext,
         IEffortAuditService auditService,
         ICourseClassificationService classificationService,
@@ -89,6 +91,7 @@ public class InstructorService : IInstructorService
         _context = context;
         _viperContext = viperContext;
         _aaudContext = aaudContext;
+        _ppsContext = ppsContext;
         _dictionaryContext = dictionaryContext;
         _auditService = auditService;
         _classificationService = classificationService;
@@ -115,28 +118,7 @@ public class InstructorService : IInstructorService
             baseQuery = baseQuery.Where(p => p.EffortDept == department);
         }
 
-        if (meritOnly)
-        {
-            baseQuery = ApplyMeritJobGroupFilter(baseQuery);
-        }
-
-        // All-terms mode: deduplicate to one record per person (most recent term wins)
-        if (termCode == 0)
-        {
-            var allPersons = await DeduplicateToLatestTermAsync(baseQuery, ct);
-            return EffortMapper.ToPersonDtos(allPersons);
-        }
-
-        var dtos = await QueryInstructorsWithSenderNamesAsync(baseQuery, ct);
-
-        await Task.WhenAll(
-            EnrichWithTitlesAsync(dtos, ct),
-            EnrichWithRecordCountsAsync(dtos, termCode, ct));
-
-        // Enrich with percentage assignment summaries
-        await EnrichWithPercentageSummariesAsync(dtos, termCode, ct);
-
-        return dtos;
+        return await BuildInstructorDtosAsync(baseQuery, termCode, meritOnly, ct);
     }
 
     public async Task<List<PersonDto>> GetInstructorsByDepartmentsAsync(int termCode, IReadOnlyList<string> departments, bool meritOnly = false, CancellationToken ct = default)
@@ -155,12 +137,22 @@ public class InstructorService : IInstructorService
             baseQuery = baseQuery.Where(p => p.TermCode == termCode);
         }
 
+        return await BuildInstructorDtosAsync(baseQuery, termCode, meritOnly, ct);
+    }
+
+    /// <summary>
+    /// Shared end of the instructor list queries: merit filter, then either the all-terms
+    /// name list or the term's instructors with titles, record counts and percentages.
+    /// </summary>
+    private async Task<List<PersonDto>> BuildInstructorDtosAsync(
+        IQueryable<EffortPerson> baseQuery, int termCode, bool meritOnly, CancellationToken ct)
+    {
         if (meritOnly)
         {
             baseQuery = ApplyMeritJobGroupFilter(baseQuery);
         }
 
-        // All-terms mode: return deduplicated name list only
+        // All-terms mode: deduplicate to one record per person (most recent term wins)
         if (termCode == 0)
         {
             var allPersons = await DeduplicateToLatestTermAsync(baseQuery, ct);
@@ -440,23 +432,7 @@ public class InstructorService : IInstructorService
             throw new InvalidOperationException($"Person with PersonId {request.PersonId} not found");
         }
 
-        // Look up employee info from AAUD through Ids table (MothraId -> pKey -> Employee)
-        var termCodeStr = request.TermCode.ToString();
-        Id? idsRecord = null;
-        if (!string.IsNullOrEmpty(person.MothraId))
-        {
-            idsRecord = await _aaudContext.Ids
-                .AsNoTracking()
-                .FirstOrDefaultAsync(i => i.IdsTermCode == termCodeStr && i.IdsMothraid == person.MothraId, ct);
-        }
-
-        Employee? employee = null;
-        if (idsRecord != null)
-        {
-            employee = await _aaudContext.Employees
-                .AsNoTracking()
-                .FirstOrDefaultAsync(e => e.EmpTermCode == termCodeStr && e.EmpPKey == idsRecord.IdsPKey, ct);
-        }
+        var employee = await GetAaudEmployeeAsync(person.MothraId, request.TermCode, ct);
 
         // Get department simple name lookup to convert raw codes to simple names
         var deptSimpleNameLookup = await GetDepartmentSimpleNameLookupAsync(ct);
@@ -482,8 +458,11 @@ public class InstructorService : IInstructorService
             JobGroupId = jobGroupId,
             PercentAdmin = 0,
             PercentClinical = null,
-            VolunteerWos = null,
-            ReportUnit = null,
+            VolunteerWos = 0, // reports filter VolunteerWos = 0, so NULL hides the instructor
+            ReportUnit = !string.IsNullOrEmpty(person.MothraId)
+                && (await GetCahfsMothraIdsAsync([person.MothraId], request.TermCode, ct)).Count > 0
+                ? EffortConstants.CahfsReportUnit
+                : null,
             Title = null,
             AdminUnit = null,
             EffortVerified = null
@@ -502,7 +481,8 @@ public class InstructorService : IInstructorService
                 instructor.FirstName,
                 instructor.LastName,
                 instructor.EffortDept,
-                instructor.EffortTitleCode
+                instructor.EffortTitleCode,
+                instructor.ReportUnit
             });
         await _context.SaveChangesAsync(ct);
 
@@ -643,27 +623,35 @@ public class InstructorService : IInstructorService
             return null;
         }
 
-        // Look up employee info from AAUD through Ids table (MothraId -> pKey -> Employee)
-        var termCodeStr = termCode.ToString();
-        Id? idsRecord = null;
-        if (!string.IsNullOrEmpty(person.MothraId))
-        {
-            idsRecord = await _aaudContext.Ids
-                .AsNoTracking()
-                .FirstOrDefaultAsync(i => i.IdsTermCode == termCodeStr && i.IdsMothraid == person.MothraId, ct);
-        }
-
-        Employee? employee = null;
-        if (idsRecord != null)
-        {
-            employee = await _aaudContext.Employees
-                .AsNoTracking()
-                .FirstOrDefaultAsync(e => e.EmpTermCode == termCodeStr && e.EmpPKey == idsRecord.IdsPKey, ct);
-        }
+        var employee = await GetAaudEmployeeAsync(person.MothraId, termCode, ct);
 
         // Get department simple name lookup to convert raw codes to simple names
         var deptSimpleNameLookup = await GetDepartmentSimpleNameLookupAsync(ct);
         return await DetermineDepartmentAsync(person.MothraId, termCode, employee, deptSimpleNameLookup, ct) ?? "UNK";
+    }
+
+    /// <summary>
+    /// AAUD employee row for the term, found through the Ids table (MothraId -> pKey -> Employee).
+    /// </summary>
+    private async Task<Employee?> GetAaudEmployeeAsync(string? mothraId, int termCode, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(mothraId))
+        {
+            return null;
+        }
+
+        var termCodeStr = termCode.ToString();
+        var idsRecord = await _aaudContext.Ids
+            .AsNoTracking()
+            .FirstOrDefaultAsync(i => i.IdsTermCode == termCodeStr && i.IdsMothraid == mothraId, ct);
+        if (idsRecord == null)
+        {
+            return null;
+        }
+
+        return await _aaudContext.Employees
+            .AsNoTracking()
+            .FirstOrDefaultAsync(e => e.EmpTermCode == termCodeStr && e.EmpPKey == idsRecord.IdsPKey, ct);
     }
 
     public List<DepartmentDto> GetDepartments()
@@ -859,6 +847,96 @@ public class InstructorService : IInstructorService
         }
 
         return result;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlySet<string>> GetCahfsMothraIdsAsync(IReadOnlyCollection<string>? mothraIds, int termCode, CancellationToken ct = default)
+    {
+        // PPS first: AAUD has no term row for an inactive person (e.g. on unpaid leave).
+        // This is the job held now, not during the term, so someone who joined CAHFS after
+        // the term is tagged too and someone who has since separated is left to AAUD below.
+        var cahfsEmplIds = await _ppsContext.VwPersonJobPositions
+            .AsNoTracking()
+            .Where(p => p.Deptid == EffortConstants.CahfsDeptCode
+                     && p.JobStatus1 != EffortConstants.PpsSeparatedJobStatus
+                     && p.Emplid != null)
+            .Select(p => p.Emplid!)
+            .Distinct()
+            .ToListAsync(ct);
+
+        var ppsUsers = _aaudContext.AaudUsers
+            .AsNoTracking()
+            .Where(u => u.EmployeeId != null && EF.Parameter(cahfsEmplIds).Contains(u.EmployeeId));
+        if (mothraIds != null)
+        {
+            ppsUsers = ppsUsers.Where(u => EF.Parameter(mothraIds).Contains(u.MothraId));
+        }
+        var result = (await ppsUsers.Select(u => u.MothraId).ToListAsync(ct))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // Backfill from the AAUD jobs loaded for the term
+        var termCodeStr = termCode.ToString();
+        var candidates = _aaudContext.Ids.Where(i => i.IdsTermCode == termCodeStr && i.IdsMothraid != null);
+        if (mothraIds != null)
+        {
+            candidates = candidates.Where(i => EF.Parameter(mothraIds).Contains(i.IdsMothraid!));
+        }
+        result.UnionWith(await _aaudContext.Jobs
+            .AsNoTracking()
+            .Where(job => job.JobTermCode == termCodeStr && job.JobDepartmentCode == EffortConstants.CahfsDeptCode)
+            .Join(
+                candidates,
+                job => job.JobPKey,
+                ids => ids.IdsPKey,
+                (job, ids) => ids.IdsMothraid!)
+            .Distinct()
+            .ToListAsync(ct));
+        return result;
+    }
+
+    /// <inheritdoc />
+    public async Task<List<PpsFacultyMember>> GetPpsFacultyAsync(CancellationToken ct = default)
+    {
+        // Emeriti hold active WOS jobs, so callers still have to drop excluded title codes
+        var jobs = await _ppsContext.VwPersonJobPositions
+            .AsNoTracking()
+            .Where(p => p.Isprimary == 1
+                     && p.SubDivCd == EffortConstants.SvmSubDivCode
+                     && p.JobStatus1 != EffortConstants.PpsSeparatedJobStatus
+                     && p.Emplid != null
+                     && (p.EmpAcdmcSenateFlg == EffortConstants.PpsFlagSet
+                      || p.EmpAcdmcFederationFlg == EffortConstants.PpsFlagSet
+                      || p.EmpTeachingFacultyFlg == EffortConstants.PpsFlagSet))
+            // Effective-dated: newest first, so the DistinctBy below keeps the current job
+            .OrderByDescending(p => p.Effdt)
+            .ThenByDescending(p => p.Effseq)
+            .Select(p => new { Emplid = p.Emplid!, p.FirstName, p.LastName, p.Jobcode, p.JobcodeDesc, p.Deptid })
+            .ToListAsync(ct);
+
+        var emplIds = jobs.Select(j => j.Emplid).Distinct().ToList();
+
+        // A reissued MothraId leaves the old aaudUser row behind under the same employee ID,
+        // so prefer the current row. Someone on leave may only have a non-current row.
+        var mothraIdByEmplId = (await _aaudContext.AaudUsers
+            .AsNoTracking()
+            .Where(u => u.EmployeeId != null && EF.Parameter(emplIds).Contains(u.EmployeeId))
+            .Select(u => new { EmployeeId = u.EmployeeId!, u.MothraId, u.Current, u.AaudUserId })
+            .ToListAsync(ct))
+            .GroupBy(u => u.EmployeeId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(u => u.Current).ThenByDescending(u => u.AaudUserId).First().MothraId);
+
+        return jobs
+            .DistinctBy(j => j.Emplid)
+            .Select(j => new PpsFacultyMember(
+                mothraIdByEmplId.GetValueOrDefault(j.Emplid),
+                j.FirstName,
+                j.LastName,
+                j.Jobcode?.Trim() ?? "",
+                j.JobcodeDesc?.Trim() ?? "",
+                j.Deptid?.Trim()))
+            .ToList();
     }
 
     /// <summary>

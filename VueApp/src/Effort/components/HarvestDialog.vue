@@ -45,7 +45,7 @@
                     </div>
                     <ul class="q-mb-none q-pl-lg">
                         <li
-                            v-for="(warning, idx) in preview.warnings.slice(0, 5)"
+                            v-for="(warning, idx) in visibleWarnings"
                             :key="idx"
                         >
                             <span v-if="warning.phase">{{ warning.phase }}: </span>{{ warning.message }}
@@ -57,12 +57,17 @@
                             </div>
                         </li>
                     </ul>
-                    <div
+                    <!-- Expandable so every warning, like the names of faculty not added, can be seen -->
+                    <q-btn
                         v-if="preview.warnings.length > 5"
-                        class="text-caption text-grey-7"
-                    >
-                        ...and {{ preview.warnings.length - 5 }} more
-                    </div>
+                        :label="warningToggleLabel"
+                        flat
+                        dense
+                        no-caps
+                        size="sm"
+                        color="primary"
+                        @click="showAllWarnings = !showAllWarnings"
+                    />
                 </StatusBanner>
 
                 <!-- Errors -->
@@ -151,6 +156,10 @@
                     <q-tab
                         name="clinical"
                         label="Clinical"
+                    />
+                    <q-tab
+                        name="faculty"
+                        label="Other Faculty"
                     />
                 </q-tabs>
 
@@ -495,6 +504,55 @@
                             :pagination="{ rowsPerPage: 5 }"
                         />
                     </q-tab-panel>
+
+                    <!-- Other Faculty Tab -->
+                    <q-tab-panel
+                        name="faculty"
+                        class="q-pa-none q-pt-md"
+                    >
+                        <div class="text-caption text-grey-8 q-mb-sm">
+                            Active senate, federation, and teaching faculty with no effort in CREST, Non-CREST, or
+                            Clinical. They are added with no teaching effort (at most a zero-hour generic R-course
+                            placeholder) so they can verify "no effort".
+                        </div>
+                        <div class="row items-center justify-between q-mb-sm">
+                            <div class="text-subtitle2">Instructors ({{ preview.facultyInstructors.length }})</div>
+                            <q-input
+                                v-model="facultyInstructorFilter"
+                                placeholder="Search..."
+                                dense
+                                outlined
+                                clearable
+                                class="compact-search"
+                            >
+                                <template #prepend>
+                                    <q-icon
+                                        name="search"
+                                        size="xs"
+                                    />
+                                </template>
+                            </q-input>
+                        </div>
+                        <q-table
+                            :rows="preview.facultyInstructors"
+                            :columns="instructorColumns"
+                            row-key="personId"
+                            :filter="facultyInstructorFilter"
+                            dense
+                            flat
+                            bordered
+                            v-model:pagination="facultyInstructorPagination"
+                        >
+                            <template #body-cell-status="slotProps">
+                                <q-td :props="slotProps">
+                                    <StatusBadge
+                                        :color="getStatusColor(slotProps.value)"
+                                        :label="slotProps.value"
+                                    />
+                                </q-td>
+                            </template>
+                        </q-table>
+                    </q-tab-panel>
                 </q-tab-panels>
             </q-card-section>
 
@@ -557,6 +615,13 @@ const isLoading = ref(false)
 const loadError = ref<string | null>(null)
 const isCommitting = ref(false)
 const activeTab = ref("crest")
+const showAllWarnings = ref(false)
+const visibleWarnings = computed(() =>
+    showAllWarnings.value ? (preview.value?.warnings ?? []) : (preview.value?.warnings.slice(0, 5) ?? []),
+)
+const warningToggleLabel = computed(() =>
+    showAllWarnings.value ? "Show fewer" : `Show ${(preview.value?.warnings.length ?? 0) - 5} more`,
+)
 
 // Progress tracking
 const harvestProgress = ref(0)
@@ -572,6 +637,7 @@ const nonCrestCoursePagination = ref({ rowsPerPage: 5 })
 const nonCrestEffortPagination = ref({ rowsPerPage: 5 })
 const clinicalInstructorPagination = ref({ rowsPerPage: 5 })
 const clinicalCoursePagination = ref({ rowsPerPage: 5 })
+const facultyInstructorPagination = ref({ rowsPerPage: 5 })
 
 // Table filters
 const crestInstructorFilter = ref("")
@@ -582,6 +648,7 @@ const nonCrestCourseFilter = ref("")
 const nonCrestEffortFilter = ref("")
 const clinicalInstructorFilter = ref("")
 const clinicalCourseFilter = ref("")
+const facultyInstructorFilter = ref("")
 
 // Computed for removed items warning
 const hasRemovedItems = computed(
@@ -662,6 +729,20 @@ watch(
             preview.value = null
             loadError.value = null
             activeTab.value = "crest"
+            showAllWarnings.value = false
+            for (const filter of [
+                crestInstructorFilter,
+                crestCourseFilter,
+                crestEffortFilter,
+                nonCrestInstructorFilter,
+                nonCrestCourseFilter,
+                nonCrestEffortFilter,
+                clinicalInstructorFilter,
+                clinicalCourseFilter,
+                facultyInstructorFilter,
+            ]) {
+                filter.value = ""
+            }
         }
     },
 )
