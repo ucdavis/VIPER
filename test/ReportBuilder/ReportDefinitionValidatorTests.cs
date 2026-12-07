@@ -48,6 +48,15 @@ public sealed class ReportDefinitionValidatorTests
             Parameters = [],
             PagesInSql = true,
         });
+        _catalog.Sources.Add(new ReportSourceDetail
+        {
+            Name = "UnreadableChoices",
+            Kind = ReportSourceKind.View,
+            Columns = [],
+            ColumnsError = "Could not read columns.",
+            Parameters = [],
+            PagesInSql = true,
+        });
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -262,6 +271,30 @@ public sealed class ReportDefinitionValidatorTests
         }));
 
         Assert.Equal(["The parameter 'Dept''s choices view 'FacultyRoster' needs a 'Value' and a 'Label' column."], result.Errors);
+    }
+
+    [Fact]
+    public async Task ChoicesView_WithUnreadableColumns_IsRejected()
+    {
+        ReportValidation result = await Validate(Roster(Parameter("Dept", ReportParameterType.Choice) with
+        {
+            ChoicesSource = "UnreadableChoices",
+        }));
+
+        Assert.Equal(["The parameter 'Dept''s choices view 'UnreadableChoices' needs a 'Value' and a 'Label' column."], result.Errors);
+    }
+
+    [Fact]
+    public async Task ChoicesView_GoneBeforeItsColumnsAreRead_IsRejected()
+    {
+        _catalog.VanishedAfterListing.Add("DeptChoices");
+
+        ReportValidation result = await Validate(Roster(Parameter("Dept", ReportParameterType.Choice) with
+        {
+            ChoicesSource = "DeptChoices",
+        }));
+
+        Assert.Equal(["The parameter 'Dept''s choices view 'DeptChoices' needs a 'Value' and a 'Label' column."], result.Errors);
     }
 
     [Fact]

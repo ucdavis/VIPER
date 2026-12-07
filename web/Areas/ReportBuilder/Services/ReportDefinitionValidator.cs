@@ -260,8 +260,7 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
         else
         {
             ReportSourceDetail? detail = await _catalog.GetSourceAsync(view, ct);
-            bool known = detail is { Columns.Count: > 0 };
-            if (known && !HasChoiceColumns(detail!.Columns))
+            if (detail is not { Columns.Count: > 0 } || !HasChoiceColumns(detail.Columns))
             {
                 errors.Add($"{label}'s choices view '{Echo(view)}' needs a 'Value' and a 'Label' column.");
             }

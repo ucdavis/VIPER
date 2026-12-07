@@ -50,6 +50,10 @@ internal sealed class FakeReportSourceCatalog : IReportSourceCatalogService
 {
     public List<ReportSourceDetail> Sources { get; } = [];
 
+    /// <summary>Names to report missing from <see cref="GetSourceAsync"/> while still listed by
+    /// <see cref="GetSourcesAsync"/>, simulating a view that disappears between the two lookups.</summary>
+    public HashSet<string> VanishedAfterListing { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public Task<IReadOnlyList<ReportSourceSummary>> GetSourcesAsync(CancellationToken ct)
     {
         return Task.FromResult<IReadOnlyList<ReportSourceSummary>>(
@@ -58,6 +62,11 @@ internal sealed class FakeReportSourceCatalog : IReportSourceCatalogService
 
     public Task<ReportSourceDetail?> GetSourceAsync(string name, CancellationToken ct)
     {
+        if (VanishedAfterListing.Contains(name))
+        {
+            return Task.FromResult<ReportSourceDetail?>(null);
+        }
+
         return Task.FromResult(Sources.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)));
     }
 
