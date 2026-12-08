@@ -115,6 +115,16 @@ describe("request and query", () => {
         expect(initialValues([accented], { Dept: "cafe" })).toStrictEqual({ Dept: ["cafe"] })
         expect(initialValues([accented], { Dept: "CAFÉ" })).toStrictEqual({ Dept: ["café"] })
     })
+
+    it("does not match a sharp s to \"ss\" by case, since JavaScript's uppercasing of one but not the other does not reflect the server's", () => {
+        expect.hasAssertions()
+        const sharpS = {
+            ...deptParameter,
+            choices: [{ value: "straße", label: "Straße" }],
+        }
+
+        expect(initialValues([sharpS], { Dept: "strasse" })).toStrictEqual({ Dept: ["strasse"] })
+    })
 })
 
 describe("empty values", () => {
