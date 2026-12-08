@@ -125,6 +125,16 @@ describe("request and query", () => {
 
         expect(initialValues([sharpS], { Dept: "strasse" })).toStrictEqual({ Dept: ["strasse"] })
     })
+
+    it("does not match two strings by case just because they are the same length and uppercase the same way", () => {
+        expect.hasAssertions()
+        const sharpS = {
+            ...deptParameter,
+            choices: [{ value: "ßs", label: "ßs" }],
+        }
+
+        expect(initialValues([sharpS], { Dept: "sß" })).toStrictEqual({ Dept: ["sß"] })
+    })
 })
 
 describe("empty values", () => {

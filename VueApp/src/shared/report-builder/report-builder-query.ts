@@ -29,6 +29,28 @@ function isEmptyValue(value: ReportParameterValue | undefined): boolean {
 }
 
 /**
+ * Whether a and b are equal the way .NET's StringComparer.OrdinalIgnoreCase treats them: a
+ * one-code-point-for-one-code-point case fold, never JavaScript's full Unicode uppercasing, which
+ * can expand a single character ("ß".toUpperCase() is the two characters "SS"). Comparing by
+ * total length alone isn't enough to rule that out: "sß" and "ßs" are both length 2 and both
+ * uppercase to "SSS", yet .NET treats them as different, since it never folds "ß" to anything
+ * else. A character whose own uppercase form isn't a single character is left unfolded, so it can
+ * only match itself.
+ */
+function ordinalIgnoreCaseEquals(a: string, b: string): boolean {
+    const aChars = Array.from(a)
+    const bChars = Array.from(b)
+    return (
+        aChars.length === bChars.length && aChars.every((ch, i) => simpleUpperCase(ch) === simpleUpperCase(bChars[i]))
+    )
+}
+
+function simpleUpperCase(ch: string): string {
+    const upper = ch.toUpperCase()
+    return Array.from(upper).length === 1 ? upper : ch
+}
+
+/**
  * A token resolved to the matching choice's own value: an exact match, or (only when exactly
  * one choice's value differs from the token by case alone) that choice, same as the server's
  * own matching (ReportParameterBinder.ChoiceLookup). An unknown token is returned as is, for the
@@ -39,16 +61,7 @@ function canonicalChoiceValue(choices: ReportChoice[], token: string): string {
     if (exact) {
         return exact.value
     }
-    // ToUpperCase(), not localeCompare's "base" sensitivity: the latter also folds away accents
-    // ("café" would match "cafe"), but the server's OrdinalIgnoreCase keeps them distinct. The
-    // length check guards against JavaScript's own special casing ("ß".toUpperCase() is the two
-    // characters "SS", so without it "ß" would wrongly match "ss"); OrdinalIgnoreCase's mapping
-    // is always one character for one character, so two strings it treats as equal are always
-    // the same length.
-    const upperToken = token.toUpperCase()
-    const byCase = choices.filter(
-        (choice) => choice.value.length === token.length && choice.value.toUpperCase() === upperToken,
-    )
+    const byCase = choices.filter((choice) => ordinalIgnoreCaseEquals(choice.value, token))
     return byCase.length === 1 ? byCase[0].value : token
 }
 
