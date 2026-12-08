@@ -145,6 +145,16 @@ describe("request and query", () => {
 
         expect(initialValues([dotlessI], { Dept: "ı" })).toStrictEqual({ Dept: ["ı"] })
     })
+
+    it("does not match a long s to \"S\" by case, since the server's ordinal comparison doesn't either", () => {
+        expect.hasAssertions()
+        const longS = {
+            ...deptParameter,
+            choices: [{ value: "S", label: "S" }],
+        }
+
+        expect(initialValues([longS], { Dept: "ſ" })).toStrictEqual({ Dept: ["ſ"] })
+    })
 })
 
 describe("empty values", () => {
