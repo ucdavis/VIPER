@@ -188,7 +188,11 @@ public static partial class ReportSqlBuilder
         var conditions = new List<string>();
         for (int i = 0; i < query.Filters.Count; i++)
         {
-            conditions.Add(Condition(query.Filters[i], Placeholder(i), parameters));
+            string? condition = Condition(query.Filters[i], Placeholder(i), parameters);
+            if (condition is not null)
+            {
+                conditions.Add(condition);
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(query.Search) && query.SearchColumns.Count > 0)
@@ -200,7 +204,7 @@ public static partial class ReportSqlBuilder
         return conditions.Count == 0 ? string.Empty : " WHERE " + string.Join(" AND ", conditions);
     }
 
-    private static string Condition(BoundReportParameter filter, string placeholder, Dictionary<string, object> parameters)
+    private static string? Condition(BoundReportParameter filter, string placeholder, Dictionary<string, object> parameters)
     {
         string column = Quote(filter.Name);
         if (filter.Value is IReadOnlyList<string> list)
@@ -219,9 +223,16 @@ public static partial class ReportSqlBuilder
                 return $"{column} >= {placeholder}";
             case ReportFilterOperator.To when filter.Value is DateTime date:
                 {
-                    (string comparison, DateTime bound) = ExclusiveUpperBound(date);
-                    parameters[placeholder] = bound;
-                    return $"{column} {comparison} {placeholder}";
+                    // 9999-12-31 has no following day, so there's no upper bound left to add: the
+                    // executor sends a DateTime parameter as SqlDbType.Date, which would truncate
+                    // an inclusive bound's time and wrongly exclude a datetime2 row later that day.
+                    if (date.Date == DateTime.MaxValue.Date)
+                    {
+                        return null;
+                    }
+
+                    parameters[placeholder] = date.Date.AddDays(1);
+                    return $"{column} < {placeholder}";
                 }
 
             case ReportFilterOperator.To:
@@ -230,11 +241,15 @@ public static partial class ReportSqlBuilder
             case ReportFilterOperator.Equals when filter.Value is DateTime date:
                 {
                     // A date column may carry a time of day; a date filter matches the whole day.
-                    (string comparison, DateTime bound) = ExclusiveUpperBound(date);
-                    string endPlaceholder = placeholder + "_end";
                     parameters[placeholder] = date.Date;
-                    parameters[endPlaceholder] = bound;
-                    return $"{column} >= {placeholder} AND {column} {comparison} {endPlaceholder}";
+                    if (date.Date == DateTime.MaxValue.Date)
+                    {
+                        return $"{column} >= {placeholder}";
+                    }
+
+                    string endPlaceholder = placeholder + "_end";
+                    parameters[endPlaceholder] = date.Date.AddDays(1);
+                    return $"{column} >= {placeholder} AND {column} < {endPlaceholder}";
                 }
 
             case ReportFilterOperator.In:
@@ -243,17 +258,6 @@ public static partial class ReportSqlBuilder
                 parameters[placeholder] = filter.Value;
                 return $"{column} = {placeholder}";
         }
-    }
-
-    /// <summary>
-    /// The exclusive upper bound for "the whole day", and the comparison to use with it. A date
-    /// of 9999-12-31 has no following day, so that one case compares inclusively against the
-    /// latest possible value instead of overflowing <see cref="DateTime"/>.
-    /// </summary>
-    private static (string Operator, DateTime Bound) ExclusiveUpperBound(DateTime date)
-    {
-        DateTime day = date.Date;
-        return day == DateTime.MaxValue.Date ? ("<=", DateTime.MaxValue) : ("<", day.AddDays(1));
     }
 
     /// <summary>

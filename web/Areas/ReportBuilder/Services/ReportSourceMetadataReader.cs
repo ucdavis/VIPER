@@ -31,6 +31,9 @@ public sealed class ReportSourceParameterRow
     public string Name { get; set; } = string.Empty;
     public string SqlType { get; set; } = string.Empty;
     public bool IsOutput { get; set; }
+
+    /// <summary>Whether SQL Server fills this one in when EXEC omits it.</summary>
+    public bool HasDefault { get; set; }
 }
 
 /// <summary>
@@ -83,7 +86,8 @@ public sealed class ReportSourceMetadataReader : IReportSourceMetadataReader
     {
         string qualified = Qualify(name);
         return await _context.Database.SqlQuery<ReportSourceParameterRow>($"""
-            SELECT p.name AS Name, TYPE_NAME(p.system_type_id) AS SqlType, p.is_output AS IsOutput
+            SELECT p.name AS Name, TYPE_NAME(p.system_type_id) AS SqlType, p.is_output AS IsOutput,
+                p.has_default_value AS HasDefault
             FROM sys.parameters p
             WHERE p.object_id = OBJECT_ID({qualified})
             ORDER BY p.parameter_id

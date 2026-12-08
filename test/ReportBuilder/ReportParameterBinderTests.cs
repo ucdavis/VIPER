@@ -144,6 +144,24 @@ public sealed class ReportParameterBinderTests
     }
 
     [Fact]
+    public void Choice_CaseDistinctValues_AreNotConfused()
+    {
+        var choices = new Dictionary<string, IReadOnlyList<ReportChoice>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Dept"] = [new ReportChoice { Value = "HR", Label = "Human Resources" }, new ReportChoice { Value = "hr", Label = "High Risk" }],
+        };
+
+        // Each exact token keeps its own choice; a case-insensitive match would make either
+        // selection silently resolve to whichever choice happened to come first.
+        Assert.Equal("HR", BoundValue(Bind(Parameter("Dept", ReportParameterType.Choice), Input(("Dept", ["HR"])), choices)));
+        Assert.Equal("hr", BoundValue(Bind(Parameter("Dept", ReportParameterType.Choice), Input(("Dept", ["hr"])), choices)));
+
+        // A token matching neither exactly, but both case-insensitively, is genuinely ambiguous.
+        Assert.Equal(["Dept has a value that isn't one of its choices."],
+            Bind(Parameter("Dept", ReportParameterType.Choice), Input(("Dept", ["Hr"])), choices).Errors);
+    }
+
+    [Fact]
     public void Choice_PaddingIsPartOfTheOfferedValue()
     {
         var padded = new Dictionary<string, IReadOnlyList<ReportChoice>>(StringComparer.OrdinalIgnoreCase)

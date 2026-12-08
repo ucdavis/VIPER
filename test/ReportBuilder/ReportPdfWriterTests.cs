@@ -110,4 +110,29 @@ public sealed class ReportPdfWriterTests
         Assert.True(pdf.Length > 0);
         Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdf, 0, 5));
     }
+
+    [Fact]
+    public void Write_ColumnLabelWithLineBreaks_StillFitsTheRepeatingHeader()
+    {
+        // Same limit and reasoning as the title, for a column heading that repeats in the
+        // table's header row.
+        ReportExportDocument document = Document(heading: false, landscape: false) with
+        {
+            Columns =
+            [
+                new ReportResultColumn
+                {
+                    Name = "Name",
+                    Label = string.Join('\n', Enumerable.Repeat("x", 250)),
+                    Format = ReportColumnFormat.Text,
+                    Sortable = true,
+                },
+            ],
+        };
+
+        byte[] pdf = ReportPdfWriter.Write(document);
+
+        Assert.True(pdf.Length > 0);
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdf, 0, 5));
+    }
 }

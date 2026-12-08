@@ -487,6 +487,19 @@ public sealed class ReportRunServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task View_WithNoSearchableColumns_RejectsSearch()
+    {
+        await AddRosterAsync();
+        _catalog.Sources[0] = _catalog.Sources[0] with
+        {
+            Columns = [.. _catalog.Sources[0].Columns.Select(c => c with { SqlType = "xml" })],
+        };
+
+        AssertFails(await RunAsync(RosterSlug, new ReportRunRequest { Search = "ada" }), ReportRunStatus.Invalid,
+            "This report can't be searched.");
+    }
+
+    [Fact]
     public async Task View_RequestedPageSize_AndDefaultsWhenTheReportHasNone()
     {
         await AddRosterAsync(r => r.PageSize = null);
@@ -963,6 +976,36 @@ public sealed class ReportRunServiceTests : IDisposable
                 new ReportAppliedFilter { Label = "Note", Value = "x" },
             ],
             details.Filters);
+    }
+
+    [Fact]
+    public async Task Run_CaseDistinctChoices_ShowTheRightLabelInTheFilterSummary()
+    {
+        await AddLeaveAsync(r =>
+        {
+            r.Parameters =
+            [
+                new ReportParameter { Name = "LoginId", Binding = ReportParameterBinding.CurrentUserLoginId },
+                new ReportParameter
+                {
+                    Name = "Kind", Type = ReportParameterType.Choice,
+                    ChoicesList = """[{"value":"HR","label":"Human Resources"},{"value":"hr","label":"High Risk"}]""",
+                },
+            ];
+        });
+        _catalog.Sources[1] = _catalog.Sources[1] with
+        {
+            Parameters = [.. _catalog.Sources[1].Parameters, FakeReportSourceCatalog.Parameter("Kind")],
+        };
+
+        ReportRunOutcome outcome = await RunAsync(LeaveSlug, new ReportRunRequest
+        {
+            Parameters = new Dictionary<string, IReadOnlyList<string>> { ["Kind"] = ["hr"] },
+        });
+
+        Ok(outcome);
+        ReportRunDetails details = Assert.IsType<ReportRunDetails>(outcome.Details);
+        Assert.Equal(new ReportAppliedFilter { Label = "Kind", Value = "High Risk" }, Assert.Single(details.Filters));
     }
 
     [Fact]

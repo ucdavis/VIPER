@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using System.Data.SqlTypes;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Data.SqlClient;
 
@@ -79,13 +80,37 @@ public sealed class ReportQueryExecutor : IReportQueryExecutor
             var row = new Dictionary<string, object?>(reader.FieldCount, StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < reader.FieldCount; i++)
             {
-                row[reader.GetName(i)] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                row[reader.GetName(i)] = reader.IsDBNull(i) ? null : ReadValue(reader, i);
             }
 
             rows.Add(row);
         }
 
         return new ReportQueryResult { Rows = rows, TotalRows = total, Truncated = truncated };
+    }
+
+    /// <summary>
+    /// A <c>decimal</c>/<c>numeric</c> column can hold a value past <see cref="decimal"/>'s own
+    /// range (up to 38 digits against .NET's ~28-29), and <see cref="SqlDataReader.GetValue"/>
+    /// throws <see cref="OverflowException"/> for one. <see cref="SqlDecimal"/> covers the full
+    /// range, so its text keeps such a value exact instead of the read failing outright.
+    /// </summary>
+    private static object? ReadValue(SqlDataReader reader, int i)
+    {
+        if (reader.GetFieldType(i) != typeof(decimal))
+        {
+            return reader.GetValue(i);
+        }
+
+        SqlDecimal value = reader.GetSqlDecimal(i);
+        try
+        {
+            return value.Value;
+        }
+        catch (OverflowException)
+        {
+            return value.ToString();
+        }
     }
 
     private static SqlCommand Create(SqlConnection connection, string text, IReadOnlyDictionary<string, object> parameters, TimeSpan timeout)

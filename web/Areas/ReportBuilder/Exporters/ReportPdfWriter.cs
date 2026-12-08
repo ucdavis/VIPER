@@ -99,7 +99,7 @@ public static class ReportPdfWriter
                 foreach (ReportResultColumn column in document.Columns)
                 {
                     Align(Padded(header.Cell().Background(HeaderFill)), column.Format)
-                        .Text(column.Label)
+                        .Text(SingleLine(column.Label))
                         .SemiBold();
                 }
             });
@@ -130,9 +130,10 @@ public static class ReportPdfWriter
     }
 
     /// <summary>
-    /// A line break in a repeating title or footer would grow it on every page it repeats on;
-    /// QuestPDF requires a page header/footer to fit the same space on every page, and fails the
-    /// whole document's layout rather than just wrapping it, so embedded breaks are collapsed.
+    /// A line break in a repeating title, column heading or footer would grow it on every page it
+    /// repeats on; QuestPDF requires a page header/footer to fit the same space on every page, and
+    /// fails the whole document's layout rather than just wrapping it, so embedded breaks are
+    /// collapsed.
     /// </summary>
     private static string SingleLine(string text)
     {

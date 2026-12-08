@@ -134,6 +134,7 @@ public sealed class ReportSourceCatalogService : IReportSourceCatalogService
             // A name EXEC can't send (see ReportSqlBuilder.ParameterName) would otherwise pass
             // validation here and fail only once a viewer runs the report.
             IsSupported = !row.IsOutput && ReportSqlTypes.IsSupported(kind) && ReportSqlBuilder.IsValidParameterName(name),
+            HasDefault = row.HasDefault,
         };
     }
 

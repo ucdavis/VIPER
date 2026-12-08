@@ -114,6 +114,10 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
         conflict.value = false
         const wasNew = definition.value === null
         const submitted = form.value
+        // A snapshot, not the object reference: a child field (e.g. a column heading) can be
+        // edited by replacing just that property on the same form object, which an identity
+        // check against submitted would miss.
+        const submittedSnapshot = JSON.stringify(submitted)
         const outcome = await reportAdminService.save(definition.value?.id ?? null, toRequest(submitted))
         saving.value = false
         if (generation !== loadId) {
@@ -125,7 +129,7 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
             return
         }
         definition.value = outcome.definition
-        if (form.value === submitted) {
+        if (JSON.stringify(form.value) === submittedSnapshot) {
             // Nothing changed while the save was in flight: take the server's saved copy as is.
             form.value = toForm(outcome.definition.report)
             setInitialState()

@@ -267,6 +267,30 @@ public sealed class ReportViewerServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Definition_ForAProcedureWithUnreadableColumnMetadata_CanSearch()
+    {
+        // A buffered procedure's search scans every string value in the rows it returns, not
+        // catalog metadata (ReportRunService.Matches), so it still works even when SQL Server
+        // couldn't describe the procedure's result columns.
+        ReportDefinition report = Report(1, "Roster", "Personnel");
+        report.Source = "usp_Unreadable";
+        await AddAsync(report);
+        _catalog.Sources.Add(new ReportSourceDetail
+        {
+            Name = "usp_Unreadable",
+            Kind = ReportSourceKind.Procedure,
+            Columns = [],
+            ColumnsError = "could not describe result set",
+            Parameters = [],
+            PagesInSql = false,
+        });
+
+        ReportViewerDefinition definition = Assert.IsType<ReportViewerDefinition>((await DefinitionAsync()).Definition);
+
+        Assert.True(definition.CanSearch);
+    }
+
+    [Fact]
     public async Task Definition_NoOneSignedIn_IsForbidden()
     {
         await AddAsync(Report(1, "Roster", null));
