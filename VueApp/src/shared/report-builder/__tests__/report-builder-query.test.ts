@@ -168,6 +168,19 @@ describe("request and query", () => {
 
         expect(initialValues([greekMu], { Dept: "µ" })).toStrictEqual({ Dept: ["µ"] })
     })
+
+    it("stays ambiguous even when only one character of the token needs a verified non-Latin-1 fold", () => {
+        expect.hasAssertions()
+        const greekMu = {
+            ...deptParameter,
+            choices: [
+                { value: "Aµ", label: "A, micro sign" },
+                { value: "AΜ", label: "A, Greek capital mu" },
+            ],
+        }
+
+        expect(initialValues([greekMu], { Dept: "aµ" })).toStrictEqual({ Dept: ["aµ"] })
+    })
 })
 
 describe("empty values", () => {
