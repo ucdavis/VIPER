@@ -128,6 +128,9 @@ public static class ReportParameterBinder
         // and all; trimming or dropping it could turn a value that matches an offered choice
         // into one that doesn't. Free text (and an admin-typed default) still gets trimmed, and
         // an empty one dropped, since there's no offered list to preserve it against.
+        // Defensive: the list's element type says non-null, but it comes straight from
+        // System.Text.Json model binding, which doesn't enforce that for a JSON array entry.
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
         List<string> raw = isChoice
             ? [.. (given ?? []).Where(v => v is not null)]
             : [.. (given ?? []).Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim())];

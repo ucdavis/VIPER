@@ -183,6 +183,16 @@ public sealed class ReportParameterBinderTests
     }
 
     [Fact]
+    public void MultiChoice_ANullToken_IsDroppedSilently()
+    {
+        // The request body is deserialized JSON, whose array can hold a null the C# type
+        // doesn't admit; the binder must not let it reach choice validation as a value.
+        object value = BoundValue(Bind(Parameter("Dept", ReportParameterType.MultiChoice), Input(("Dept", ["VME", null!])), DeptChoices));
+
+        Assert.Equal(["VME"], Assert.IsAssignableFrom<IReadOnlyList<string>>(value));
+    }
+
+    [Fact]
     public void MultiChoice_AnyValueNotAllowed_IsAnError()
     {
         Assert.Equal(["Dept has a value that isn't one of its choices."],
