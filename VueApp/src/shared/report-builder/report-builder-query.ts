@@ -40,28 +40,45 @@ function isEmptyValue(value: ReportParameterValue | undefined): boolean {
 function ordinalIgnoreCaseEquals(a: string, b: string): boolean {
     const aChars = Array.from(a)
     const bChars = Array.from(b)
-    return (
-        aChars.length === bChars.length && aChars.every((ch, i) => simpleUpperCase(ch) === simpleUpperCase(bChars[i]))
-    )
+    return aChars.length === bChars.length && aChars.every((ch, i) => canonicalFold(ch) === canonicalFold(bChars[i]))
 }
+
+/**
+ * Case pairs outside Latin-1 that have been checked, character by character, against a real .NET
+ * runtime's StringComparer.OrdinalIgnoreCase, each mapped to one representative member. Unicode's
+ * own uppercase mapping (which JavaScript's toUpperCase() follows) isn't a safe guide here: it
+ * disagrees with .NET's ordinal comparison for some characters (the Turkish dotless "ı" and the
+ * long "ſ" below are confirmed examples) with no general rule predicting which, so a character
+ * missing from this map is simply left unfolded by canonicalFold rather than guessed at. The
+ * micro sign "µ", the Greek capital "Μ" and the Greek lowercase "μ" are confirmed to all three be
+ * mutually equal under .NET's comparison, so a token built from any one of them can still turn
+ * out ambiguous between choices spelled with the other two.
+ */
+const VERIFIED_NON_LATIN_1_FOLDS = new Map<string, string>([
+    ["µ", "Μ"],
+    ["Μ", "Μ"],
+    ["μ", "Μ"],
+])
 
 /**
  * Checked against .NET 10's actual casing table (OrdinalCasing.Icu.cs): within Latin-1 (ASCII and
  * the Latin-1 Supplement, U+0000-U+00FF) its mapping agrees with JavaScript's toUpperCase(), with
  * "ß" as the sole exception, already caught below by the single-character check. Past U+00FF,
  * .NET loads its casing table per Unicode block from ICU, and it sometimes deliberately doesn't
- * fold a character that JavaScript's toUpperCase() does (the Turkish dotless "ı" and the long "ſ"
- * both confirmed by testing against a real .NET 10 runtime), with no rule that predicts which.
- * Declining to fold there at all is the only way to never wrongly substitute a choice the server
- * would reject. The same goes for a Latin-1 character whose own fold target lands past U+00FF:
- * "µ" (the micro sign) uppercases to the Greek letter "Μ", so without this check it would exactly
- * match a choice spelled with that Greek capital while missing that lowercase Greek "μ" ought to
- * be just as ambiguous a match (its own fold is skipped, since it's past U+00FF itself), wrongly
- * turning a token that should stay unmatched into one that looks uniquely resolved.
+ * fold a character that JavaScript's toUpperCase() does, with no rule that predicts which; only
+ * VERIFIED_NON_LATIN_1_FOLDS's confirmed pairs are folded there, and anything else past U+00FF is
+ * left as is. The same restriction applies to a Latin-1 character whose own fold target lands
+ * past U+00FF ("µ" uppercases to the Greek letter "Μ"): unless that pair is itself verified, it's
+ * left unfolded too, so it can't exactly match a choice spelled with the Greek capital while
+ * missing that a choice spelled with the Greek lowercase form was just as ambiguous a match.
  */
 const LATIN_1_MAX_CODE_POINT = 0xff
 
-function simpleUpperCase(ch: string): string {
+function canonicalFold(ch: string): string {
+    const verified = VERIFIED_NON_LATIN_1_FOLDS.get(ch)
+    if (verified) {
+        return verified
+    }
     if (ch.codePointAt(0)! > LATIN_1_MAX_CODE_POINT) {
         return ch
     }
