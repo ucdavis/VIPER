@@ -135,7 +135,10 @@ public static class ReportExcelWriter
 
         if (ReportExportText.Filters(document.Filters) is { } filters)
         {
-            sheet.Cell(row++, 1).Value = ExcelHelper.SanitizeStringCell(filters);
+            // Unlike a row cell, this summary has no column-defined length cap of its own: a
+            // report with many multi-choice filters, each with many long labels, can exceed
+            // Excel's per-cell limit, which ClosedXML would otherwise throw on.
+            sheet.Cell(row++, 1).Value = BoundedCellText(ExcelHelper.SanitizeStringCell(filters));
         }
 
         if (document.SensitiveNotice is { } notice)
@@ -171,17 +174,30 @@ public static class ReportExcelWriter
             return true;
         }
 
-        if (format != ReportColumnFormat.YesNo && value is not bool && ReportCellFormatter.TryGetNumber(value, out decimal number))
+        // Excel's own numeric cells are IEEE-754 doubles no matter what .NET type is assigned to
+        // them; a column an admin deliberately left as Text keeps its exact digits as a string
+        // instead of risking silent precision loss for a bigint identifier past 2^53.
+        if (format is not (ReportColumnFormat.YesNo or ReportColumnFormat.Text) && value is not bool
+            && ReportCellFormatter.TryGetNumber(value, out decimal number))
         {
             cell.Value = (double)number;
-            decimal shown = format == ReportColumnFormat.Percent ? number * 100 : number;
+            // Multiplying by 100 to check a percent's decimal places would overflow for a
+            // decimal already near decimal.MaxValue; such a value is clearly not whole either way.
+            decimal shown = format == ReportColumnFormat.Percent && Math.Abs(number) <= decimal.MaxValue / 100
+                ? number * 100
+                : number;
             return shown == decimal.Truncate(shown);
         }
 
-        string text = ExcelHelper.SanitizeStringCell(ReportCellFormatter.Text(value, format));
-        cell.Value = text.Length > MaxCellTextLength
+        cell.Value = BoundedCellText(ExcelHelper.SanitizeStringCell(ReportCellFormatter.Text(value, format)));
+        return true;
+    }
+
+    /// <summary>Excel's hard limit per cell; ClosedXML throws past it, so longer text is cut with a marker.</summary>
+    private static string BoundedCellText(string text)
+    {
+        return text.Length > MaxCellTextLength
             ? text[..(MaxCellTextLength - TruncationMarker.Length)] + TruncationMarker
             : text;
-        return true;
     }
 }

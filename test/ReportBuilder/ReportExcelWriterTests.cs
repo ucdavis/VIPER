@@ -158,4 +158,52 @@ public sealed class ReportExcelWriterTests
     {
         Assert.Throws<ArgumentNullException>(() => ReportExcelWriter.Write(null!));
     }
+
+    [Fact]
+    public void TextFormattedBigInteger_StaysExactInsteadOfALossyDouble()
+    {
+        // Excel's own numeric cells are IEEE-754 doubles regardless of the .NET type assigned to
+        // them; a column left as Text must keep every digit of an identifier like this one, which
+        // is well past the 2^53 double can represent exactly.
+        ReportExportDocument document = Document(heading: false) with
+        {
+            Rows = [FakeReportQueryExecutor.Row(("Name", long.MaxValue))],
+        };
+
+        using XLWorkbook workbook = Open(document);
+        IXLCell cell = workbook.Worksheet(1).Cell(5, 1);
+
+        Assert.Equal(XLDataType.Text, cell.DataType);
+        Assert.Equal("9,223,372,036,854,775,807", cell.GetString());
+    }
+
+    [Fact]
+    public void PercentValue_NearDecimalMax_DoesNotOverflow()
+    {
+        ReportExportDocument document = Document(heading: false) with
+        {
+            Rows = [FakeReportQueryExecutor.Row(("Share", decimal.MaxValue))],
+        };
+
+        // Multiplying decimal.MaxValue by 100 to check its percent decimal places would overflow;
+        // writing it must not throw, and it's still recognized as a whole number either way.
+        using XLWorkbook workbook = Open(document);
+
+        Assert.Equal("0%", workbook.Worksheet(1).Cell(5, 4).Style.NumberFormat.Format);
+    }
+
+    [Fact]
+    public void FiltersSummary_LongerThanACellCanHold_IsTruncated()
+    {
+        ReportExportDocument document = Document(heading: false) with
+        {
+            Filters = [new ReportAppliedFilter { Label = "Notes", Value = new string('x', 40_000) }],
+        };
+
+        using XLWorkbook workbook = Open(document);
+
+        string text = workbook.Worksheet(1).Cell(3, 1).GetString();
+        Assert.True(text.Length <= 32_767);
+        Assert.EndsWith(" […]", text, StringComparison.Ordinal);
+    }
 }

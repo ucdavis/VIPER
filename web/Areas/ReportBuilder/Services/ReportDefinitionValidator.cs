@@ -153,6 +153,9 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
         var targets = new HashSet<string>(
             isView ? source.Columns.Where(c => c.IsSupported).Select(c => c.Name) : source.Parameters.Where(p => p.IsSupported).Select(p => p.Name),
             StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, ReportValueKind>? columnKinds = isView
+            ? source.Columns.ToDictionary(c => c.Name, c => c.Kind, StringComparer.OrdinalIgnoreCase)
+            : null;
         IReadOnlyList<ReportSourceSummary>? sources = null;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -195,16 +198,42 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
             if (isView)
             {
                 CheckOperator(label, parameter, errors);
+                CheckColumnType(label, name, parameter.Type, columnKinds, errors);
             }
 
             IReadOnlyList<ReportChoice>? choices = null;
             if (IsChoice(parameter.Type))
             {
-                sources ??= await _catalog.GetSourcesAsync(ct);
-                choices = await CheckChoicesAsync(label, parameter, sources, errors, ct);
+                (choices, sources) = await CheckChoicesAsync(label, parameter, sources, errors, ct);
             }
 
             CheckDefault(label, parameter, choices, errors);
+        }
+    }
+
+    /// <summary>
+    /// Whether a view filter's type fits the column it filters; SQL Server tries to convert the
+    /// column's values to the filter's type, which fails outright for a Number or Date filter on
+    /// a text column instead of simply matching no rows.
+    /// </summary>
+    private static void CheckColumnType(
+        string label, string name, ReportParameterType? type, Dictionary<string, ReportValueKind>? columnKinds, List<string> errors)
+    {
+        if (columnKinds is null || !columnKinds.TryGetValue(name, out ReportValueKind kind))
+        {
+            return;
+        }
+
+        bool fits = type switch
+        {
+            ReportParameterType.Number => kind is ReportValueKind.WholeNumber or ReportValueKind.FractionalNumber,
+            ReportParameterType.Date => kind is ReportValueKind.Date or ReportValueKind.DateTime,
+            ReportParameterType.Boolean => kind == ReportValueKind.Boolean,
+            _ => true,
+        };
+        if (!fits)
+        {
+            errors.Add($"{label} is a {type} filter, but its column holds {kind} values.");
         }
     }
 
@@ -224,9 +253,15 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
         }
     }
 
-    /// <summary>The fixed choices, if the parameter has them; checks that it has some way to get choices.</summary>
-    private async Task<IReadOnlyList<ReportChoice>?> CheckChoicesAsync(
-        string label, ReportParameterEdit parameter, IReadOnlyList<ReportSourceSummary> sources, List<string> errors, CancellationToken ct)
+    /// <summary>
+    /// The fixed choices, if the parameter has them (trimmed exactly as <c>ReportAdminService</c>
+    /// persists them, so a duplicate or a default that only differs by padding is caught here
+    /// rather than after saving); otherwise checks the view it reads them from. The source list
+    /// is looked up at most once per report, and only once a view-backed choice is actually
+    /// reached, since a fixed list never needs it.
+    /// </summary>
+    private async Task<(IReadOnlyList<ReportChoice>? Choices, IReadOnlyList<ReportSourceSummary>? Sources)> CheckChoicesAsync(
+        string label, ReportParameterEdit parameter, IReadOnlyList<ReportSourceSummary>? sources, List<string> errors, CancellationToken ct)
     {
         if (parameter.ChoicesList is { Count: > 0 } list)
         {
@@ -235,25 +270,29 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
                 errors.Add($"{label} has a choice without a value.");
             }
 
-            if (list.Select(c => c.Value).Distinct(StringComparer.OrdinalIgnoreCase).Count() != list.Count)
+            List<ReportChoice> trimmed = [.. list.Select(c => c with { Value = c.Value.Trim() })];
+            if (trimmed.Select(c => c.Value).Distinct(StringComparer.OrdinalIgnoreCase).Count() != trimmed.Count)
             {
                 errors.Add($"{label} has the same choice more than once.");
             }
 
-            if (list.Count > ReportLimits.MaxChoices)
+            if (trimmed.Count > ReportLimits.MaxChoices)
             {
                 errors.Add($"{label} can have at most {ReportLimits.MaxChoices} choices.");
             }
 
-            return list;
+            return (trimmed, sources);
         }
 
         string? view = parameter.ChoicesSource?.Trim();
         if (string.IsNullOrEmpty(view))
         {
             errors.Add($"{label} needs a list of choices or a view to read them from.");
+            return (null, sources);
         }
-        else if (!sources.Any(s => s.Kind == ReportSourceKind.View && string.Equals(s.Name, view, StringComparison.OrdinalIgnoreCase)))
+
+        sources ??= await _catalog.GetSourcesAsync(ct);
+        if (!sources.Any(s => s.Kind == ReportSourceKind.View && string.Equals(s.Name, view, StringComparison.OrdinalIgnoreCase)))
         {
             errors.Add($"{label}'s choices view '{Echo(view)}' isn't a view in the [report] schema.");
         }
@@ -266,7 +305,7 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
             }
         }
 
-        return null;
+        return (null, sources);
     }
 
     private static bool HasChoiceColumns(IReadOnlyList<ReportSourceColumn> columns)

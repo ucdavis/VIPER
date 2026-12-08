@@ -36,4 +36,29 @@ public sealed class ReportSqlTypesTests
     {
         Assert.Equal(expected, ReportSqlTypes.IsSupported(kind));
     }
+
+    [Theory]
+    [InlineData("text", false)]
+    [InlineData("ntext", false)]
+    [InlineData("xml", false)]
+    [InlineData("NTEXT", false)]
+    [InlineData("nvarchar(max)", true)]
+    [InlineData("nvarchar", true)]
+    [InlineData("int", true)]
+    [InlineData(null, true)]
+    public void IsOrderable_RejectsTypesSqlServerCannotOrderBy(string? sqlType, bool expected)
+    {
+        Assert.Equal(expected, ReportSqlTypes.IsOrderable(sqlType));
+    }
+
+    [Theory]
+    [InlineData("int", true)]
+    [InlineData("bigint", true)]
+    [InlineData("smallint", false)]
+    [InlineData("tinyint", false)]
+    [InlineData(null, false)]
+    public void CanHoldPagingValues_RequiresIntOrBigint(string? sqlType, bool expected)
+    {
+        Assert.Equal(expected, ReportSqlTypes.CanHoldPagingValues(sqlType));
+    }
 }

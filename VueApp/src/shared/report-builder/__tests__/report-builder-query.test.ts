@@ -43,10 +43,14 @@ describe("required values", () => {
 describe("request and query", () => {
     const values = { Name: "Ada", Dept: ["VME", "PMI"], Hired: null, Unknown: "x" }
 
-    it("sends every filled-in value as a list", () => {
+    it("sends every known parameter as a list, empty for one with no value", () => {
         expect.hasAssertions()
 
-        expect(toRequestParameters(roster.parameters, values)).toStrictEqual({ Name: ["Ada"], Dept: ["VME", "PMI"] })
+        expect(toRequestParameters(roster.parameters, values)).toStrictEqual({
+            Name: ["Ada"],
+            Dept: ["VME", "PMI"],
+            Hired: [],
+        })
     })
 
     it("writes single values plainly and repeats the key for lists", () => {

@@ -144,6 +144,20 @@ public sealed class ReportParameterBinderTests
     }
 
     [Fact]
+    public void Choice_PaddingIsPartOfTheOfferedValue()
+    {
+        var padded = new Dictionary<string, IReadOnlyList<ReportChoice>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Dept"] = [new ReportChoice { Value = " VME ", Label = "Medicine & Epidemiology" }],
+        };
+
+        Assert.Equal(" VME ", BoundValue(Bind(Parameter("Dept", ReportParameterType.Choice), Input(("Dept", [" VME "])), padded)));
+
+        Assert.Equal(["Dept has a value that isn't one of its choices."],
+            Bind(Parameter("Dept", ReportParameterType.Choice), Input(("Dept", ["VME"])), padded).Errors);
+    }
+
+    [Fact]
     public void Choice_UsesOnlyTheFirstValue()
     {
         Assert.Equal("PMI", BoundValue(Bind(Parameter("Dept", ReportParameterType.Choice), Input(("Dept", ["PMI", "XYZ"])), DeptChoices)));
@@ -152,9 +166,20 @@ public sealed class ReportParameterBinderTests
     [Fact]
     public void MultiChoice_KeepsDistinctAllowedValues()
     {
-        object value = BoundValue(Bind(Parameter("Dept", ReportParameterType.MultiChoice), Input(("Dept", ["VME", "PMI", "vme", " "])), DeptChoices));
+        object value = BoundValue(Bind(Parameter("Dept", ReportParameterType.MultiChoice), Input(("Dept", ["VME", "PMI", "vme"])), DeptChoices));
 
         Assert.Equal(["VME", "PMI"], Assert.IsAssignableFrom<IReadOnlyList<string>>(value));
+    }
+
+    [Fact]
+    public void Choice_WhitespaceOnlyValueOffered_IsNotDroppedBeforeValidation()
+    {
+        var choices = new Dictionary<string, IReadOnlyList<ReportChoice>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Dept"] = [new ReportChoice { Value = " ", Label = "Blank code" }],
+        };
+
+        Assert.Equal(" ", BoundValue(Bind(Parameter("Dept", ReportParameterType.Choice), Input(("Dept", [" "])), choices)));
     }
 
     [Fact]
@@ -180,9 +205,22 @@ public sealed class ReportParameterBinderTests
     }
 
     [Fact]
-    public void BlankValues_UseTheDefault()
+    public void BlankValuesSentExplicitly_AreClearedNotDefaulted()
     {
-        Assert.Equal("VME", BoundValue(Bind(Parameter("Dept", defaultValue: "VME"), Input(("Dept", ["", "  "])))));
+        // The key is present (the viewer deliberately cleared a field that started at this
+        // default), unlike Missing_UsesTheDefault where the key is absent entirely.
+        ReportBindResult result = Bind(Parameter("Dept", defaultValue: "VME"), Input(("Dept", ["", "  "])));
+
+        Assert.Empty(result.Errors);
+        Assert.Empty(result.Parameters);
+    }
+
+    [Fact]
+    public void BlankValueSentExplicitly_ForARequiredField_IsStillAnError()
+    {
+        ReportBindResult result = Bind(Parameter("Dept", required: true, defaultValue: "VME", label: "Department"), Input(("Dept", [""])));
+
+        Assert.Equal(["Department is required."], result.Errors);
     }
 
     [Fact]

@@ -61,4 +61,41 @@ public static class ReportSqlTypes
     {
         return kind is not (ReportValueKind.Binary or ReportValueKind.Other);
     }
+
+    private static readonly HashSet<string> NotOrderable = new(StringComparer.OrdinalIgnoreCase) { "text", "ntext", "xml" };
+
+    /// <summary>
+    /// Whether a column of this SQL type can appear in an ORDER BY; SQL Server rejects
+    /// <c>text</c>, <c>ntext</c> and <c>xml</c> there even though they can be shown or searched.
+    /// </summary>
+    public static bool IsOrderable(string? sqlType)
+    {
+        if (string.IsNullOrWhiteSpace(sqlType))
+        {
+            return true;
+        }
+
+        int paren = sqlType.IndexOf('(', StringComparison.Ordinal);
+        string baseType = (paren < 0 ? sqlType : sqlType[..paren]).Trim();
+        return !NotOrderable.Contains(baseType);
+    }
+
+    private static readonly HashSet<string> WideEnoughForPaging = new(StringComparer.OrdinalIgnoreCase) { "int", "bigint" };
+
+    /// <summary>
+    /// Whether a column of this SQL type can hold the skip/take values a report's own paging
+    /// (and the one-past-the-cap read used for exports) may generate. <c>smallint</c>'s 32,767
+    /// maximum can't hold <see cref="ReportLimits.MaxRows"/> + 1, let alone a deep page's skip.
+    /// </summary>
+    public static bool CanHoldPagingValues(string? sqlType)
+    {
+        if (string.IsNullOrWhiteSpace(sqlType))
+        {
+            return false;
+        }
+
+        int paren = sqlType.IndexOf('(', StringComparison.Ordinal);
+        string baseType = (paren < 0 ? sqlType : sqlType[..paren]).Trim();
+        return WideEnoughForPaging.Contains(baseType);
+    }
 }

@@ -84,4 +84,21 @@ public static class ReportAccess
         ArgumentNullException.ThrowIfNull(report);
         return Math.Clamp(report.PageSize ?? ReportLimits.DefaultPageSize, 1, ReportLimits.MaxPageSize);
     }
+
+    /// <summary>
+    /// The shown columns the search box can look in: those the catalog describes as text. Used
+    /// both to tell the viewer whether search does anything and to build the runner's SQL.
+    /// </summary>
+    public static IReadOnlyList<string> SearchableColumns(IEnumerable<ReportResultColumn> columns, ReportSourceDetail? source)
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+        if (source is null)
+        {
+            return [];
+        }
+
+        return [.. columns
+            .Where(c => source.Columns.Any(s => s.Kind == ReportValueKind.Text && string.Equals(s.Name, c.Name, StringComparison.OrdinalIgnoreCase)))
+            .Select(c => c.Name)];
+    }
 }

@@ -224,21 +224,46 @@ public sealed class ReportViewerServiceTests : IDisposable
     [Fact]
     public async Task Definition_ForAView_CanSortAndSearch()
     {
+        // A view always pages in SQL (ReportSourceCatalogService.DescribeViewAsync), unlike a
+        // procedure; asserting on a realistic PagesInSql and a visible text column guards
+        // against a fix that disables sort/search for every SQL-paged source, views included.
         ReportDefinition report = Report(1, "Roster", "Personnel");
+        report.Columns = [new ReportColumn { SourceColumn = "Name", DisplayOrder = 1 }];
         await AddAsync(report);
         _catalog.Sources.Add(new ReportSourceDetail
         {
             Name = "FacultyRoster",
             Kind = ReportSourceKind.View,
-            Columns = [],
+            Columns = [FakeReportSourceCatalog.Column("Name")],
             Parameters = [],
-            PagesInSql = false,
+            PagesInSql = true,
         });
 
         ReportViewerDefinition definition = Assert.IsType<ReportViewerDefinition>((await DefinitionAsync()).Definition);
 
         Assert.True(definition.CanSort);
         Assert.True(definition.CanSearch);
+    }
+
+    [Fact]
+    public async Task Definition_ForAViewWithNoSearchableColumn_CannotSearch()
+    {
+        ReportDefinition report = Report(1, "Roster", "Personnel");
+        report.Columns = [new ReportColumn { SourceColumn = "Hours", DisplayOrder = 1 }];
+        await AddAsync(report);
+        _catalog.Sources.Add(new ReportSourceDetail
+        {
+            Name = "FacultyRoster",
+            Kind = ReportSourceKind.View,
+            Columns = [FakeReportSourceCatalog.Column("Hours", ReportValueKind.WholeNumber)],
+            Parameters = [],
+            PagesInSql = true,
+        });
+
+        ReportViewerDefinition definition = Assert.IsType<ReportViewerDefinition>((await DefinitionAsync()).Definition);
+
+        Assert.True(definition.CanSort);
+        Assert.False(definition.CanSearch);
     }
 
     [Fact]
@@ -282,6 +307,44 @@ public sealed class ReportViewerServiceTests : IDisposable
 
         Assert.Equal(ReportRunStatus.Unavailable, outcome.Status);
         Assert.Equal(["This report's choices couldn't be loaded. Try again later."], outcome.Errors);
+    }
+
+    [Fact]
+    public async Task Definition_SourceMetadataFailing_IsUnavailable()
+    {
+        ReportDefinition report = Report(1, "Roster", null);
+        await AddAsync(report);
+        _catalog.Failure = new FakeDbException();
+
+        ReportDefinitionOutcome outcome = await DefinitionAsync();
+
+        Assert.Equal(ReportRunStatus.Unavailable, outcome.Status);
+        Assert.Equal(["This report's data source couldn't be loaded. Try again later."], outcome.Errors);
+    }
+
+    [Fact]
+    public async Task Definition_RequiredChoiceWithNoOptions_IsUnavailable()
+    {
+        ReportDefinition report = Report(1, "Roster", null);
+        report.Parameters = [new ReportParameter { Name = "Dept", Label = "Department", Type = ReportParameterType.Choice, Required = true, ChoicesSource = "Missing" }];
+        await AddAsync(report);
+
+        ReportDefinitionOutcome outcome = await DefinitionAsync();
+
+        Assert.Equal(ReportRunStatus.Unavailable, outcome.Status);
+        Assert.Equal(["The 'Department' choices aren't available right now."], outcome.Errors);
+    }
+
+    [Fact]
+    public async Task Definition_OptionalChoiceWithNoOptions_StillLoads()
+    {
+        ReportDefinition report = Report(1, "Roster", null);
+        report.Parameters = [new ReportParameter { Name = "Dept", Type = ReportParameterType.Choice, ChoicesSource = "Missing" }];
+        await AddAsync(report);
+
+        ReportDefinitionOutcome outcome = await DefinitionAsync();
+
+        Assert.Equal(ReportRunStatus.Ok, outcome.Status);
     }
 
     /// <summary>Compares parameters by value, including their choice lists.</summary>

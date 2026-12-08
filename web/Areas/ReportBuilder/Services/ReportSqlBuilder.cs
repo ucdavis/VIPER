@@ -36,6 +36,13 @@ public sealed record ReportViewQuery
     /// <summary>Text columns the search looks in.</summary>
     public IReadOnlyList<string> SearchColumns { get; init; } = [];
 
+    /// <summary>
+    /// The shown columns SQL Server can order by; a report with no explicit sort falls back to
+    /// these instead of all shown columns, since <c>text</c>/<c>ntext</c>/<c>xml</c> columns
+    /// aren't valid in ORDER BY even though they can be displayed.
+    /// </summary>
+    public IReadOnlyList<string> OrderableColumns { get; init; } = [];
+
     public string? Search { get; init; }
     public string? SortColumn { get; init; }
     public bool SortDescending { get; init; }
@@ -78,10 +85,28 @@ public static partial class ReportSqlBuilder
         string columns = string.Join(", ", query.Columns.Select(Quote));
         string direction = query.SortDescending ? "DESC" : "ASC";
         // Paged queries need a real order so OFFSET/FETCH doesn't skip or repeat rows across
-        // pages; with no explicit sort, the shown columns themselves give a stable one.
-        string orderBy = query.SortColumn is null
-            ? $"ORDER BY {string.Join(", ", query.Columns.Select(Quote))}"
-            : $"ORDER BY {Quote(query.SortColumn)} {direction}";
+        // pages; with no explicit sort, the shown orderable columns give a stable one. A
+        // text/ntext/xml column can be shown but SQL Server rejects it in ORDER BY, so it's
+        // excluded even when it would otherwise help with stability.
+        string orderBy;
+        if (query.SortColumn is not null)
+        {
+            orderBy = $"ORDER BY {Quote(query.SortColumn)} {direction}";
+        }
+        else if (query.OrderableColumns.Count > 0)
+        {
+            orderBy = $"ORDER BY {string.Join(", ", query.OrderableColumns.Select(Quote))}";
+        }
+        else if (query.Skip is not null && query.Take is not null)
+        {
+            // OFFSET/FETCH requires an ORDER BY; nothing shown can serve as one, so this page's
+            // order is left to SQL Server rather than failing the query outright.
+            orderBy = "ORDER BY (SELECT NULL)";
+        }
+        else
+        {
+            orderBy = string.Empty;
+        }
 
         if (query.Skip is { } skip && query.Take is { } take)
         {
@@ -287,6 +312,17 @@ public static partial class ReportSqlBuilder
         }
 
         return "@" + bare;
+    }
+
+    /// <summary>
+    /// Whether a procedure parameter's bare name (without its leading '@') is one this builder
+    /// can send in an EXEC call. SQL Server allows parameter names <see cref="ReportSqlBuilder"/>
+    /// doesn't (Unicode letters, for instance), so the catalog marks such a parameter unsupported
+    /// with this same check, rather than letting an admin save a report that fails at run time.
+    /// </summary>
+    internal static bool IsValidParameterName(string bareName)
+    {
+        return IdentifierPattern().IsMatch(bareName);
     }
 
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*\z", RegexOptions.None, matchTimeoutMilliseconds: 100)]

@@ -85,7 +85,9 @@ const PREVIEW_ROWS = 50
 /**
  * Only a user-entered parameter needs a preview input: the others (computed, fixed) never
  * take a run-time value. A choice list that comes from a `choicesSource` view can't be resolved
- * here, so that parameter previews as free text instead of an empty, unusable dropdown.
+ * here, so that parameter previews as free text instead of an empty, unusable dropdown. A
+ * MultiChoice one stays a single text field too (there's no known list to drive a multi-select
+ * from), but keeps taking more than one value: see `toFreeTextMultiChoiceValues` below.
  */
 function toPreviewParameters(parameters: ReportParameterEdit[]): ReportViewerParameter[] {
     return parameters
@@ -104,20 +106,55 @@ function toPreviewParameters(parameters: ReportParameterEdit[]): ReportViewerPar
         })
 }
 
+/** Names of the MultiChoice parameters previewed as free text, since their one field can still
+ *  stand for several values: a comma splits them apart when the preview actually runs. */
+const freeTextMultiChoiceNames = computed(
+    () =>
+        new Set(
+            report.parameters
+                .filter(
+                    (parameter) =>
+                        parameter.binding === "UserInput" &&
+                        parameter.type === "MultiChoice" &&
+                        (parameter.choicesList?.length ?? 0) === 0,
+                )
+                .map((parameter) => parameter.name),
+        ),
+)
+
+/** Splits each free-text MultiChoice field's typed value into the several it stands for. */
+function toFreeTextMultiChoiceValues(values: Record<string, string[]>): Record<string, string[]> {
+    const next = { ...values }
+    for (const name of freeTextMultiChoiceNames.value) {
+        const [text] = next[name] ?? []
+        next[name] = text
+            ? text
+                  .split(",")
+                  .map((value) => value.trim())
+                  .filter((value) => value !== "")
+            : []
+    }
+    return next
+}
+
 const previewParameters = computed(() => toPreviewParameters(report.parameters))
 const previewValues = ref<ReportParameterValues>(initialValues(previewParameters.value, {}))
 
 // Seeds defaults for a parameter the admin just added, without clobbering one they're already
-// editing.
+// editing; a parameter whose type changed (even keeping the same name) gets reseeded too, since
+// its old value may be the wrong shape for the new type (a list where a scalar is now expected,
+// or the reverse).
+let previousTypes = new Map(previewParameters.value.map((parameter) => [parameter.name, parameter.type]))
 watch(previewParameters, (parameters) => {
     const seeded = initialValues(parameters, {})
     const next: ReportParameterValues = { ...previewValues.value }
     for (const parameter of parameters) {
-        if (!(parameter.name in next)) {
+        if (!(parameter.name in next) || previousTypes.get(parameter.name) !== parameter.type) {
             next[parameter.name] = seeded[parameter.name]
         }
     }
     previewValues.value = next
+    previousTypes = new Map(parameters.map((parameter) => [parameter.name, parameter.type]))
 })
 
 const result = ref<ReportRunResult | null>(null)
@@ -155,7 +192,7 @@ async function preview(page: number): Promise<void> {
     running.value = true
     const { sortBy, descending } = pagination.value
     const outcome = await reportAdminService.preview(report, {
-        parameters: toRequestParameters(previewParameters.value, previewValues.value),
+        parameters: toFreeTextMultiChoiceValues(toRequestParameters(previewParameters.value, previewValues.value)),
         page,
         perPage: null,
         sortBy,

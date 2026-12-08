@@ -11,10 +11,11 @@ import { rosterReport, saved } from "./report-admin-fixtures"
  * plain refs the tests set directly.
  */
 
-const { state, calls, route } = vi.hoisted(() => ({
+const { state, calls, route, mockNotify } = vi.hoisted(() => ({
     state: {} as Record<string, unknown>,
     calls: { id: null as { value: number | null } | null },
     route: { params: {} as Record<string, string> },
+    mockNotify: vi.fn<(...args: unknown[]) => void>(),
 }))
 vi.mock("../admin/use-report-admin-edit", () => ({
     useReportAdminEdit: (id: { value: number | null }) => {
@@ -23,6 +24,10 @@ vi.mock("../admin/use-report-admin-edit", () => ({
     },
 }))
 vi.mock("vue-router", () => ({ useRoute: () => route, onBeforeRouteLeave: vi.fn<() => void>() }))
+vi.mock("quasar", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("quasar")>()),
+    useQuasar: () => ({ notify: mockNotify }),
+}))
 
 function setState(overrides: Record<string, unknown> = {}) {
     const values = {
@@ -157,6 +162,17 @@ describe("report admin edit page", () => {
         const wrapper = mountPage("4")
 
         expect(wrapper.find("[role='status'].sr-only").text()).toBe("Report saved.")
+    })
+
+    it("also shows a toast when a save, delete or restore completes, for a sighted admin", async () => {
+        expect.hasAssertions()
+        const { savedMessage } = setState()
+        const wrapper = mountPage("4")
+
+        savedMessage.value = "Report saved."
+        await wrapper.vm.$nextTick()
+
+        expect(mockNotify).toHaveBeenCalledWith({ type: "positive", message: "Report saved." })
     })
 
     it("moves focus to the heading once a newly created report finishes loading", async () => {

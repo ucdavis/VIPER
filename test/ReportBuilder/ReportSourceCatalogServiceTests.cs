@@ -82,6 +82,7 @@ public sealed class ReportSourceCatalogServiceTests
         [
             new ReportSourceParameterRow { Name = "@StartDate", SqlType = "date" },
             new ReportSourceParameterRow { Name = "@Count", SqlType = "int", IsOutput = true },
+            new ReportSourceParameterRow { Name = "@Année", SqlType = "int" },
         ]);
         _reader.DescribeProcedureResultAsync("usp_Leave", Arg.Any<CancellationToken>()).Returns(
         [
@@ -97,6 +98,8 @@ public sealed class ReportSourceCatalogServiceTests
             [
                 new ReportSourceParameter { Name = "StartDate", SqlType = "date", Kind = ReportValueKind.Date, IsSupported = true },
                 new ReportSourceParameter { Name = "Count", SqlType = "int", Kind = ReportValueKind.WholeNumber, IsSupported = false },
+                // SQL Server allows this name, but ReportSqlBuilder's EXEC call can't send it.
+                new ReportSourceParameter { Name = "Année", SqlType = "int", Kind = ReportValueKind.WholeNumber, IsSupported = false },
             ],
             procedure.Parameters);
 
@@ -127,7 +130,9 @@ public sealed class ReportSourceCatalogServiceTests
     [Theory]
     [InlineData("varchar", "int")]
     [InlineData("int", "nvarchar")]
-    public async Task GetSource_SkipOrTakeThatIsNotAnInteger_DoesNotPageInSql(string skipType, string takeType)
+    [InlineData("smallint", "int")]
+    [InlineData("int", "tinyint")]
+    public async Task GetSource_SkipOrTakeUnableToPage_DoesNotPageInSql(string skipType, string takeType)
     {
         _reader.GetProcedureParametersAsync("usp_Paged", Arg.Any<CancellationToken>()).Returns(
         [
