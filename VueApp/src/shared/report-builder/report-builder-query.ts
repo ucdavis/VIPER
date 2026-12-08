@@ -46,6 +46,12 @@ function ordinalIgnoreCaseEquals(a: string, b: string): boolean {
 }
 
 function simpleUpperCase(ch: string): string {
+    // U+0131 (dotless lowercase i) is excluded from Unicode's default case folding, since folding
+    // it to "I"/"i" is a Turkish-specific rule; .NET's OrdinalIgnoreCase doesn't apply it, even
+    // though JavaScript's toUpperCase() does map it to the plain ASCII "I".
+    if (ch === "ı") {
+        return ch
+    }
     const upper = ch.toUpperCase()
     return Array.from(upper).length === 1 ? upper : ch
 }

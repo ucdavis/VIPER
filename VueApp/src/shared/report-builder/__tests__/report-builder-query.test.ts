@@ -135,6 +135,16 @@ describe("request and query", () => {
 
         expect(initialValues([sharpS], { Dept: "sß" })).toStrictEqual({ Dept: ["sß"] })
     })
+
+    it("does not match a Turkish dotless i to \"I\" by case, since the server's ordinal comparison doesn't either", () => {
+        expect.hasAssertions()
+        const dotlessI = {
+            ...deptParameter,
+            choices: [{ value: "I", label: "I" }],
+        }
+
+        expect(initialValues([dotlessI], { Dept: "ı" })).toStrictEqual({ Dept: ["ı"] })
+    })
 })
 
 describe("empty values", () => {
