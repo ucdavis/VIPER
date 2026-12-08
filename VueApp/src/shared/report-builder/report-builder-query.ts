@@ -40,9 +40,15 @@ function canonicalChoiceValue(choices: ReportChoice[], token: string): string {
         return exact.value
     }
     // ToUpperCase(), not localeCompare's "base" sensitivity: the latter also folds away accents
-    // ("café" would match "cafe"), but the server's OrdinalIgnoreCase keeps them distinct.
+    // ("café" would match "cafe"), but the server's OrdinalIgnoreCase keeps them distinct. The
+    // length check guards against JavaScript's own special casing ("ß".toUpperCase() is the two
+    // characters "SS", so without it "ß" would wrongly match "ss"); OrdinalIgnoreCase's mapping
+    // is always one character for one character, so two strings it treats as equal are always
+    // the same length.
     const upperToken = token.toUpperCase()
-    const byCase = choices.filter((choice) => choice.value.toUpperCase() === upperToken)
+    const byCase = choices.filter(
+        (choice) => choice.value.length === token.length && choice.value.toUpperCase() === upperToken,
+    )
     return byCase.length === 1 ? byCase[0].value : token
 }
 

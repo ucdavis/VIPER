@@ -325,6 +325,26 @@ describe("report edit state - saving", () => {
         expect(state.form.value.title).toBe("Saved while delete was blocked")
     })
 
+    it("ignores a second save sent while the first is still in flight", async () => {
+        expect.hasAssertions()
+        const state = await edit()
+        const slow = deferred<{ definition: ReportAdminDefinition; errors: []; conflict: false }>()
+        service.save.mockReturnValueOnce(slow.promise)
+
+        const first = state.save()
+        await state.save()
+        slow.resolve({
+            definition: { ...saved, report: { ...rosterReport, title: "Only the first save ran" } },
+            errors: [],
+            conflict: false,
+        })
+        await first
+
+        expect(service.save).toHaveBeenCalledOnce()
+        expect(state.saving.value).toBeFalsy()
+        expect(state.form.value.title).toBe("Only the first save ran")
+    })
+
     it("shows the server's messages and whether someone else saved first", async () => {
         expect.hasAssertions()
         const state = await edit()

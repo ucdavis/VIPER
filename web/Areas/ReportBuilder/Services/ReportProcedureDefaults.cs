@@ -147,6 +147,14 @@ public static class ReportProcedureDefaults
                 continue;
             }
 
+            if (c == '"')
+            {
+                int end = SkipDelimited(text, i + 1, '"');
+                result.Append(text, i, end - i + 1);
+                i = end + 1;
+                continue;
+            }
+
             result.Append(c);
             i++;
         }

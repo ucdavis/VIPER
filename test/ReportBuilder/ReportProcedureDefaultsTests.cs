@@ -153,4 +153,13 @@ public sealed class ReportProcedureDefaultsTests
 
         Assert.Equal(["@Region"], result);
     }
+
+    [Fact]
+    public void ACommentMarkerInsideADoubleQuotedIdentifier_IsNotTreatedAsAComment()
+    {
+        IReadOnlySet<string> result = ReportProcedureDefaults.ParameterNamesWithDefaults(
+            "CREATE PROCEDURE [report].\"AS--x\" @Region int = NULL AS SELECT 1");
+
+        Assert.Equal(["@Region"], result);
+    }
 }

@@ -119,8 +119,11 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
     async function save(): Promise<void> {
         // A delete or restore moves the report to a new version without regard for the form's
         // fields; starting a save while one is in flight could have the save's reply land first,
-        // only for the delete/restore reply to then overwrite it as the newer generation.
-        if (deleting.value) {
+        // only for the delete/restore reply to then overwrite it as the newer generation. Guarded
+        // against a second save the same way: otherwise the first save finishing would clear
+        // `saving` while the second is still in flight, letting a delete or restore start under
+        // the same race.
+        if (deleting.value || saving.value) {
             return
         }
         // Shares loadId with load() (and setDeleted()) so a save whose reply arrives after a
