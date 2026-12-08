@@ -127,7 +127,13 @@ public sealed class ReportViewerService : IReportViewerService
         // rejects both for the same reason, at run time).
         bool sqlPagedProcedure = paginate && source is { Kind: ReportSourceKind.Procedure, PagesInSql: true };
         IReadOnlyList<ReportResultColumn> visibleColumns = ReportAccess.VisibleColumns(report);
-        bool canSearch = !sqlPagedProcedure && ReportAccess.SearchableColumns(visibleColumns, source).Count > 0;
+
+        // A buffered procedure's search scans every string value in a row (ReportRunService.Matches),
+        // not catalog metadata, so it still works even when SQL Server couldn't describe the
+        // procedure's result columns; a view's search is a SQL LIKE restricted to known text columns.
+        bool columnMetadataUnavailable = source is { Kind: ReportSourceKind.Procedure, ColumnsError: not null };
+        bool canSearch = !sqlPagedProcedure
+            && (columnMetadataUnavailable || ReportAccess.SearchableColumns(visibleColumns, source).Count > 0);
 
         return new ReportDefinitionOutcome
         {

@@ -38,7 +38,12 @@ public sealed class ReportDefinitionValidatorTests
             Kind = ReportSourceKind.Procedure,
             Columns = [],
             ColumnsError = "Uses a temp table.",
-            Parameters = [FakeReportSourceCatalog.Parameter("LoginId"), FakeReportSourceCatalog.Parameter("Out", supported: false)],
+            Parameters =
+            [
+                FakeReportSourceCatalog.Parameter("LoginId"),
+                FakeReportSourceCatalog.Parameter("Out", supported: false),
+                FakeReportSourceCatalog.Parameter("Region", hasDefault: true),
+            ],
             PagesInSql = false,
         });
         _catalog.Sources.Add(new ReportSourceDetail
@@ -55,6 +60,26 @@ public sealed class ReportDefinitionValidatorTests
             Kind = ReportSourceKind.View,
             Columns = [],
             ColumnsError = "Could not read columns.",
+            Parameters = [],
+            PagesInSql = true,
+        });
+        _catalog.Sources.Add(new ReportSourceDetail
+        {
+            Name = "usp_Duplicate",
+            Kind = ReportSourceKind.Procedure,
+            Columns = [FakeReportSourceCatalog.Column("Name"), FakeReportSourceCatalog.Column("Name")],
+            Parameters = [],
+            PagesInSql = false,
+        });
+        _catalog.Sources.Add(new ReportSourceDetail
+        {
+            Name = "XmlLabelChoices",
+            Kind = ReportSourceKind.View,
+            Columns =
+            [
+                FakeReportSourceCatalog.Column("Value"),
+                new ReportSourceColumn { Name = "Label", SqlType = "xml", Kind = ReportValueKind.Text, IsNullable = true, IsSupported = true },
+            ],
             Parameters = [],
             PagesInSql = true,
         });
@@ -154,6 +179,21 @@ public sealed class ReportDefinitionValidatorTests
     }
 
     [Fact]
+    public async Task Columns_AmbiguousWhenTheProcedureRepeatsAColumnName()
+    {
+        // usp_Duplicate's result set has two columns named "Name" (a procedure can do this;
+        // grouping instead of ToDictionary in CheckColumns keeps this from crashing outright).
+        ReportValidation result = await Validate(new ReportEditRequest
+        {
+            Title = "Duplicate",
+            Source = "usp_Duplicate",
+            Columns = [Column("Name")],
+        });
+
+        Assert.Equal(["The source has more than one column named 'Name'; it can't be used."], result.Errors);
+    }
+
+    [Fact]
     public async Task Columns_AtLeastOneMustShow()
     {
         ReportValidation result = await Validate(Roster() with { Columns = [Column("Name", visible: false)] });
@@ -199,8 +239,25 @@ public sealed class ReportDefinitionValidatorTests
             [
                 "The parameter 'Out' doesn't match a parameter the procedure takes.",
                 "The parameter 'Year' doesn't match a parameter the procedure takes.",
+                "The procedure's required parameter 'LoginId' isn't mapped.",
             ],
             result.Errors);
+    }
+
+    [Fact]
+    public async Task ProcedureParameter_WithNoSqlDefault_MustBeMapped()
+    {
+        ReportValidation result = await Validate(new ReportEditRequest
+        {
+            Title = "Leave",
+            Source = "usp_Leave",
+            Columns = [Column("Name")],
+            Parameters = [],
+        });
+
+        // Region has a SQL default and LoginId is mapped, so neither is reported, only Out/Year's
+        // mismatches would be, and this request has none of those either.
+        Assert.Equal(["The procedure's required parameter 'LoginId' isn't mapped."], result.Errors);
     }
 
     [Fact]
@@ -251,6 +308,7 @@ public sealed class ReportDefinitionValidatorTests
     [InlineData("Dept", ReportParameterType.Boolean, false)]
     [InlineData("Dept", ReportParameterType.Text, true)]
     [InlineData("Salary", ReportParameterType.Number, true)]
+    [InlineData("Salary", ReportParameterType.Text, false)]
     [InlineData("Hired", ReportParameterType.Date, true)]
     [InlineData("Active", ReportParameterType.Boolean, true)]
     public async Task CheckColumnType_RejectsAMismatchedFilterType(string column, ReportParameterType type, bool fits)
@@ -313,6 +371,19 @@ public sealed class ReportDefinitionValidatorTests
         }));
 
         Assert.Equal(["The parameter 'Dept''s choices view 'UnreadableChoices' needs a 'Value' and a 'Label' column."], result.Errors);
+    }
+
+    [Fact]
+    public async Task ChoicesView_WithAnUnorderableLabelColumn_IsRejected()
+    {
+        // BuildChoices always sorts by Label; SQL Server rejects ORDER BY on an xml column, so a
+        // saved report using this view could never load its choices.
+        ReportValidation result = await Validate(Roster(Parameter("Dept", ReportParameterType.Choice) with
+        {
+            ChoicesSource = "XmlLabelChoices",
+        }));
+
+        Assert.Equal(["The parameter 'Dept''s choices view 'XmlLabelChoices' needs a 'Value' and a 'Label' column."], result.Errors);
     }
 
     [Fact]

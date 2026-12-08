@@ -98,7 +98,13 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
     {
         // A procedure SQL Server can't describe has no known columns; its columns are taken on trust.
         bool known = source.Columns.Count > 0;
-        var columns = source.Columns.ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
+
+        // A procedure can return a repeated result column name; grouping (instead of ToDictionary,
+        // which would throw) keeps every uniquely named column usable and lets a repeated one be
+        // reported as ambiguous only if the definition actually selects it.
+        var columns = source.Columns
+            .GroupBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         if (!request.Columns.Any(c => c.Visible && !string.IsNullOrWhiteSpace(c.SourceColumn)))
         {
             errors.Add("Show at least one column.");
@@ -134,15 +140,19 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
         }
     }
 
-    private static void CheckSourceColumn(string name, Dictionary<string, ReportSourceColumn> columns, List<string> errors)
+    private static void CheckSourceColumn(string name, Dictionary<string, List<ReportSourceColumn>> columns, List<string> errors)
     {
-        if (!columns.TryGetValue(name, out ReportSourceColumn? column))
+        if (!columns.TryGetValue(name, out List<ReportSourceColumn>? matches))
         {
             errors.Add($"The source has no column named '{Echo(name)}'.");
         }
-        else if (!column.IsSupported)
+        else if (matches.Count > 1)
         {
-            errors.Add($"The column '{Echo(name)}' holds {column.SqlType} values, which a report can't show.");
+            errors.Add($"The source has more than one column named '{Echo(name)}'; it can't be used.");
+        }
+        else if (!matches[0].IsSupported)
+        {
+            errors.Add($"The column '{Echo(name)}' holds {matches[0].SqlType} values, which a report can't show.");
         }
     }
 
@@ -198,7 +208,7 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
             if (isView)
             {
                 CheckOperator(label, parameter, errors);
-                CheckColumnType(label, name, parameter.Type, columnKinds, errors);
+                CheckColumnType(label, name, parameter.Type, parameter.Operator, columnKinds, errors);
             }
 
             IReadOnlyList<ReportChoice>? choices = null;
@@ -209,15 +219,29 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
 
             CheckDefault(label, parameter, choices, errors);
         }
+
+        if (!isView)
+        {
+            // The runner's EXEC always omits an unmapped parameter outright (ReportSqlBuilder
+            // sends only the ones the definition maps), so one SQL Server has no default for
+            // would fail every run; a paging argument is excluded from source.Parameters above
+            // and never reaches this check.
+            foreach (ReportSourceParameter target in source.Parameters.Where(p => p.IsSupported && !p.HasDefault && !seen.Contains(p.Name)))
+            {
+                errors.Add($"The procedure's required parameter '{Echo(target.Name)}' isn't mapped.");
+            }
+        }
     }
 
     /// <summary>
     /// Whether a view filter's type fits the column it filters; SQL Server tries to convert the
     /// column's values to the filter's type, which fails outright for a Number or Date filter on
-    /// a text column instead of simply matching no rows.
+    /// a text column (or a Text/Equals filter on a numeric or date column) instead of simply
+    /// matching no rows.
     /// </summary>
     private static void CheckColumnType(
-        string label, string name, ReportParameterType? type, Dictionary<string, ReportValueKind>? columnKinds, List<string> errors)
+        string label, string name, ReportParameterType? type, ReportFilterOperator? op,
+        Dictionary<string, ReportValueKind>? columnKinds, List<string> errors)
     {
         if (columnKinds is null || !columnKinds.TryGetValue(name, out ReportValueKind kind))
         {
@@ -229,6 +253,7 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
             ReportParameterType.Number => kind is ReportValueKind.WholeNumber or ReportValueKind.FractionalNumber,
             ReportParameterType.Date => kind is ReportValueKind.Date or ReportValueKind.DateTime,
             ReportParameterType.Boolean => kind == ReportValueKind.Boolean,
+            ReportParameterType.Text when (op ?? ReportFilterOperator.Equals) == ReportFilterOperator.Equals => kind == ReportValueKind.Text,
             _ => true,
         };
         if (!fits)
@@ -310,8 +335,11 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
 
     private static bool HasChoiceColumns(IReadOnlyList<ReportSourceColumn> columns)
     {
-        bool HasColumn(string name) => columns.Any(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
-        return HasColumn("Value") && HasColumn("Label");
+        ReportSourceColumn? FindColumn(string name) => columns.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
+
+        // BuildChoices always sorts by Label, which SQL Server rejects for text, ntext and xml.
+        ReportSourceColumn? label = FindColumn("Label");
+        return FindColumn("Value") is not null && label is not null && ReportSqlTypes.IsOrderable(label.SqlType);
     }
 
     private static void CheckDefault(string label, ReportParameterEdit parameter, IReadOnlyList<ReportChoice>? choices, List<string> errors)

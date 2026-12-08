@@ -84,9 +84,9 @@ internal sealed class FakeReportSourceCatalog : IReportSourceCatalogService
         return new ReportSourceColumn { Name = name, SqlType = "varchar", Kind = kind, IsNullable = true, IsSupported = true };
     }
 
-    public static ReportSourceParameter Parameter(string name, bool supported = true)
+    public static ReportSourceParameter Parameter(string name, bool supported = true, bool hasDefault = false)
     {
-        return new ReportSourceParameter { Name = name, SqlType = "varchar", Kind = ReportValueKind.Text, IsSupported = supported };
+        return new ReportSourceParameter { Name = name, SqlType = "varchar", Kind = ReportValueKind.Text, IsSupported = supported, HasDefault = hasDefault };
     }
 }
 

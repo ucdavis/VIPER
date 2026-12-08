@@ -55,4 +55,7 @@ public sealed record ReportSourceParameter
 
     /// <summary>False for output parameters and types a report can't supply.</summary>
     public required bool IsSupported { get; init; }
+
+    /// <summary>Whether SQL Server fills this one in when EXEC omits it.</summary>
+    public required bool HasDefault { get; init; }
 }

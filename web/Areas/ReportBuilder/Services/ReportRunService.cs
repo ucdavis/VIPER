@@ -5,6 +5,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Viper.Areas.ReportBuilder.Models;
 using Viper.Areas.ReportBuilder.Models.Entities;
+using Viper.Classes.Utilities;
 
 namespace Viper.Areas.ReportBuilder.Services;
 
@@ -81,7 +82,7 @@ public sealed class ReportRunService : IReportRunService
         }
         catch (DbException ex)
         {
-            _logger.LogError(ex, "Report {Slug} failed to load", slug);
+            _logger.LogError(ex, "Report {Slug} failed to load", LogSanitizer.SanitizeString(slug));
             return ReportRunOutcome.Fail(ReportRunStatus.Unavailable, "The report couldn't be run. Try again later.");
         }
 
@@ -279,16 +280,10 @@ public sealed class ReportRunService : IReportRunService
             CheckProcedureArguments(matched, errors);
         }
 
-        (string? sortColumn, bool descending, bool sortMissing) = Sort(report, request, columns, known, checkColumns, sqlPagedProcedure, errors);
+        (string? sortColumn, bool descending, bool sortMissing) = Sort(
+            report, request, columns, known, checkColumns, source.Kind == ReportSourceKind.View, sqlPagedProcedure, errors);
         string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
-        if (search is { Length: > ReportLimits.MaxTextLength })
-        {
-            errors.Add($"Search text must be {ReportLimits.MaxTextLength} characters or fewer.");
-        }
-        else if (search is not null && sqlPagedProcedure)
-        {
-            errors.Add("This report can't be searched.");
-        }
+        CheckSearch(search, sqlPagedProcedure, source, columns, errors);
 
         int perPage = ReportAccess.PageSize(report);
         if (paginate && request.PerPage is { } asked)
@@ -333,6 +328,36 @@ public sealed class ReportRunService : IReportRunService
     }
 
     /// <summary>
+    /// Validates an explicit search request: it must fit the length limit, and the report must
+    /// actually be searchable. A procedure that pages itself in SQL never is (its search box
+    /// can't reach rows it never returned); a view needs at least one searchable shown column,
+    /// or nothing would reach WhereClause's search condition (it's skipped when there are no
+    /// search columns), so an explicit request would otherwise return unfiltered rows instead of
+    /// the input error a search box the viewer never sees would give it.
+    /// </summary>
+    private static void CheckSearch(
+        string? search, bool sqlPagedProcedure, ReportSourceDetail source, IReadOnlyList<ReportResultColumn> columns, List<string> errors)
+    {
+        if (search is null)
+        {
+            return;
+        }
+
+        if (search.Length > ReportLimits.MaxTextLength)
+        {
+            errors.Add($"Search text must be {ReportLimits.MaxTextLength} characters or fewer.");
+        }
+        else if (sqlPagedProcedure)
+        {
+            errors.Add("This report can't be searched.");
+        }
+        else if (source.Kind == ReportSourceKind.View && ReportAccess.SearchableColumns(columns, source).Count == 0)
+        {
+            errors.Add("This report can't be searched.");
+        }
+    }
+
+    /// <summary>
     /// A procedure takes one value per parameter, so a multi-choice argument is passed as a
     /// single comma-joined string (see <c>ReportSqlBuilder.ScalarValue</c>); a selected value that
     /// itself contains a comma would collapse the boundary between it and its neighbors, so it's
@@ -340,12 +365,10 @@ public sealed class ReportRunService : IReportRunService
     /// </summary>
     private static void CheckProcedureArguments(IReadOnlyList<BoundReportParameter> parameters, List<string> errors)
     {
-        foreach (BoundReportParameter parameter in parameters)
+        foreach (BoundReportParameter parameter in parameters.Where(p =>
+            p.Value is IReadOnlyList<string> list && list.Any(v => v.Contains(',', StringComparison.Ordinal))))
         {
-            if (parameter.Value is IReadOnlyList<string> list && list.Any(v => v.Contains(',', StringComparison.Ordinal)))
-            {
-                errors.Add($"The parameter '{parameter.Name}' has a choice containing a comma, which this report's data source can't accept.");
-            }
+            errors.Add($"The parameter '{parameter.Name}' has a choice containing a comma, which this report's data source can't accept.");
         }
     }
 
@@ -368,8 +391,9 @@ public sealed class ReportRunService : IReportRunService
 
     /// <summary>
     /// The requested sort, which must be a visible sortable column, or else the report's default
-    /// order. <c>Missing</c> is true when the default sort column is no longer in the source. An
-    /// explicit request is refused for a procedure that pages itself in SQL.
+    /// order. <c>Missing</c> is true when the default sort column is no longer in the source, or
+    /// (for a view) is no longer a SQL-orderable type. An explicit request is refused for a
+    /// procedure that pages itself in SQL.
     /// </summary>
     private static (string? Column, bool Descending, bool Missing) Sort(
         ReportDefinition report,
@@ -377,6 +401,7 @@ public sealed class ReportRunService : IReportRunService
         IReadOnlyList<ReportResultColumn> columns,
         Dictionary<string, ReportSourceColumn> known,
         bool checkColumns,
+        bool isView,
         bool sqlPagedProcedure,
         List<string> errors)
     {
@@ -390,7 +415,7 @@ public sealed class ReportRunService : IReportRunService
 
             ReportResultColumn? column = columns.FirstOrDefault(c =>
                 c.Sortable && string.Equals(c.Name, request.SortBy, StringComparison.OrdinalIgnoreCase));
-            if (column is null)
+            if (column is null || !IsOrderableColumn(column.Name, known, isView))
             {
                 errors.Add("This report can't be sorted by that column.");
                 return (null, false, false);
@@ -399,7 +424,10 @@ public sealed class ReportRunService : IReportRunService
             return (column.Name, request.SortDescending, false);
         }
 
-        if (string.IsNullOrWhiteSpace(report.OrderBy))
+        // A procedure that pages itself returns rows in its own order regardless of this
+        // report's configured default, so a default sort no longer in the source can't block
+        // the run the way it must for a buffered run or export, which do apply it.
+        if (sqlPagedProcedure || string.IsNullOrWhiteSpace(report.OrderBy))
         {
             return (null, false, false);
         }
@@ -411,9 +439,19 @@ public sealed class ReportRunService : IReportRunService
             return (orderBy, descending, false);
         }
 
-        return known.TryGetValue(orderBy, out ReportSourceColumn? match)
+        return known.TryGetValue(orderBy, out ReportSourceColumn? match) && IsOrderableColumn(match.Name, known, isView)
             ? (match.Name, descending, false)
             : (null, false, true);
+    }
+
+    /// <summary>
+    /// Whether a view can put this column in SQL's <c>ORDER BY</c>; a procedure sorts a buffered
+    /// result in memory instead, so it has no such restriction. A name <paramref name="known"/>
+    /// doesn't have is taken on trust, same as elsewhere when column metadata is unavailable.
+    /// </summary>
+    private static bool IsOrderableColumn(string name, Dictionary<string, ReportSourceColumn> known, bool isView)
+    {
+        return !isView || !known.TryGetValue(name, out ReportSourceColumn? column) || ReportSqlTypes.IsOrderable(column.SqlType);
     }
 
     /// <summary>
@@ -654,25 +692,25 @@ public sealed class ReportRunService : IReportRunService
 
         return [.. parameters.Where(p => p.FromUser).Select(parameter =>
         {
-            Dictionary<string, string> choiceLabels = choices.TryGetValue(parameter.Name, out IReadOnlyList<ReportChoice>? list)
-                ? list.GroupBy(c => c.Value, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Label, StringComparer.OrdinalIgnoreCase)
-                : [];
+            Func<string, string?> choiceLabel = choices.TryGetValue(parameter.Name, out IReadOnlyList<ReportChoice>? list)
+                ? ReportParameterBinder.ChoiceLookup(list, c => c.Label)
+                : static _ => null;
             return new ReportAppliedFilter
             {
                 Label = labels.GetValueOrDefault(parameter.Name, parameter.Name),
-                Value = FilterValue(parameter.Value, choiceLabels),
+                Value = FilterValue(parameter.Value, choiceLabel),
             };
         })];
     }
 
-    private static string FilterValue(object value, Dictionary<string, string> choiceLabels)
+    private static string FilterValue(object value, Func<string, string?> choiceLabel)
     {
         return value switch
         {
             DateTime date => ReportCellFormatter.Text(date, ReportColumnFormat.Date),
             bool flag => ReportCellFormatter.Text(flag, ReportColumnFormat.YesNo),
-            IReadOnlyList<string> values => string.Join(", ", values.Select(v => choiceLabels.GetValueOrDefault(v, v))),
-            string text => choiceLabels.GetValueOrDefault(text, text),
+            IReadOnlyList<string> values => string.Join(", ", values.Select(v => choiceLabel(v) ?? v)),
+            string text => choiceLabel(text) ?? text,
             _ => ReportCellFormatter.Text(value, ReportColumnFormat.Number),
         };
     }

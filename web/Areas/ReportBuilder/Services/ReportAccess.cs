@@ -86,8 +86,10 @@ public static class ReportAccess
     }
 
     /// <summary>
-    /// The shown columns the search box can look in: those the catalog describes as text. Used
-    /// both to tell the viewer whether search does anything and to build the runner's SQL.
+    /// The shown columns the search box can look in: those the catalog describes as text and
+    /// SQL Server can take a <c>LIKE</c> against directly (an xml column is text to show, but
+    /// not this). Used both to tell the viewer whether search does anything and to build the
+    /// runner's SQL.
     /// </summary>
     public static IReadOnlyList<string> SearchableColumns(IEnumerable<ReportResultColumn> columns, ReportSourceDetail? source)
     {
@@ -98,7 +100,8 @@ public static class ReportAccess
         }
 
         return [.. columns
-            .Where(c => source.Columns.Any(s => s.Kind == ReportValueKind.Text && string.Equals(s.Name, c.Name, StringComparison.OrdinalIgnoreCase)))
+            .Where(c => source.Columns.Any(s =>
+                s.Kind == ReportValueKind.Text && ReportSqlTypes.IsSearchable(s.SqlType) && string.Equals(s.Name, c.Name, StringComparison.OrdinalIgnoreCase)))
             .Select(c => c.Name)];
     }
 }

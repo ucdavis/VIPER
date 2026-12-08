@@ -211,16 +211,15 @@ public static class ReportParameterBinder
             return null;
         }
 
-        Dictionary<string, string> byValue = allowed
-            .DistinctBy(choice => choice.Value, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(choice => choice.Value, choice => choice.Value, StringComparer.OrdinalIgnoreCase);
+        Func<string, string?> resolve = ChoiceLookup(allowed, choice => choice.Value);
 
         // Matched to the choice's own value (not the client's copy of it) so the filter always
         // runs with exactly what the source offered.
         var matched = new List<string>();
         foreach (string value in raw)
         {
-            if (!byValue.TryGetValue(value, out string? canonical))
+            string? canonical = resolve(value);
+            if (canonical is null)
             {
                 errors.Add($"{LabelOf(definition)} has a value that isn't one of its choices.");
                 return null;
@@ -229,7 +228,43 @@ public static class ReportParameterBinder
             matched.Add(canonical);
         }
 
-        return [.. matched.Distinct(StringComparer.OrdinalIgnoreCase)];
+        return [.. matched.Distinct(StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// Resolves a token naming a choice to <paramref name="select"/> of the one it names: an
+    /// exact match to a choice's value, or (only when exactly one choice's value differs from
+    /// the token by case alone) that choice. Two choices distinguished only by case - "HR" and
+    /// "hr" - must stay distinguishable: a token resolves to the other one's choice only when
+    /// there is no ambiguity about which one it names.
+    /// </summary>
+    internal static Func<string, T?> ChoiceLookup<T>(IEnumerable<ReportChoice> choices, Func<ReportChoice, T> select)
+        where T : class
+    {
+        var exact = new Dictionary<string, T>(StringComparer.Ordinal);
+        var byCase = new Dictionary<string, List<T>>(StringComparer.OrdinalIgnoreCase);
+        foreach (ReportChoice choice in choices)
+        {
+            T value = select(choice);
+            exact.TryAdd(choice.Value, value);
+            if (!byCase.TryGetValue(choice.Value, out List<T>? group))
+            {
+                group = [];
+                byCase[choice.Value] = group;
+            }
+
+            group.Add(value);
+        }
+
+        return token =>
+        {
+            if (exact.TryGetValue(token, out T? exactMatch))
+            {
+                return exactMatch;
+            }
+
+            return byCase.TryGetValue(token, out List<T>? group) && group.Count == 1 ? group[0] : null;
+        };
     }
 
     private static object? Error(List<string> errors, string message)

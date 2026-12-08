@@ -80,6 +80,25 @@ public static class ReportSqlTypes
         return !NotOrderable.Contains(baseType);
     }
 
+    private static readonly HashSet<string> NotSearchable = new(StringComparer.OrdinalIgnoreCase) { "xml" };
+
+    /// <summary>
+    /// Whether a column of this SQL type can take <c>LIKE</c> directly; SQL Server rejects it
+    /// against <c>xml</c> without an explicit conversion to text, which this report builder
+    /// doesn't do, even though <see cref="KindOf"/> classifies xml as displayable text.
+    /// </summary>
+    public static bool IsSearchable(string? sqlType)
+    {
+        if (string.IsNullOrWhiteSpace(sqlType))
+        {
+            return true;
+        }
+
+        int paren = sqlType.IndexOf('(', StringComparison.Ordinal);
+        string baseType = (paren < 0 ? sqlType : sqlType[..paren]).Trim();
+        return !NotSearchable.Contains(baseType);
+    }
+
     private static readonly HashSet<string> WideEnoughForPaging = new(StringComparer.OrdinalIgnoreCase) { "int", "bigint" };
 
     /// <summary>

@@ -83,6 +83,7 @@ public sealed class ReportSourceCatalogServiceTests
             new ReportSourceParameterRow { Name = "@StartDate", SqlType = "date" },
             new ReportSourceParameterRow { Name = "@Count", SqlType = "int", IsOutput = true },
             new ReportSourceParameterRow { Name = "@Année", SqlType = "int" },
+            new ReportSourceParameterRow { Name = "@Region", SqlType = "varchar", HasDefault = true },
         ]);
         _reader.DescribeProcedureResultAsync("usp_Leave", Arg.Any<CancellationToken>()).Returns(
         [
@@ -96,10 +97,11 @@ public sealed class ReportSourceCatalogServiceTests
         Assert.False(procedure.PagesInSql);
         Assert.Equal(
             [
-                new ReportSourceParameter { Name = "StartDate", SqlType = "date", Kind = ReportValueKind.Date, IsSupported = true },
-                new ReportSourceParameter { Name = "Count", SqlType = "int", Kind = ReportValueKind.WholeNumber, IsSupported = false },
+                new ReportSourceParameter { Name = "StartDate", SqlType = "date", Kind = ReportValueKind.Date, IsSupported = true, HasDefault = false },
+                new ReportSourceParameter { Name = "Count", SqlType = "int", Kind = ReportValueKind.WholeNumber, IsSupported = false, HasDefault = false },
                 // SQL Server allows this name, but ReportSqlBuilder's EXEC call can't send it.
-                new ReportSourceParameter { Name = "Année", SqlType = "int", Kind = ReportValueKind.WholeNumber, IsSupported = false },
+                new ReportSourceParameter { Name = "Année", SqlType = "int", Kind = ReportValueKind.WholeNumber, IsSupported = false, HasDefault = false },
+                new ReportSourceParameter { Name = "Region", SqlType = "varchar", Kind = ReportValueKind.Text, IsSupported = true, HasDefault = true },
             ],
             procedure.Parameters);
 

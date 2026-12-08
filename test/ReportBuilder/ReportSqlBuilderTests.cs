@@ -106,14 +106,26 @@ public sealed class ReportSqlBuilderTests
         Assert.Equal(date.Date.AddDays(1), command.Parameters["@p0_end"]);
     }
 
-    [Theory]
-    [InlineData(ReportFilterOperator.Equals)]
-    [InlineData(ReportFilterOperator.To)]
-    public void BuildView_DateAtTheMaxValue_DoesNotOverflow(ReportFilterOperator op)
+    [Fact]
+    public void BuildView_ToOnTheMaxValueDate_OmitsTheUpperBound()
     {
-        ReportSqlCommand command = ReportSqlBuilder.BuildView(View(Filter("Hired", DateTime.MaxValue, op, ReportParameterType.Date)));
+        // 9999-12-31 has no following day to compare against, and an inclusive "<=" bound would
+        // need a time-truncated SqlDbType.Date parameter that could wrongly exclude a datetime2
+        // row later that day; nothing can exceed the max date anyway, so there's nothing to add.
+        ReportSqlCommand command = ReportSqlBuilder.BuildView(View(Filter("Hired", DateTime.MaxValue, ReportFilterOperator.To, ReportParameterType.Date)));
 
-        Assert.Contains("<= @p0" + (op == ReportFilterOperator.Equals ? "_end" : string.Empty), command.Text);
+        Assert.DoesNotContain("WHERE", command.Text);
+    }
+
+    [Fact]
+    public void BuildView_EqualsOnTheMaxValueDate_KeepsOnlyTheLowerBound()
+    {
+        ReportSqlCommand command = ReportSqlBuilder.BuildView(View(Filter("Hired", DateTime.MaxValue, ReportFilterOperator.Equals, ReportParameterType.Date)));
+
+        Assert.Equal(
+            "SELECT TOP (@__top) [Name], [Dept] FROM [report].[FacultyRoster] WHERE [Hired] >= @p0 ORDER BY [Name], [Dept]",
+            command.Text);
+        Assert.Equal(DateTime.MaxValue.Date, command.Parameters["@p0"]);
     }
 
     [Fact]

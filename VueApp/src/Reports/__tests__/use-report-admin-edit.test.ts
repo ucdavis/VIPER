@@ -264,6 +264,30 @@ describe("report edit state - saving", () => {
         ])
     })
 
+    it("keeps an edit made in place on the same form object during the save", async () => {
+        expect.hasAssertions()
+        const state = await edit()
+        const pending = deferred<{ definition: ReportAdminDefinition; errors: []; conflict: false }>()
+        service.save.mockReturnValueOnce(pending.promise)
+
+        const saving = state.save()
+        // A child component's v-model="form.columns" sets that property on the existing form
+        // object rather than replacing form.value outright; an identity check against the
+        // submitted object would miss an edit made this way.
+        state.form.value.title = "Edited in place during save"
+        pending.resolve({
+            definition: { ...saved, report: { ...rosterReport, lastModifiedOn: "2026-11-16T10:00:00" } },
+            errors: [],
+            conflict: false,
+        })
+        await saving
+
+        expect([state.form.value.title, state.form.value.lastModifiedOn]).toStrictEqual([
+            "Edited in place during save",
+            "2026-11-16T10:00:00",
+        ])
+    })
+
     it("ignores a save reply that arrives after a delete has taken over", async () => {
         expect.hasAssertions()
         const state = await edit()
