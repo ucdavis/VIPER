@@ -34,9 +34,11 @@
         :targets="targets"
         :is-view="isView"
         :views="views"
+        :self-paging="source?.kind === 'Procedure' && source?.pagesInSql === true"
         :errors="errors"
         :conflict="conflict"
         :saving="saving"
+        :deleting="deleting"
         :is-dirty="isDirty"
         :request="request"
         :change-source="changeSource"
@@ -81,6 +83,7 @@ const {
     notFound,
     sourcesFailed,
     saving,
+    deleting,
     errors,
     conflict,
     savedMessage,

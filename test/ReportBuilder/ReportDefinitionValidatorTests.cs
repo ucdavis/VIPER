@@ -41,8 +41,21 @@ public sealed class ReportDefinitionValidatorTests
             Parameters =
             [
                 FakeReportSourceCatalog.Parameter("LoginId"),
-                FakeReportSourceCatalog.Parameter("Out", supported: false),
+                // An OUTPUT parameter is never IsSupported (ReportSourceCatalogService.ToParameter);
+                // this one also has a SQL default, so it being unmappable doesn't block the source.
+                FakeReportSourceCatalog.Parameter("Out", supported: false, hasDefault: true),
                 FakeReportSourceCatalog.Parameter("Region", hasDefault: true),
+            ],
+            PagesInSql = false,
+        });
+        _catalog.Sources.Add(new ReportSourceDetail
+        {
+            Name = "usp_RequiresUnsupportedArg",
+            Kind = ReportSourceKind.Procedure,
+            Columns = [FakeReportSourceCatalog.Column("Name")],
+            Parameters =
+            [
+                new ReportSourceParameter { Name = "Payload", SqlType = "varbinary", Kind = ReportValueKind.Binary, IsSupported = false, HasDefault = false },
             ],
             PagesInSql = false,
         });
@@ -258,6 +271,25 @@ public sealed class ReportDefinitionValidatorTests
         // Region has a SQL default and LoginId is mapped, so neither is reported, only Out/Year's
         // mismatches would be, and this request has none of those either.
         Assert.Equal(["The procedure's required parameter 'LoginId' isn't mapped."], result.Errors);
+    }
+
+    [Fact]
+    public async Task ProcedureParameter_RequiredButUnsupported_RejectsTheSourceOutright()
+    {
+        // @Payload varbinary(10) has no default and can't be mapped at all (its type isn't one a
+        // report can supply), so EXEC would always omit it and every run would fail: this can't
+        // be fixed by mapping something, unlike an ordinary unmapped required parameter.
+        ReportValidation result = await Validate(new ReportEditRequest
+        {
+            Title = "Unsupported",
+            Source = "usp_RequiresUnsupportedArg",
+            Columns = [Column("Name")],
+            Parameters = [],
+        });
+
+        Assert.Equal(
+            ["The procedure's required parameter 'Payload' holds varbinary values, which a report can't supply; this procedure can't be used."],
+            result.Errors);
     }
 
     [Fact]

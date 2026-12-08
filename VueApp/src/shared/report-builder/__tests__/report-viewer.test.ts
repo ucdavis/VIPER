@@ -26,6 +26,9 @@ vi.mock("../use-report-builder", () => ({
 }))
 
 function setState(overrides: Record<string, unknown> = {}) {
+    // Overrides spread last, so the returned refs are the very ones wired into state: a test
+    // that mutates one of them after mounting (to check a later reaction, not just the initial
+    // render) reaches the component, instead of silently mutating an orphaned default instead.
     const values = {
         definition: ref<ReportViewerDefinition | null>(roster),
         values: ref({ Name: null }),
@@ -43,8 +46,9 @@ function setState(overrides: Record<string, unknown> = {}) {
         changePage: vi.fn<() => Promise<void>>(),
         changeSearch: vi.fn<() => Promise<void>>(),
         exportAs: vi.fn<() => Promise<void>>(),
+        ...overrides,
     }
-    Object.assign(state, values, overrides)
+    Object.assign(state, values)
     return values
 }
 
@@ -201,6 +205,35 @@ describe("report viewer - wiring", () => {
 
         expect(toolbar.exists()).toBeTruthy()
         expect(toolbar.props("showSearch")).toBeTruthy()
+    })
+
+    it("keeps the toolbar up while a retry is pending after a failed run", async () => {
+        expect.hasAssertions()
+        const { errors, running } = setState({ result: ref(null), errors: ref(["Something went wrong."]) })
+        const wrapper = mountViewer()
+        expect(wrapper.findComponent(ExportToolbar).exists()).toBeTruthy()
+
+        // Mimics fetchRows() clearing errors the instant a retry starts, before the reply (and
+        // any new errors) comes back: the toolbar must not disappear for that whole stretch.
+        errors.value = []
+        running.value = true
+        await wrapper.vm.$nextTick()
+
+        expect(wrapper.findComponent(ExportToolbar).exists()).toBeTruthy()
+    })
+
+    it("hides the toolbar again for a newly loaded report, even if the last one had settled", async () => {
+        expect.hasAssertions()
+        const { definition, result, errors } = setState({ result: ref(null), errors: ref(["Something went wrong."]) })
+        const wrapper = mountViewer()
+        expect(wrapper.findComponent(ExportToolbar).exists()).toBeTruthy()
+
+        definition.value = { ...roster, slug: "11111111-1111-1111-1111-111111111111" }
+        result.value = null
+        errors.value = []
+        await wrapper.vm.$nextTick()
+
+        expect(wrapper.findComponent(ExportToolbar).exists()).toBeFalsy()
     })
 
     it("hides the toolbar when a required field is cleared", () => {

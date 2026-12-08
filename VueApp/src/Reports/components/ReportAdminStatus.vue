@@ -21,6 +21,7 @@
             color="negative"
             icon="delete"
             label="Delete"
+            :disable="pending"
             @click="confirmDelete"
         />
         <q-btn
@@ -30,6 +31,7 @@
             color="positive"
             icon="restore_from_trash"
             label="Restore"
+            :disable="pending"
             @click="emit('restore')"
         />
     </div>
@@ -50,7 +52,7 @@ import { formatCell } from "@/shared/report-builder/report-builder-format"
 import type { ReportAdminDefinition } from "../admin/report-admin-types"
 
 /** Who last changed a saved report, a link to it, and deleting or restoring it. */
-const { definition } = defineProps<{ definition: ReportAdminDefinition | null }>()
+const { definition, pending } = defineProps<{ definition: ReportAdminDefinition | null; pending: boolean }>()
 
 const emit = defineEmits<{
     (e: "delete"): void

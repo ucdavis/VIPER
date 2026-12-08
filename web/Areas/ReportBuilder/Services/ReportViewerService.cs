@@ -133,7 +133,8 @@ public sealed class ReportViewerService : IReportViewerService
         // procedure's result columns; a view's search is a SQL LIKE restricted to known text columns.
         bool columnMetadataUnavailable = source is { Kind: ReportSourceKind.Procedure, ColumnsError: not null };
         bool canSearch = !sqlPagedProcedure
-            && (columnMetadataUnavailable || ReportAccess.SearchableColumns(visibleColumns, source).Count > 0);
+            && (columnMetadataUnavailable
+                || ReportAccess.SearchableColumns(visibleColumns, source, requireSqlLike: source?.Kind == ReportSourceKind.View).Count > 0);
 
         return new ReportDefinitionOutcome
         {

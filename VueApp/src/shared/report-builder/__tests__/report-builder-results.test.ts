@@ -53,6 +53,16 @@ describe("report results", () => {
         expect(mountResults(resultOf([]), { running: true }).findComponent(ReportBuilderTable).exists()).toBeTruthy()
     })
 
+    it("keeps the table and its pager for an empty later page, instead of stranding the user there", () => {
+        expect.hasAssertions()
+        const wrapper = mountResults(resultOf([]), {
+            pagination: { page: 2, rowsPerPage: 25, sortBy: null, descending: false, rowsNumber: 25 },
+        })
+
+        expect(wrapper.text()).not.toContain("No rows match these filters.")
+        expect(wrapper.findComponent(ReportBuilderTable).exists()).toBeTruthy()
+    })
+
     it("passes canSort on to the table", () => {
         expect.hasAssertions()
 

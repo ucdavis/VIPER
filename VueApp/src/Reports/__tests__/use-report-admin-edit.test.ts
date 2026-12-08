@@ -1,5 +1,5 @@
 import { flushPromises } from "@vue/test-utils"
-import { ref } from "vue"
+import { nextTick, ref, watch } from "vue"
 import { useReportAdminEdit } from "../admin/use-report-admin-edit"
 import { reportAdminService } from "../admin/report-admin-service"
 import type { ReportAdminDefinition } from "../admin/report-admin-types"
@@ -243,6 +243,23 @@ describe("report edit state - saving", () => {
         expect(created.savedMessage.value).toBe("Report created.")
     })
 
+    it("re-announces a repeated message, so a watcher showing it always notices", async () => {
+        expect.hasAssertions()
+        const state = await edit()
+        const seen: string[] = []
+        watch(state.savedMessage, (message) => seen.push(message))
+
+        await state.save()
+        await nextTick()
+        await state.save()
+        await nextTick()
+
+        // Both saves show "Report saved.": seeing it as two separate watcher calls, not one
+        // coalesced into a no-op because the value looks unchanged, proves a second save in a
+        // row still gets its own announcement (ReportAdminEdit.vue's toast watches this ref).
+        expect(seen.filter((message) => message === "Report saved.")).toHaveLength(2)
+    })
+
     it("keeps edits made while the save was in flight, but takes the new concurrency stamp", async () => {
         expect.hasAssertions()
         const state = await edit()
@@ -421,5 +438,28 @@ describe("report edit state - deleting", () => {
         await state.setDeleted(false)
 
         expect(state.definition.value).toStrictEqual(saved)
+    })
+
+    it("ignores a delete or restore sent while one is already in flight", async () => {
+        expect.hasAssertions()
+        const state = await edit()
+        const pending = deferred<ReportAdminDefinition | null>()
+        service.remove.mockReturnValueOnce(pending.promise)
+
+        const first = state.setDeleted(true)
+        expect(state.deleting.value).toBeTruthy()
+        // Sent while the first delete is still in flight: a second delete, and a restore, could
+        // otherwise reach the server in any order and undo whichever one lost the race, which
+        // discarding a stale reply here can't take back.
+        await state.setDeleted(true)
+        await state.setDeleted(false)
+        pending.resolve(deleted)
+        await first
+
+        expect([
+            state.deleting.value,
+            service.remove.mock.calls.length,
+            service.restore.mock.calls.length,
+        ]).toStrictEqual([false, 1, 0])
     })
 })

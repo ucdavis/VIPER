@@ -1,4 +1,4 @@
-import { computed, ref, toValue, watch } from "vue"
+import { computed, nextTick, ref, toValue, watch } from "vue"
 import type { MaybeRefOrGetter } from "vue"
 import { useRouter } from "vue-router"
 import { useUnsavedChanges } from "@/composables/use-unsaved-changes"
@@ -30,6 +30,7 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
     const notFound = ref(false)
     const sourcesFailed = ref(false)
     const saving = ref(false)
+    const deleting = ref(false)
     const errors = ref<string[]>([])
     const conflict = ref(false)
     const savedMessage = ref("")
@@ -37,6 +38,18 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
 
     let loadId = 0
     let sourceId = 0
+
+    /**
+     * Shows a completion message so the watcher the page uses to announce it always re-fires,
+     * even when the new text repeats the last one shown (two saves in a row both "Report
+     * saved."): Vue's watch only calls back when the watched value actually changed, so clearing
+     * it first, and letting a tick pass, guarantees that.
+     */
+    async function announce(message: string): Promise<void> {
+        savedMessage.value = ""
+        await nextTick()
+        savedMessage.value = message
+    }
 
     const isView = computed(() => source.value?.kind !== "Procedure")
     const views = computed(() => sources.value.filter((item) => item.kind === "View").map((item) => item.name))
@@ -138,7 +151,7 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
             // concurrency stamp, or the very next save would be rejected as a conflict with itself.
             form.value = { ...form.value, lastModifiedOn: outcome.definition.report.lastModifiedOn }
         }
-        savedMessage.value = wasNew ? "Report created." : "Report saved."
+        await announce(wasNew ? "Report created." : "Report saved.")
         if (wasNew) {
             await router.replace({ name: "ReportAdminEdit", params: { id: String(outcome.definition.id) } })
         }
@@ -149,36 +162,46 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
      * version on without checking the form's fields, so the form only takes that new version
      * when it has no unsaved edits to lose; with edits pending, it keeps its own version, so a
      * save of those edits is caught as a conflict instead of silently overwriting what changed.
+     *
+     * Guarded against overlapping itself: a second delete (or a restore) sent while one is still
+     * in flight could reach the server after a later one and undo it there, which discarding the
+     * reply here can't take back. `deleting` also lets the page disable the delete/restore
+     * controls for the same reason.
      */
     async function setDeleted(deleted: boolean): Promise<void> {
         const current = definition.value
-        if (current === null) {
+        if (current === null || deleting.value) {
             return
         }
+        deleting.value = true
         loadId += 1
         const generation = loadId
-        const updated = deleted
-            ? await reportAdminService.remove(current.id)
-            : await reportAdminService.restore(current.id)
-        if (generation !== loadId || updated === null) {
-            return
+        try {
+            const updated = deleted
+                ? await reportAdminService.remove(current.id)
+                : await reportAdminService.restore(current.id)
+            if (generation !== loadId || updated === null) {
+                return
+            }
+            definition.value = updated
+            if (!isDirty.value) {
+                form.value = toForm(updated.report)
+                // Set before awaiting describeSource, so an edit made during that request is
+                // judged against the form just replaced, not the one from before this call.
+                setInitialState()
+                await describeSource(updated.report.source)
+            }
+            await announce(deleted ? "Report deleted." : "Report restored.")
+        } finally {
+            deleting.value = false
         }
-        definition.value = updated
-        if (!isDirty.value) {
-            form.value = toForm(updated.report)
-            // Set before awaiting describeSource, so an edit made during that request is judged
-            // against the form just replaced, not the one from before this call.
-            setInitialState()
-            await describeSource(updated.report.source)
-        }
-        savedMessage.value = deleted ? "Report deleted." : "Report restored."
     }
 
     /** Puts an earlier version's fields in the form, to save over the current one. */
     async function applyVersion(report: ReportEditRequest): Promise<void> {
         form.value = toForm({ ...report, lastModifiedOn: form.value.lastModifiedOn })
         await describeSource(form.value.source)
-        savedMessage.value = "Loaded that version into the form. Save to keep it."
+        await announce("Loaded that version into the form. Save to keep it.")
     }
 
     /** Starts again from the saved report, dropping the edits; used after a conflicting save. */
@@ -197,6 +220,7 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
         notFound,
         sourcesFailed,
         saving,
+        deleting,
         errors,
         conflict,
         savedMessage,

@@ -85,13 +85,27 @@ public sealed class ReportSourceMetadataReader : IReportSourceMetadataReader
     public async Task<IReadOnlyList<ReportSourceParameterRow>> GetProcedureParametersAsync(string name, CancellationToken ct)
     {
         string qualified = Qualify(name);
-        return await _context.Database.SqlQuery<ReportSourceParameterRow>($"""
+        List<ReportSourceParameterRow> rows = await _context.Database.SqlQuery<ReportSourceParameterRow>($"""
             SELECT p.name AS Name, TYPE_NAME(p.system_type_id) AS SqlType, p.is_output AS IsOutput,
-                p.has_default_value AS HasDefault
+                CAST(0 AS bit) AS HasDefault
             FROM sys.parameters p
             WHERE p.object_id = OBJECT_ID({qualified})
             ORDER BY p.parameter_id
             """).ToListAsync(ct);
+
+        // sys.parameters.has_default_value is populated only for CLR objects and reads false for
+        // every T-SQL parameter regardless of whether it has one; the procedure's own text is the
+        // only place that's recorded.
+        string? definition = await _context.Database.SqlQuery<string>($"""
+            SELECT OBJECT_DEFINITION(OBJECT_ID({qualified})) AS Value
+            """).SingleOrDefaultAsync(ct);
+        IReadOnlySet<string> withDefaults = ReportProcedureDefaults.ParameterNamesWithDefaults(definition);
+        foreach (ReportSourceParameterRow row in rows)
+        {
+            row.HasDefault = withDefaults.Contains(row.Name);
+        }
+
+        return rows;
     }
 
     public async Task<IReadOnlyList<ReportSourceColumnRow>> DescribeProcedureResultAsync(string name, CancellationToken ct)

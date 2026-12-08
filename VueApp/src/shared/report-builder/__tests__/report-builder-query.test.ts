@@ -56,7 +56,53 @@ describe("request and query", () => {
     it("writes single values plainly and repeats the key for lists", () => {
         expect.hasAssertions()
 
-        expect(toQuery(roster.parameters, values)).toStrictEqual({ Name: "Ada", Dept: ["VME", "PMI"] })
+        // Hired has a configured default and nothing here, so it's an explicit clear ("") rather
+        // than being left out, same as any other defaulted parameter with no value.
+        expect(toQuery(roster.parameters, values)).toStrictEqual({ Name: "Ada", Dept: ["VME", "PMI"], Hired: "" })
+    })
+
+    it("marks a cleared default explicitly, so a bookmarked reload doesn't restore it", () => {
+        expect.hasAssertions()
+        const optional = { ...hiredParameter, required: false }
+
+        expect(toQuery([optional], { Hired: null })).toStrictEqual({ Hired: "" })
+        // A parameter with no default has nothing to protect against restoring, so it's still
+        // simply left out, keeping the common case's URL short.
+        expect(toQuery([textParameter], { Name: null })).toStrictEqual({})
+    })
+
+    it("restores an explicitly cleared field as cleared, not its own default or the embedding page's value", () => {
+        expect.hasAssertions()
+
+        expect(initialValues([hiredParameter], { Hired: "" }, { Hired: "2026-02-01" })).toStrictEqual({ Hired: null })
+    })
+
+    it("canonicalizes an accepted choice to the choice's own value, whatever case it arrives in", () => {
+        expect.hasAssertions()
+
+        expect(initialValues([deptParameter], { Dept: "vme" })).toStrictEqual({ Dept: ["VME"] })
+        expect(initialValues([{ ...deptParameter, type: "Choice" }], {}, { Dept: "pmi" })).toStrictEqual({
+            Dept: "PMI",
+        })
+    })
+
+    it("leaves a value none of the parameter's choices match, for the server to reject", () => {
+        expect.hasAssertions()
+
+        expect(initialValues([deptParameter], { Dept: "nope" })).toStrictEqual({ Dept: ["nope"] })
+    })
+
+    it("leaves a value ambiguous between two choices distinguished only by case unresolved", () => {
+        expect.hasAssertions()
+        const ambiguous = {
+            ...deptParameter,
+            choices: [
+                { value: "HR", label: "Human Resources" },
+                { value: "hr", label: "Hour" },
+            ],
+        }
+
+        expect(initialValues([ambiguous], { Dept: "Hr" })).toStrictEqual({ Dept: ["Hr"] })
     })
 })
 

@@ -226,9 +226,11 @@ public static partial class ReportSqlBuilder
                     // 9999-12-31 has no following day, so there's no upper bound left to add: the
                     // executor sends a DateTime parameter as SqlDbType.Date, which would truncate
                     // an inclusive bound's time and wrongly exclude a datetime2 row later that day.
+                    // A row's own date can't be later than that anyway, so only NULL needs
+                    // excluding here, same as every other date comparison already does.
                     if (date.Date == DateTime.MaxValue.Date)
                     {
-                        return null;
+                        return $"{column} IS NOT NULL";
                     }
 
                     parameters[placeholder] = date.Date.AddDays(1);

@@ -93,11 +93,17 @@ public sealed class ReportQueryExecutor : IReportQueryExecutor
     /// A <c>decimal</c>/<c>numeric</c> column can hold a value past <see cref="decimal"/>'s own
     /// range (up to 38 digits against .NET's ~28-29), and <see cref="SqlDataReader.GetValue"/>
     /// throws <see cref="OverflowException"/> for one. <see cref="SqlDecimal"/> covers the full
-    /// range, so its text keeps such a value exact instead of the read failing outright.
+    /// range, so a <see cref="ReportWideDecimal"/> wrapping its text keeps such a value exact
+    /// instead of the read failing outright. <c>money</c>/<c>smallmoney</c> also report
+    /// <see cref="decimal"/> as their CLR type, but <see cref="SqlDataReader.GetSqlDecimal"/>
+    /// doesn't accept them (it throws <see cref="InvalidCastException"/>), so only the SQL types
+    /// it does accept are routed through it.
     /// </summary>
     private static object? ReadValue(SqlDataReader reader, int i)
     {
-        if (reader.GetFieldType(i) != typeof(decimal))
+        string sqlType = reader.GetDataTypeName(i);
+        if (!string.Equals(sqlType, "decimal", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(sqlType, "numeric", StringComparison.OrdinalIgnoreCase))
         {
             return reader.GetValue(i);
         }
@@ -109,7 +115,7 @@ public sealed class ReportQueryExecutor : IReportQueryExecutor
         }
         catch (OverflowException)
         {
-            return value.ToString();
+            return new ReportWideDecimal(value.ToString());
         }
     }
 
