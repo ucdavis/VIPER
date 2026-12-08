@@ -57,6 +57,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef, watch } from "vue"
 import { useRoute } from "vue-router"
+import { useQuasar } from "quasar"
 import { useTitle } from "@vueuse/core"
 import BreadcrumbHeading from "@/components/BreadcrumbHeading.vue"
 import StatusBanner from "@/components/StatusBanner.vue"
@@ -67,6 +68,7 @@ import { useReportAdminEdit } from "../admin/use-report-admin-edit"
 
 /** Creates a report, or edits, previews, deletes and restores one. */
 const route = useRoute()
+const $q = useQuasar()
 
 const reportId = computed(() => (route.params.id === undefined ? null : Number(route.params.id)))
 
@@ -105,6 +107,13 @@ const headingRef = useTemplateRef("headingRef")
 watch(loading, (isLoading, was) => {
     if (was && !isLoading && savedMessage.value === "Report created.") {
         headingRef.value?.focus()
+    }
+})
+
+// The sr-only live region above covers screen readers; a sighted admin needs a visible toast too.
+watch(savedMessage, (message) => {
+    if (message !== "") {
+        $q.notify({ type: "positive", message })
     }
 })
 

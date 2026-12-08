@@ -138,6 +138,17 @@ describe("parameters", () => {
         expect(withBinding({ ...newParameter(false) }, "CurrentUserLoginId", false).operator).toBeNull()
     })
 
+    it("restores an operator that suits the type when a MultiChoice filter returns to user input", () => {
+        expect.hasAssertions()
+        const multi = { ...newParameter(true), type: "MultiChoice" as const, operator: "In" as const }
+
+        // Equals isn't a valid operator for MultiChoice; returning to UserInput must pick one
+        // that is, not leave the Equals that binding to the current user forced.
+        const bound = withBinding(multi, "CurrentUserLoginId", true)
+        expect(bound.operator).toBe("Equals")
+        expect(withBinding(bound, "UserInput", true).operator).toBe("In")
+    })
+
     it("offers the operators that suit each type", () => {
         expect.hasAssertions()
 

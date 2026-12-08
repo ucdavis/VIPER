@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Viper.Areas.ReportBuilder;
@@ -54,6 +55,9 @@ internal sealed class FakeReportSourceCatalog : IReportSourceCatalogService
     /// <see cref="GetSourcesAsync"/>, simulating a view that disappears between the two lookups.</summary>
     public HashSet<string> VanishedAfterListing { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>When set, <see cref="GetSourceAsync"/> throws this instead of looking a name up.</summary>
+    public DbException? Failure { get; set; }
+
     public Task<IReadOnlyList<ReportSourceSummary>> GetSourcesAsync(CancellationToken ct)
     {
         return Task.FromResult<IReadOnlyList<ReportSourceSummary>>(
@@ -62,6 +66,11 @@ internal sealed class FakeReportSourceCatalog : IReportSourceCatalogService
 
     public Task<ReportSourceDetail?> GetSourceAsync(string name, CancellationToken ct)
     {
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
         if (VanishedAfterListing.Contains(name))
         {
             return Task.FromResult<ReportSourceDetail?>(null);
@@ -112,13 +121,11 @@ internal sealed class FakeReportPermissionLookup : IReportPermissionLookupServic
 
     public Task<IReadOnlyDictionary<string, string>> FindAsync(IEnumerable<string> names, CancellationToken ct)
     {
+        var requested = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
         var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string name in names.Where(n => Names.Contains(n)))
+        foreach (string name in Names.Where(requested.Contains))
         {
-            if (Names.TryGetValue(name, out string? spelled))
-            {
-                found.TryAdd(name, spelled);
-            }
+            found.TryAdd(name, name);
         }
 
         return Task.FromResult<IReadOnlyDictionary<string, string>>(found);

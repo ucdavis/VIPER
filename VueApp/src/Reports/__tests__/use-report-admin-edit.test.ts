@@ -124,6 +124,29 @@ describe("report edit state - loading", () => {
 
         expect([state.form.value.title, state.source.value]).toStrictEqual(["", null])
     })
+
+    it("ignores a save reply that arrives after a newer load started", async () => {
+        expect.hasAssertions()
+        reset()
+        const slow = deferred<{ definition: ReportAdminDefinition; errors: []; conflict: false }>()
+        service.save.mockReturnValueOnce(slow.promise)
+        const id = ref<number | null>(4)
+        const state = useReportAdminEdit(id)
+        await flushPromises()
+
+        const saving = state.save()
+        id.value = 5
+        await flushPromises()
+        slow.resolve({
+            definition: { ...saved, report: { ...rosterReport, title: "Stale save" } },
+            errors: [],
+            conflict: false,
+        })
+        await saving
+        await flushPromises()
+
+        expect(state.form.value.title).toBe("Faculty roster")
+    })
 })
 
 describe("report edit state - editing", () => {
@@ -239,6 +262,30 @@ describe("report edit state - saving", () => {
             "Edited during save",
             "2026-11-16T10:00:00",
         ])
+    })
+
+    it("ignores a save reply that arrives after a delete has taken over", async () => {
+        expect.hasAssertions()
+        const state = await edit()
+        const slow = deferred<{ definition: ReportAdminDefinition; errors: []; conflict: false }>()
+        service.save.mockReturnValueOnce(slow.promise)
+        service.remove.mockResolvedValue({
+            ...saved,
+            deletedOn: "2026-11-16T10:00:00",
+            report: { ...rosterReport, lastModifiedOn: "2026-11-16T10:00:00" },
+        })
+
+        const saving = state.save()
+        await state.setDeleted(true)
+        slow.resolve({
+            definition: { ...saved, report: { ...rosterReport, title: "Stale save" } },
+            errors: [],
+            conflict: false,
+        })
+        await saving
+
+        expect(state.definition.value?.deletedOn).toBe("2026-11-16T10:00:00")
+        expect(state.form.value.title).toBe("Faculty roster")
     })
 
     it("shows the server's messages and whether someone else saved first", async () => {

@@ -17,7 +17,13 @@ public sealed class ReportSqlBuilderTests
 
     private static ReportViewQuery View(params BoundReportParameter[] filters)
     {
-        return new ReportViewQuery { Source = "FacultyRoster", Columns = ["Name", "Dept"], Filters = filters };
+        return new ReportViewQuery
+        {
+            Source = "FacultyRoster",
+            Columns = ["Name", "Dept"],
+            OrderableColumns = ["Name", "Dept"],
+            Filters = filters,
+        };
     }
 
     [Fact]
@@ -141,9 +147,51 @@ public sealed class ReportSqlBuilderTests
         {
             Source = "Roster]; DROP TABLE x;--",
             Columns = ["Na]me"],
+            OrderableColumns = ["Na]me"],
         });
 
         Assert.Equal("SELECT TOP (@__top) [Na]]me] FROM [report].[Roster]]; DROP TABLE x;--] ORDER BY [Na]]me]", command.Text);
+    }
+
+    [Fact]
+    public void BuildView_ImplicitSort_ExcludesColumnsSqlCannotOrderBy()
+    {
+        ReportSqlCommand command = ReportSqlBuilder.BuildView(new ReportViewQuery
+        {
+            Source = "FacultyRoster",
+            Columns = ["Name", "Notes"],
+            OrderableColumns = ["Name"],
+        });
+
+        Assert.Equal("SELECT TOP (@__top) [Name], [Notes] FROM [report].[FacultyRoster] ORDER BY [Name]", command.Text);
+    }
+
+    [Fact]
+    public void BuildView_NoOrderableColumns_Unpaged_OmitsOrderBy()
+    {
+        ReportSqlCommand command = ReportSqlBuilder.BuildView(new ReportViewQuery
+        {
+            Source = "FacultyRoster",
+            Columns = ["Notes"],
+        });
+
+        Assert.Equal("SELECT TOP (@__top) [Notes] FROM [report].[FacultyRoster]", command.Text.TrimEnd());
+    }
+
+    [Fact]
+    public void BuildView_NoOrderableColumns_Paged_FallsBackToAConstantOrderBy()
+    {
+        ReportSqlCommand command = ReportSqlBuilder.BuildView(new ReportViewQuery
+        {
+            Source = "FacultyRoster",
+            Columns = ["Notes"],
+            Skip = 0,
+            Take = 25,
+        });
+
+        Assert.Equal(
+            "SELECT [Notes] FROM [report].[FacultyRoster] ORDER BY (SELECT NULL) OFFSET @__skip ROWS FETCH NEXT @__take ROWS ONLY",
+            command.Text);
     }
 
     [Fact]

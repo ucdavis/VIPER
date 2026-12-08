@@ -86,10 +86,25 @@ describe("report form", () => {
         })
     })
 
-    it("has no Run button: the report runs when the values change", () => {
+    it("has no visible Run button: the report runs when the values change", () => {
         expect.hasAssertions()
 
-        expect(mountForm([textParameter]).find("button[type=submit]").exists()).toBeFalsy()
+        const submit = mountForm([textParameter]).find("button[type=submit]")
+
+        // Hidden, not absent: a native form only submits on Enter by itself with exactly one
+        // text field or a submit button, so this invisible one stands in for forms with several.
+        expect(submit.exists()).toBeTruthy()
+        expect(submit.classes()).toContain("sr-only")
+        expect(submit.attributes("aria-hidden")).toBe("true")
+        expect(submit.attributes("tabindex")).toBe("-1")
+    })
+
+    it("lets a Number field take decimals", () => {
+        expect.hasAssertions()
+
+        const input = mountForm([countParameter]).find("input")
+
+        expect(input.attributes("step")).toBe("any")
     })
 
     it("submits when every required field is filled", async () => {

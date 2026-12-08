@@ -76,4 +76,38 @@ public sealed class ReportPdfWriterTests
         Assert.True(pdf.Length > 0);
         Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdf, 0, 5));
     }
+
+    [Fact]
+    public void Write_TitleWithLineBreaks_StillFitsTheRepeatingHeader()
+    {
+        // The title repeats on every page; QuestPDF requires a page header to fit the same
+        // space on every page and fails the whole document's layout if it doesn't. A title at
+        // its saved maximum length (ReportDefinitionValidator caps it at 500 characters) made
+        // almost entirely of line breaks would, uncollapsed, be hundreds of lines tall.
+        ReportExportDocument document = Document(heading: false, landscape: false) with
+        {
+            Title = string.Join('\n', Enumerable.Repeat("x", 250)),
+        };
+
+        byte[] pdf = ReportPdfWriter.Write(document);
+
+        Assert.True(pdf.Length > 0);
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdf, 0, 5));
+    }
+
+    [Fact]
+    public void Write_NoticeWithLineBreaks_StillFitsTheRepeatingFooter()
+    {
+        // Same limit and reasoning as the title, for the confidentiality notice that repeats
+        // in the footer.
+        ReportExportDocument document = Document(heading: false, landscape: false) with
+        {
+            SensitiveNotice = string.Join('\n', Enumerable.Repeat("x", 250)),
+        };
+
+        byte[] pdf = ReportPdfWriter.Write(document);
+
+        Assert.True(pdf.Length > 0);
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdf, 0, 5));
+    }
 }

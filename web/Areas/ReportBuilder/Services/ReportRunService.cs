@@ -74,7 +74,17 @@ public sealed class ReportRunService : IReportRunService
             return ReportRunOutcome.Fail(ReportRunStatus.Forbidden);
         }
 
-        ReportDefinition? report = await ReportAccess.FindAsync(_context, slug, ct);
+        ReportDefinition? report;
+        try
+        {
+            report = await ReportAccess.FindAsync(_context, slug, ct);
+        }
+        catch (DbException ex)
+        {
+            _logger.LogError(ex, "Report {Slug} failed to load", slug);
+            return ReportRunOutcome.Fail(ReportRunStatus.Unavailable, "The report couldn't be run. Try again later.");
+        }
+
         if (report is null)
         {
             return ReportRunOutcome.Fail(ReportRunStatus.NotFound);
@@ -264,6 +274,11 @@ public sealed class ReportRunService : IReportRunService
         bool sqlPagedProcedure = paginate && source.Kind == ReportSourceKind.Procedure && source.PagesInSql;
 
         var errors = new List<string>();
+        if (source.Kind == ReportSourceKind.Procedure)
+        {
+            CheckProcedureArguments(matched, errors);
+        }
+
         (string? sortColumn, bool descending, bool sortMissing) = Sort(report, request, columns, known, checkColumns, sqlPagedProcedure, errors);
         string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
         if (search is { Length: > ReportLimits.MaxTextLength })
@@ -315,6 +330,23 @@ public sealed class ReportRunService : IReportRunService
             Timeout = screen ? ReportLimits.ScreenTimeout : ReportLimits.ExportTimeout,
         };
         return new ReportRunOutcome { Status = ReportRunStatus.Ok };
+    }
+
+    /// <summary>
+    /// A procedure takes one value per parameter, so a multi-choice argument is passed as a
+    /// single comma-joined string (see <c>ReportSqlBuilder.ScalarValue</c>); a selected value that
+    /// itself contains a comma would collapse the boundary between it and its neighbors, so it's
+    /// refused here rather than silently merged into the wrong choices.
+    /// </summary>
+    private static void CheckProcedureArguments(IReadOnlyList<BoundReportParameter> parameters, List<string> errors)
+    {
+        foreach (BoundReportParameter parameter in parameters)
+        {
+            if (parameter.Value is IReadOnlyList<string> list && list.Any(v => v.Contains(',', StringComparison.Ordinal)))
+            {
+                errors.Add($"The parameter '{parameter.Name}' has a choice containing a comma, which this report's data source can't accept.");
+            }
+        }
     }
 
     /// <summary>
@@ -419,8 +451,9 @@ public sealed class ReportRunService : IReportRunService
 
     private async Task<ReportRunResult> RunViewAsync(RunPlan plan, CancellationToken ct)
     {
-        IReadOnlyList<string> textColumns = [.. plan.Columns
-            .Where(c => plan.Source.Columns.Any(s => s.Kind == ReportValueKind.Text && string.Equals(s.Name, c.Name, StringComparison.OrdinalIgnoreCase)))
+        IReadOnlyList<string> textColumns = ReportAccess.SearchableColumns(plan.Columns, plan.Source);
+        IReadOnlyList<string> orderableColumns = [.. plan.Columns
+            .Where(c => plan.Source.Columns.Any(s => ReportSqlTypes.IsOrderable(s.SqlType) && string.Equals(s.Name, c.Name, StringComparison.OrdinalIgnoreCase)))
             .Select(c => c.Name)];
         ReportSqlCommand command = ReportSqlBuilder.BuildView(new ReportViewQuery
         {
@@ -428,6 +461,7 @@ public sealed class ReportRunService : IReportRunService
             Columns = [.. plan.Columns.Select(c => c.Name)],
             Filters = plan.Parameters,
             SearchColumns = textColumns,
+            OrderableColumns = orderableColumns,
             Search = plan.Search,
             SortColumn = plan.SortColumn,
             SortDescending = plan.SortDescending,

@@ -15,7 +15,8 @@ import type {
 /**
  * State for the report edit page: loads the report (or starts a new one) with the list of
  * [report] sources, describes the chosen source, and saves, deletes and restores. A new report
- * moves to its own edit address once saved. Only the latest load may update the page.
+ * moves to its own edit address once saved. Only the latest load, save or delete/restore reply
+ * may update the page; an earlier one still in flight when a newer one starts is discarded.
  */
 // oxlint-disable-next-line max-lines-per-function -- one report's edit state and the actions on it belong together
 export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
@@ -103,6 +104,11 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
     }
 
     async function save(): Promise<void> {
+        // Shares loadId with load() (and setDeleted()) so a save whose reply arrives after a
+        // newer load, save or delete has taken over the page is discarded instead of
+        // overwriting that newer state with its own.
+        loadId += 1
+        const generation = loadId
         saving.value = true
         errors.value = []
         conflict.value = false
@@ -110,6 +116,9 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
         const submitted = form.value
         const outcome = await reportAdminService.save(definition.value?.id ?? null, toRequest(submitted))
         saving.value = false
+        if (generation !== loadId) {
+            return
+        }
         if (outcome.definition === null) {
             errors.value = outcome.errors
             conflict.value = outcome.conflict
@@ -142,10 +151,12 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
         if (current === null) {
             return
         }
+        loadId += 1
+        const generation = loadId
         const updated = deleted
             ? await reportAdminService.remove(current.id)
             : await reportAdminService.restore(current.id)
-        if (updated === null) {
+        if (generation !== loadId || updated === null) {
             return
         }
         definition.value = updated

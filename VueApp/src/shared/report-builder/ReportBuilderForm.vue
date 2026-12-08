@@ -3,6 +3,17 @@
         class="compact-form row q-col-gutter-md items-start q-mb-md"
         @submit="emit('submit')"
     >
+        <!--
+            A native form submits on Enter only with exactly one text field, or a submit button;
+            this one commonly has several fields and no visible button of its own (the page
+            supplies its own Run/Preview button outside it), so this invisible one stands in.
+        -->
+        <button
+            type="submit"
+            class="sr-only"
+            tabindex="-1"
+            aria-hidden="true"
+        />
         <div
             v-if="hasRequired"
             class="col-12 text-caption text-grey-7"
@@ -32,6 +43,7 @@
                 :model-value="inputValue(parameter.name)"
                 :label="parameter.label"
                 :type="INPUT_TYPES[parameter.type]"
+                step="any"
                 :rules="rules(parameter)"
                 :clearable="!parameter.required"
                 :aria-required="parameter.required"

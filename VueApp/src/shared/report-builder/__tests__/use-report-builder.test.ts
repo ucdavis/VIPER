@@ -1,14 +1,17 @@
 import { flushPromises } from "@vue/test-utils"
-import { ref } from "vue"
+import { effectScope, ref } from "vue"
 import { useReportBuilder } from "../use-report-builder"
 import { reportBuilderService } from "../report-builder-service"
 import type { ReportViewerDefinition } from "../report-builder-types"
 import { hiredParameter, resultOf, roster, textParameter } from "./report-builder-fixtures"
 
-const { route, mockReplace } = vi.hoisted(() => ({
-    route: { query: {} as Record<string, unknown> },
-    mockReplace: vi.fn<(...args: unknown[]) => Promise<void>>(),
-}))
+const { route, mockReplace } = await vi.hoisted(async () => {
+    const { reactive } = await import("vue")
+    return {
+        route: reactive({ query: {} as Record<string, unknown> }),
+        mockReplace: vi.fn<(to: { query?: Record<string, unknown> }) => Promise<void>>(),
+    }
+})
 vi.mock("vue-router", () => ({
     useRoute: () => route,
     useRouter: () => ({ replace: mockReplace }),
@@ -26,7 +29,11 @@ const optionalOnly: ReportViewerDefinition = { ...roster, parameters: [textParam
 
 function reset(definition: ReportViewerDefinition | null, query: Record<string, unknown> = {}): void {
     route.query = query
-    mockReplace.mockResolvedValue()
+    // Mirrors the real router: a query-only replace() updates the route the composable reads.
+    mockReplace.mockImplementation((to: { query?: Record<string, unknown> }) => {
+        route.query = to.query ?? {}
+        return Promise.resolve()
+    })
     vi.mocked(reportBuilderService.getDefinition).mockResolvedValue(definition)
     vi.mocked(reportBuilderService.run).mockResolvedValue({ result: rows, errors: [] })
     vi.mocked(reportBuilderService.exportReport).mockResolvedValue("downloaded")
@@ -46,12 +53,22 @@ function lastRequest() {
     return vi.mocked(reportBuilderService.run).mock.lastCall?.[1]
 }
 
+// The composable is called directly here, outside any component, so its internal watchers
+// (notably the one on route.query) would otherwise never stop and would keep reacting to a later
+// test's route changes, since every test shares the one `route` object above. Running it in its
+// own scope, stopped once the test finishes, keeps each test's watchers to itself.
+function build(...args: Parameters<typeof useReportBuilder>): ReturnType<typeof useReportBuilder> {
+    const scope = effectScope(true)
+    onTestFinished(() => scope.stop())
+    return scope.run(() => useReportBuilder(...args))!
+}
+
 describe("report builder state - loading", () => {
     it("loads the report and fills the form from the query and defaults", async () => {
         expect.hasAssertions()
         reset(roster, { Name: "Ada" })
 
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
 
         expect(report.loading.value).toBeFalsy()
@@ -65,16 +82,31 @@ describe("report builder state - loading", () => {
         })
     })
 
+    it("restores the form from a new query when the URL changes without the slug changing", async () => {
+        expect.hasAssertions()
+        reset(optionalOnly, { Name: "Ada" })
+        const report = build(roster.slug)
+        await flushPromises()
+        expect(report.values.value).toStrictEqual({ Name: "Ada" })
+
+        // The user followed a different link to this same report, or used the browser's
+        // back/forward, rather than anything inside this composable changing the URL itself.
+        route.query = { Name: "Bo" }
+        await flushPromises()
+
+        expect(report.values.value).toStrictEqual({ Name: "Bo" })
+    })
+
     it("runs straight away when every required field has a value", async () => {
         expect.hasAssertions()
         reset(roster)
 
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
 
         expect(report.result.value).toStrictEqual(rows)
         expect(lastRequest()).toStrictEqual({
-            parameters: { Hired: ["2026-01-01"] },
+            parameters: { Name: [], Dept: [], Hired: ["2026-01-01"] },
             page: 1,
             perPage: 25,
             sortBy: null,
@@ -87,7 +119,7 @@ describe("report builder state - loading", () => {
         expect.hasAssertions()
         reset({ ...roster, parameters: [{ ...roster.parameters[2]!, defaultValue: null }] })
 
-        useReportBuilder(roster.slug)
+        build(roster.slug)
         await flushPromises()
 
         expect(reportBuilderService.run).not.toHaveBeenCalled()
@@ -97,7 +129,7 @@ describe("report builder state - loading", () => {
         expect.hasAssertions()
         reset(null)
 
-        const report = useReportBuilder("missing")
+        const report = build("missing")
         await flushPromises()
 
         expect(report.notFound.value).toBeTruthy()
@@ -108,7 +140,7 @@ describe("report builder state - loading", () => {
         expect.hasAssertions()
         reset(optionalOnly, { Name: "From the URL" })
 
-        const report = useReportBuilder(roster.slug, { params: { Name: "Given" }, syncQuery: false })
+        const report = build(roster.slug, { params: { Name: "Given" }, syncQuery: false })
         await flushPromises()
         await report.run()
 
@@ -120,7 +152,7 @@ describe("report builder state - loading", () => {
         expect.hasAssertions()
         reset({ ...optionalOnly, paginate: false })
 
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
 
         expect(report.pagination.value.rowsPerPage).toBe(0)
@@ -134,7 +166,7 @@ describe("report builder state - loading", () => {
         vi.mocked(reportBuilderService.getDefinition).mockReturnValueOnce(first.promise)
         const slug = ref("first")
 
-        const report = useReportBuilder(slug)
+        const report = build(slug)
         slug.value = "second"
         await flushPromises()
         first.resolve({ ...roster, title: "Stale" })
@@ -157,7 +189,7 @@ describe("report builder state - loading", () => {
         vi.mocked(reportBuilderService.run).mockReturnValueOnce(stillRunning.promise)
         const slug = ref("first")
 
-        const report = useReportBuilder(slug)
+        const report = build(slug)
         await flushPromises()
         expect(report.running.value).toBeTruthy()
 
@@ -172,7 +204,7 @@ describe("report builder state - running", () => {
     it("runs from the first page and records the values in the URL", async () => {
         expect.hasAssertions()
         reset(optionalOnly)
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
         report.pagination.value = { ...report.pagination.value, page: 3 }
         report.values.value = { Name: "Ada" }
@@ -188,7 +220,7 @@ describe("report builder state - running", () => {
         reset(optionalOnly)
         vi.mocked(reportBuilderService.run).mockResolvedValue({ result: null, errors: ["Department is required."] })
 
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
 
         expect(report.result.value).toBeNull()
@@ -198,7 +230,7 @@ describe("report builder state - running", () => {
     it("asks for the page and sort the table picked", async () => {
         expect.hasAssertions()
         reset(optionalOnly)
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
 
         await report.changePage({ page: 2, rowsPerPage: 50, sortBy: "Salary", descending: true })
@@ -209,7 +241,7 @@ describe("report builder state - running", () => {
     it("searches from the first page", async () => {
         expect.hasAssertions()
         reset(optionalOnly)
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
         await report.changePage({ page: 4, rowsPerPage: 25, sortBy: null, descending: false })
 
@@ -221,7 +253,7 @@ describe("report builder state - running", () => {
     it("clears the search", async () => {
         expect.hasAssertions()
         reset(optionalOnly)
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
 
         await report.changeSearch(null)
@@ -241,7 +273,7 @@ describe("report builder state - running", () => {
         )
         vi.mocked(reportBuilderService.run).mockResolvedValue({ result: full, errors: [] })
 
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
 
         expect(report.pagination.value.rowsNumber).toBe(51)
@@ -256,7 +288,7 @@ describe("report builder state - running", () => {
         )
         vi.mocked(reportBuilderService.run).mockResolvedValue({ result: partial, errors: [] })
 
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
 
         expect(report.pagination.value.rowsNumber).toBe(35)
@@ -265,7 +297,7 @@ describe("report builder state - running", () => {
     it("keeps only the latest run's rows", async () => {
         expect.hasAssertions()
         reset(optionalOnly)
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
         const slow = deferred<{ result: typeof rows; errors: [] }>()
         vi.mocked(reportBuilderService.run).mockReturnValueOnce(slow.promise)
@@ -281,7 +313,7 @@ describe("report builder state - running", () => {
     it("does nothing before the report has loaded", async () => {
         expect.hasAssertions()
         reset(null)
-        const report = useReportBuilder("missing")
+        const report = build("missing")
         await flushPromises()
 
         await report.run()
@@ -308,7 +340,7 @@ describe("report builder state - running when the form changes", () => {
         expect.hasAssertions()
         fakeDebounce()
         reset(optionalOnly)
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
         report.pagination.value = { ...report.pagination.value, page: 3 }
 
@@ -327,7 +359,7 @@ describe("report builder state - running when the form changes", () => {
         expect.hasAssertions()
         fakeDebounce()
         reset(optionalOnly)
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await waitForAutoRun()
         report.values.value = { Name: "Ada" }
         await report.run()
@@ -341,7 +373,7 @@ describe("report builder state - running when the form changes", () => {
         expect.hasAssertions()
         fakeDebounce()
         reset(roster)
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
         const slow = deferred<{ result: typeof rows; errors: [] }>()
         vi.mocked(reportBuilderService.run).mockReturnValueOnce(slow.promise)
@@ -357,11 +389,28 @@ describe("report builder state - running when the form changes", () => {
         expect(reportBuilderService.run).toHaveBeenCalledTimes(2)
     })
 
+    it("doesn't mistake clearRows()'s own URL write for a navigation and undo the clearing", async () => {
+        expect.hasAssertions()
+        fakeDebounce()
+        reset(roster)
+        const report = build(roster.slug)
+        await flushPromises()
+
+        // Hired, required with a default, has no value in the URL once cleared (toQuery leaves
+        // empty values out); re-seeding from that URL as if it were a fresh navigation would
+        // reapply the default instead of leaving the field cleared.
+        report.values.value = { ...report.values.value, Hired: null }
+        await waitForAutoRun()
+        vi.useRealTimers()
+
+        expect(report.values.value.Hired).toBeNull()
+    })
+
     it("clears the rows without touching the URL when the page doesn't sync the query", async () => {
         expect.hasAssertions()
         fakeDebounce()
         reset(roster)
-        const report = useReportBuilder(roster.slug, { syncQuery: false })
+        const report = build(roster.slug, { syncQuery: false })
         await flushPromises()
         mockReplace.mockClear()
 
@@ -378,7 +427,7 @@ describe("report builder state - downloads", () => {
     it("downloads the rows on screen, not the form's newer values", async () => {
         expect.hasAssertions()
         reset(optionalOnly, { Name: "Ada" })
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
         report.values.value = { Name: "Edited" }
 
@@ -396,7 +445,7 @@ describe("report builder state - downloads", () => {
         expect.hasAssertions()
         reset(optionalOnly)
         vi.mocked(reportBuilderService.exportReport).mockResolvedValue("empty")
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
 
         await report.exportAs("pdf")
@@ -409,7 +458,7 @@ describe("report builder state - downloads", () => {
         reset(optionalOnly)
         vi.mocked(reportBuilderService.run).mockResolvedValue({ result: resultOf([]), errors: [] })
 
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
 
         expect(report.canExport.value).toBeFalsy()
@@ -419,7 +468,7 @@ describe("report builder state - downloads", () => {
         expect.hasAssertions()
         reset(optionalOnly)
         vi.mocked(reportBuilderService.run).mockResolvedValue({ result: null, errors: ["No."] })
-        const report = useReportBuilder(roster.slug)
+        const report = build(roster.slug)
         await flushPromises()
 
         await report.exportAs("pdf")

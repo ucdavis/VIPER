@@ -41,6 +41,11 @@ function emptyPagination(): ReportPagination {
     return { page: 1, rowsPerPage: ALL_ROWS, sortBy: null, descending: false, rowsNumber: 0 }
 }
 
+/** A stable key for a URL query, so two queries with the same values in a different key order compare equal. */
+function queryKey(query: Record<string, unknown>): string {
+    return JSON.stringify(Object.fromEntries(Object.entries(query).toSorted(([a], [b]) => a.localeCompare(b))))
+}
+
 /**
  * A row count for the table's pager. A source that can't count its rows still gets a next page
  * when this one came back full.
@@ -88,6 +93,11 @@ export function useReportBuilder(slug: MaybeRefOrGetter<string>, options: Report
     // The form's values as last run (or as loaded), so a change back to them, or the load
     // itself, doesn't run the report again.
     let settledValues = ""
+    // The query we last wrote to the URL ourselves (run() and clearRows() both keep it in sync
+    // with the form), so a later change to the URL is reseeded into the form only when it's the
+    // user following a different link to this same report (with different parameters) rather
+    // than an echo of our own write.
+    let lastSyncedQuery: string | null = null
 
     const canExport = computed(() => result.value !== null && result.value.rows.length > 0)
 
@@ -145,7 +155,12 @@ export function useReportBuilder(slug: MaybeRefOrGetter<string>, options: Report
         settledValues = valuesKey(report)
         pagination.value = { ...pagination.value, page: 1 }
         if (syncQuery) {
-            await router.replace({ query: toQuery(report.parameters, values.value) })
+            const query = toQuery(report.parameters, values.value)
+            // Set before awaiting the replace, so the URL watcher below (which could run before
+            // this function resumes) still recognizes this write as our own, not a navigation to
+            // reseed from.
+            lastSyncedQuery = queryKey(query)
+            await router.replace({ query })
         }
         await fetchRows()
     }
@@ -159,7 +174,9 @@ export function useReportBuilder(slug: MaybeRefOrGetter<string>, options: Report
         errors.value = []
         shownRequest = null
         if (syncQuery) {
-            await router.replace({ query: toQuery(report.parameters, values.value) })
+            const query = toQuery(report.parameters, values.value)
+            lastSyncedQuery = queryKey(query)
+            await router.replace({ query })
         }
     }
 
@@ -224,6 +241,7 @@ export function useReportBuilder(slug: MaybeRefOrGetter<string>, options: Report
             ? { ...emptyPagination(), rowsPerPage: report.paginate ? report.pageSize : ALL_ROWS }
             : emptyPagination()
         settledValues = report ? valuesKey(report) : ""
+        lastSyncedQuery = syncQuery ? queryKey(route.query) : null
         loading.value = false
         if (report && hasRequiredValues(report.parameters, values.value)) {
             await fetchRows()
@@ -232,6 +250,27 @@ export function useReportBuilder(slug: MaybeRefOrGetter<string>, options: Report
 
     watch(() => toValue(slug), load, { immediate: true })
     watchDebounced(values, valuesChanged, { debounce: AUTO_RUN_DELAY_MS, deep: true })
+
+    // A change to the URL while staying on this same report - following a different link to it,
+    // or the browser's back/forward - restores the form from the new query, the same way load()
+    // does for a fresh visit. Skipped while load() is already in charge of the query (it guards
+    // its own read of it above), and ignored when it's merely the echo of run() or clearRows()
+    // writing the form's own values back to the URL.
+    watch(
+        () => route.query,
+        (query) => {
+            const report = definition.value
+            if (!syncQuery || report === null || loading.value) {
+                return
+            }
+            const key = queryKey(query)
+            if (key === lastSyncedQuery) {
+                return
+            }
+            lastSyncedQuery = key
+            values.value = initialValues(report.parameters, query, toValue(options.params))
+        },
+    )
 
     return {
         definition,

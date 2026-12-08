@@ -281,6 +281,64 @@ describe("report preview parameter form", () => {
         expect(wrapper.find("input").exists()).toBeTruthy()
     })
 
+    it("splits a free-text MultiChoice field's typed value by comma when previewing", async () => {
+        expect.hasAssertions()
+        service.preview.mockResolvedValue({ result: page, errors: [] })
+        const multi: ReportParameterEdit = {
+            ...awardYear,
+            name: "Dept",
+            type: "MultiChoice",
+            required: false,
+            choicesSource: "DeptList",
+            choicesList: null,
+        }
+        const wrapper = mount(ReportAdminPreview, {
+            props: { report: { ...rosterReport, parameters: [multi] } },
+            global,
+        })
+
+        // No known choices to drive a multi-select from, so it's still one text field, but it
+        // must keep standing for more than one value.
+        expect(wrapper.findComponent(ReportChoiceField).exists()).toBeFalsy()
+        await wrapper.find("input").setValue("VME, PMI")
+        await button(wrapper, "Preview")?.trigger("click")
+        await flushPromises()
+
+        expect(service.preview).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ parameters: { Dept: ["VME", "PMI"] } }),
+        )
+    })
+
+    it("reseeds a parameter's value when its type changes, since the old value may be the wrong shape", async () => {
+        expect.hasAssertions()
+        const textParam: ReportParameterEdit = { ...awardYear, name: "Dept", type: "Text", defaultValue: null }
+        const wrapper = mount(ReportAdminPreview, {
+            props: { report: { ...rosterReport, parameters: [textParam] } },
+            global,
+        })
+        await wrapper.find("input").setValue("Smith")
+
+        await wrapper.setProps({
+            report: {
+                ...rosterReport,
+                parameters: [
+                    {
+                        ...textParam,
+                        type: "MultiChoice",
+                        choicesList: [
+                            { value: "A", label: "A" },
+                            { value: "B", label: "B" },
+                        ],
+                    },
+                ],
+            },
+        })
+
+        // "Smith", a scalar string, would be the wrong shape for a MultiChoice field's array.
+        expect(wrapper.findComponent(ReportChoiceField).props("modelValue")).toStrictEqual([])
+    })
+
     it("shows no parameter field for one the report fills in itself", () => {
         expect.hasAssertions()
         const wrapper = mount(ReportAdminPreview, {

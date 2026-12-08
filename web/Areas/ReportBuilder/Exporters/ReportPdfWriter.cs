@@ -52,7 +52,7 @@ public static class ReportPdfWriter
     /// <summary>The repeating page header: just the title, so it always fits on one page.</summary>
     private static void ComposeHeading(IContainer container, string title)
     {
-        container.Column(column => column.Item().SemanticHeading1().Text(title).SemiBold().FontSize(TitleFontSize));
+        container.Column(column => column.Item().SemanticHeading1().Text(SingleLine(title)).SemiBold().FontSize(TitleFontSize));
     }
 
     /// <summary>
@@ -122,11 +122,21 @@ public static class ReportPdfWriter
         {
             if (notice is not null)
             {
-                column.Item().AlignCenter().Text(notice).FontSize(FooterFontSize).Italic();
+                column.Item().AlignCenter().Text(SingleLine(notice)).FontSize(FooterFontSize).Italic();
             }
 
             column.Item().PageNumberFooter();
         });
+    }
+
+    /// <summary>
+    /// A line break in a repeating title or footer would grow it on every page it repeats on;
+    /// QuestPDF requires a page header/footer to fit the same space on every page, and fails the
+    /// whole document's layout rather than just wrapping it, so embedded breaks are collapsed.
+    /// </summary>
+    private static string SingleLine(string text)
+    {
+        return text.ReplaceLineEndings(" ");
     }
 
     private static IContainer Padded(IContainer cell)

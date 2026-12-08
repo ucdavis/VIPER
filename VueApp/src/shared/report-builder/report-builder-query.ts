@@ -51,26 +51,32 @@ function hasRequiredValues(parameters: ReportViewerParameter[], values: ReportPa
     return parameters.every((parameter) => !parameter.required || !isEmptyValue(values[parameter.name]))
 }
 
-/** The filled-in values, each as a list. Names the report doesn't have are never sent. */
+/**
+ * Every parameter's value as a list, empty for one the form has no value for. Sent for every
+ * parameter, not only the filled-in ones: the binder applies a parameter's own default only when
+ * its key is missing entirely, so a field the viewer deliberately cleared (sent here as `[]`)
+ * stays cleared instead of having that default silently reapplied.
+ */
+function toRequestValue(value: ReportParameterValue | undefined): string[] {
+    if (isEmptyValue(value)) {
+        return []
+    }
+    return Array.isArray(value) ? value : [String(value)]
+}
+
 function toRequestParameters(
     parameters: ReportViewerParameter[],
     values: ReportParameterValues,
 ): Record<string, string[]> {
-    return Object.fromEntries(
-        parameters
-            .map((parameter) => [parameter.name, values[parameter.name]] as const)
-            .filter(([, value]) => !isEmptyValue(value))
-            .map(([name, value]) => [name, Array.isArray(value) ? value : [String(value)]]),
-    )
+    return Object.fromEntries(parameters.map((parameter) => [parameter.name, toRequestValue(values[parameter.name])]))
 }
 
-/** The filled-in values as query parameters; lists repeat the key. */
+/** The filled-in values as query parameters; lists repeat the key. Empty ones are left out. */
 function toQuery(parameters: ReportViewerParameter[], values: ReportParameterValues): LocationQueryRaw {
     return Object.fromEntries(
-        Object.entries(toRequestParameters(parameters, values)).map(([name, list]) => [
-            name,
-            list.length === 1 ? list[0] : list,
-        ]),
+        Object.entries(toRequestParameters(parameters, values))
+            .filter(([, list]) => list.length > 0)
+            .map(([name, list]) => [name, list.length === 1 ? list[0] : list]),
     )
 }
 

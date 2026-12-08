@@ -194,12 +194,19 @@ function withType(parameter: FormParameter, type: ReportParameterType, isView: b
 /**
  * The parameter with its binding changed. A filter bound to the signed-in user must match
  * exactly (the server enforces this too), so switching to one forces Equals even though the
- * Match field is then hidden; switching back to the user's own input leaves the operator as is.
+ * Match field is then hidden; switching back to the user's own input restores an operator that
+ * suits the parameter's type (Equals isn't valid for MultiChoice, which needs In).
  */
 function withBinding(parameter: FormParameter, binding: ReportParameterBinding, isView: boolean): FormParameter {
-    return !isView || binding === "UserInput"
-        ? { ...parameter, binding }
-        : { ...parameter, binding, operator: "Equals" }
+    if (!isView) {
+        return { ...parameter, binding }
+    }
+    if (binding !== "UserInput") {
+        return { ...parameter, binding, operator: "Equals" }
+    }
+    const allowed = OPERATORS[parameter.type]
+    const keep = parameter.operator !== null && allowed.includes(parameter.operator)
+    return { ...parameter, binding, operator: keep ? parameter.operator : (allowed[0] ?? null) }
 }
 
 /** What a parameter can be bound to: a view's showable columns, or a procedure's parameters. */

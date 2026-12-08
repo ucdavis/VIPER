@@ -124,11 +124,18 @@ public static class ReportParameterBinder
         ReportParameterType type = definition.Type ?? ReportParameterType.Text;
         bool isChoice = type is ReportParameterType.Choice or ReportParameterType.MultiChoice;
 
-        // A choice's value is whatever the source view offers, padding and all; trimming it
-        // could turn a value that matches an offered choice into one that doesn't. Free text
-        // (and an admin-typed default) still gets trimmed.
-        List<string> raw = [.. (given ?? []).Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => isChoice ? v : v.Trim())];
-        if (raw.Count == 0 && !string.IsNullOrWhiteSpace(definition.DefaultValue))
+        // A choice's value is whatever the source view offers, padding, whitespace-only tokens
+        // and all; trimming or dropping it could turn a value that matches an offered choice
+        // into one that doesn't. Free text (and an admin-typed default) still gets trimmed, and
+        // an empty one dropped, since there's no offered list to preserve it against.
+        List<string> raw = isChoice
+            ? [.. (given ?? []).Where(v => v is not null)]
+            : [.. (given ?? []).Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim())];
+
+        // A key the request omitted entirely falls back to the default; one sent with an empty
+        // value is the viewer deliberately clearing a field that started at that default, and
+        // must stay cleared.
+        if (raw.Count == 0 && given is null && !string.IsNullOrWhiteSpace(definition.DefaultValue))
         {
             raw.Add(definition.DefaultValue.Trim());
         }

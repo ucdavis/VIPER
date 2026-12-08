@@ -325,6 +325,36 @@ public sealed class ReportRunServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task MultiChoiceProcedureArgument_ContainingAComma_IsInvalid()
+    {
+        // A procedure takes one value per parameter, so a MultiChoice argument is passed as a
+        // single comma-joined string; a choice that itself has a comma would collapse the
+        // boundary between it and its neighbors, so it's refused before the procedure ever runs.
+        await AddLeaveAsync(r => r.Parameters =
+        [
+            new ReportParameter { Name = "LoginId", Binding = ReportParameterBinding.CurrentUserLoginId },
+            new ReportParameter { Name = "Year", Type = ReportParameterType.Number },
+            new ReportParameter { Name = "Types", Type = ReportParameterType.MultiChoice, ChoicesList = """["Sick,Paid","Vacation"]""" },
+        ]);
+        _catalog.Sources[1] = _catalog.Sources[1] with
+        {
+            Parameters = [.. _catalog.Sources[1].Parameters, FakeReportSourceCatalog.Parameter("Types")],
+        };
+
+        ReportRunOutcome outcome = await RunAsync(LeaveSlug, new ReportRunRequest
+        {
+            Parameters = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["Year"] = ["2026"],
+                ["Types"] = ["Sick,Paid"],
+            },
+        });
+
+        AssertFails(outcome, ReportRunStatus.Invalid,
+            "The parameter 'Types' has a choice containing a comma, which this report's data source can't accept.");
+    }
+
+    [Fact]
     public async Task DefaultSortGoneFromTheSource_IsUnavailable()
     {
         await AddRosterAsync(r => r.OrderBy = "Salary");
@@ -364,12 +394,26 @@ public sealed class ReportRunServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task PagePastTheRowCap_IsInvalid()
+    public async Task PageSkipBeyondInt32Range_IsInvalid()
     {
         await AddRosterAsync();
 
         AssertFails(await RunAsync(RosterSlug, new ReportRunRequest { Page = int.MaxValue, PerPage = 500 }), ReportRunStatus.Invalid,
             "That page doesn't exist.");
+    }
+
+    [Fact]
+    public async Task PagePastTheRowCap_IsInvalid()
+    {
+        // The roster view pages itself in SQL, so only a procedure (buffered in memory here) is
+        // actually subject to the row cap; PerPage 25 puts it right at MaxRows (50,000) on page
+        // 2,001 (skip 50,000), one page later than the last one the cap still allows (skip 49,500).
+        await AddLeaveAsync();
+
+        AssertFails(
+            await RunAsync(LeaveSlug, new ReportRunRequest { Parameters = Values(("Year", "2026")), Page = 2_001, PerPage = 25 }),
+            ReportRunStatus.Invalid, "That page doesn't exist.");
+        Ok(await RunAsync(LeaveSlug, new ReportRunRequest { Parameters = Values(("Year", "2026")), Page = 1_981, PerPage = 25 }));
     }
 
     [Fact]

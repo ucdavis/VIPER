@@ -26,6 +26,7 @@ public sealed class ReportDefinitionValidatorTests
                 FakeReportSourceCatalog.Column("Dept"),
                 FakeReportSourceCatalog.Column("Hired", ReportValueKind.Date),
                 FakeReportSourceCatalog.Column("Salary", ReportValueKind.FractionalNumber),
+                FakeReportSourceCatalog.Column("Active", ReportValueKind.Boolean),
                 new ReportSourceColumn { Name = "Photo", SqlType = "varbinary", Kind = ReportValueKind.Binary, IsNullable = true, IsSupported = false },
             ],
             Parameters = [],
@@ -228,9 +229,39 @@ public sealed class ReportDefinitionValidatorTests
     [InlineData(ReportParameterType.Boolean, ReportFilterOperator.Equals, true)]
     public async Task Operators_MustSuitTheType(ReportParameterType type, ReportFilterOperator op, bool fits)
     {
-        ReportParameterEdit parameter = Parameter("Dept", type, op) with { ChoicesList = [new ReportChoice { Value = "VME", Label = "Medicine" }] };
+        // Each type's own matching column, so this only exercises the operator/type check, not
+        // the separate column-type check (CheckColumnType_RejectsAMismatchedFilterType below).
+        string column = type switch
+        {
+            ReportParameterType.Number => "Salary",
+            ReportParameterType.Date => "Hired",
+            ReportParameterType.Boolean => "Active",
+            _ => "Dept",
+        };
+        ReportParameterEdit parameter = Parameter(column, type, op) with { ChoicesList = [new ReportChoice { Value = "VME", Label = "Medicine" }] };
 
         ReportValidation result = await Validate(Roster(parameter));
+
+        Assert.Equal(fits, result.Errors.Count == 0);
+    }
+
+    [Theory]
+    [InlineData("Dept", ReportParameterType.Number, false)]
+    [InlineData("Dept", ReportParameterType.Date, false)]
+    [InlineData("Dept", ReportParameterType.Boolean, false)]
+    [InlineData("Dept", ReportParameterType.Text, true)]
+    [InlineData("Salary", ReportParameterType.Number, true)]
+    [InlineData("Hired", ReportParameterType.Date, true)]
+    [InlineData("Active", ReportParameterType.Boolean, true)]
+    public async Task CheckColumnType_RejectsAMismatchedFilterType(string column, ReportParameterType type, bool fits)
+    {
+        ReportFilterOperator? op = type switch
+        {
+            ReportParameterType.Number or ReportParameterType.Date => ReportFilterOperator.Equals,
+            _ => null,
+        };
+
+        ReportValidation result = await Validate(Roster(Parameter(column, type, op)));
 
         Assert.Equal(fits, result.Errors.Count == 0);
     }
@@ -320,22 +351,25 @@ public sealed class ReportDefinitionValidatorTests
         Assert.Equal([$"The parameter 'Dept' can have at most {ReportLimits.MaxChoices} choices."], result.Errors);
     }
 
+    // Each row names a column whose kind actually fits the type under test (Dept, a text column,
+    // fits Choice and Text by definition), so this is only ever checking the default against its
+    // declared type, not incidentally tripping CheckColumnType's own column-kind mismatch.
     [Theory]
-    [InlineData(ReportParameterType.Number, "1,000.5", true)]
-    [InlineData(ReportParameterType.Number, "ten", false)]
-    [InlineData(ReportParameterType.Date, "2026-03-01", true)]
-    [InlineData(ReportParameterType.Date, "03/01/2026", false)]
-    [InlineData(ReportParameterType.Boolean, "true", true)]
-    [InlineData(ReportParameterType.Boolean, "yes", false)]
-    [InlineData(ReportParameterType.Choice, "vme", true)]
-    [InlineData(ReportParameterType.Choice, "XYZ", false)]
-    [InlineData(ReportParameterType.Text, "anything", true)]
-    public async Task Defaults_MustFitTheType(ReportParameterType type, string value, bool valid)
+    [InlineData(ReportParameterType.Number, "Salary", "1,000.5", true)]
+    [InlineData(ReportParameterType.Number, "Salary", "ten", false)]
+    [InlineData(ReportParameterType.Date, "Hired", "2026-03-01", true)]
+    [InlineData(ReportParameterType.Date, "Hired", "03/01/2026", false)]
+    [InlineData(ReportParameterType.Boolean, "Active", "true", true)]
+    [InlineData(ReportParameterType.Boolean, "Active", "yes", false)]
+    [InlineData(ReportParameterType.Choice, "Dept", "vme", true)]
+    [InlineData(ReportParameterType.Choice, "Dept", "XYZ", false)]
+    [InlineData(ReportParameterType.Text, "Dept", "anything", true)]
+    public async Task Defaults_MustFitTheType(ReportParameterType type, string column, string value, bool valid)
     {
         ReportFilterOperator? op = type is ReportParameterType.Number or ReportParameterType.Date ? ReportFilterOperator.From : null;
-        ReportParameterEdit parameter = Parameter("Dept", type, op, value) with { ChoicesList = [new ReportChoice { Value = "VME", Label = "Medicine" }] };
+        ReportParameterEdit parameter = Parameter(column, type, op, value) with { ChoicesList = [new ReportChoice { Value = "VME", Label = "Medicine" }] };
 
-        string[] expected = valid ? [] : [$"The parameter 'Dept''s default '{value}' isn't a valid {type} value."];
+        string[] expected = valid ? [] : [$"The parameter '{column}''s default '{value}' isn't a valid {type} value."];
 
         ReportValidation result = await Validate(Roster(parameter));
 

@@ -89,13 +89,45 @@ public sealed class ReportViewerService : IReportViewerService
             };
         }
 
+        // A required choice with nothing to choose from (its choices view was removed, or a
+        // fixed list was emptied) can never be filled in; the form would demand a selection the
+        // binder then always rejects. An optional one left empty is fine: nothing to pick means
+        // nothing to filter on.
+        ReportParameter? unavailableChoice = parameters.FirstOrDefault(p =>
+            p.Required == true
+            && p.Type is ReportParameterType.Choice or ReportParameterType.MultiChoice
+            && choices.GetValueOrDefault(p.Name!, []).Count == 0);
+        if (unavailableChoice is not null)
+        {
+            return new ReportDefinitionOutcome
+            {
+                Status = ReportRunStatus.Unavailable,
+                Errors = [$"The '{(string.IsNullOrWhiteSpace(unavailableChoice.Label) ? unavailableChoice.Name : unavailableChoice.Label)}' choices aren't available right now."],
+            };
+        }
+
         bool paginate = ReportAccess.Paginates(report);
-        ReportSourceDetail? source = await _catalog.GetSourceAsync(report.Source, ct);
+        ReportSourceDetail? source;
+        try
+        {
+            source = await _catalog.GetSourceAsync(report.Source, ct);
+        }
+        catch (DbException ex)
+        {
+            _logger.LogError(ex, "Couldn't load the source metadata for report {ReportId}", report.Id);
+            return new ReportDefinitionOutcome
+            {
+                Status = ReportRunStatus.Unavailable,
+                Errors = ["This report's data source couldn't be loaded. Try again later."],
+            };
+        }
 
         // A procedure that pages itself in SQL hands back one page in its own order; the viewer
         // can't ask it for another sort or search rows it never returned (ReportRunService.Plan
         // rejects both for the same reason, at run time).
         bool sqlPagedProcedure = paginate && source is { Kind: ReportSourceKind.Procedure, PagesInSql: true };
+        IReadOnlyList<ReportResultColumn> visibleColumns = ReportAccess.VisibleColumns(report);
+        bool canSearch = !sqlPagedProcedure && ReportAccess.SearchableColumns(visibleColumns, source).Count > 0;
 
         return new ReportDefinitionOutcome
         {
@@ -114,8 +146,8 @@ public sealed class ReportViewerService : IReportViewerService
                 SortBy = string.IsNullOrWhiteSpace(report.OrderBy) ? null : report.OrderBy.Trim(),
                 SortDescending = report.OrderByDescending == true,
                 CanSort = !sqlPagedProcedure,
-                CanSearch = !sqlPagedProcedure,
-                Columns = ReportAccess.VisibleColumns(report),
+                CanSearch = canSearch,
+                Columns = visibleColumns,
                 Parameters = [.. parameters.Select(p => ToViewerParameter(p, choices))],
             },
         };

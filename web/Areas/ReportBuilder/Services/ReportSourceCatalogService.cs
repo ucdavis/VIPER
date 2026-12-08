@@ -125,18 +125,22 @@ public sealed class ReportSourceCatalogService : IReportSourceCatalogService
     private static ReportSourceParameter ToParameter(ReportSourceParameterRow row)
     {
         ReportValueKind kind = ReportSqlTypes.KindOf(row.SqlType);
+        string name = row.Name.TrimStart('@');
         return new ReportSourceParameter
         {
-            Name = row.Name.TrimStart('@'),
+            Name = name,
             SqlType = row.SqlType,
             Kind = kind,
-            IsSupported = !row.IsOutput && ReportSqlTypes.IsSupported(kind),
+            // A name EXEC can't send (see ReportSqlBuilder.ParameterName) would otherwise pass
+            // validation here and fail only once a viewer runs the report.
+            IsSupported = !row.IsOutput && ReportSqlTypes.IsSupported(kind) && ReportSqlBuilder.IsValidParameterName(name),
         };
     }
 
     private static bool IsPagingParameter(IEnumerable<ReportSourceParameter> parameters, string name)
     {
-        return parameters.Any(p => IsNamed(p, name) && p.IsSupported && p.Kind == ReportValueKind.WholeNumber);
+        return parameters.Any(p =>
+            IsNamed(p, name) && p.IsSupported && p.Kind == ReportValueKind.WholeNumber && ReportSqlTypes.CanHoldPagingValues(p.SqlType));
     }
 
     private static bool IsNamed(ReportSourceParameter parameter, string name)
