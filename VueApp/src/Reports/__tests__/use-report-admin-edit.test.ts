@@ -305,28 +305,24 @@ describe("report edit state - saving", () => {
         ])
     })
 
-    it("ignores a save reply that arrives after a delete has taken over", async () => {
+    it("ignores a delete sent while a save is still in flight, instead of letting it race the save", async () => {
         expect.hasAssertions()
         const state = await edit()
         const slow = deferred<{ definition: ReportAdminDefinition; errors: []; conflict: false }>()
         service.save.mockReturnValueOnce(slow.promise)
-        service.remove.mockResolvedValue({
-            ...saved,
-            deletedOn: "2026-11-16T10:00:00",
-            report: { ...rosterReport, lastModifiedOn: "2026-11-16T10:00:00" },
-        })
 
         const saving = state.save()
         await state.setDeleted(true)
         slow.resolve({
-            definition: { ...saved, report: { ...rosterReport, title: "Stale save" } },
+            definition: { ...saved, report: { ...rosterReport, title: "Saved while delete was blocked" } },
             errors: [],
             conflict: false,
         })
         await saving
 
-        expect(state.definition.value?.deletedOn).toBe("2026-11-16T10:00:00")
-        expect(state.form.value.title).toBe("Faculty roster")
+        expect(service.remove).not.toHaveBeenCalled()
+        expect(state.definition.value?.deletedOn).toBeFalsy()
+        expect(state.form.value.title).toBe("Saved while delete was blocked")
     })
 
     it("shows the server's messages and whether someone else saved first", async () => {
@@ -461,5 +457,20 @@ describe("report edit state - deleting", () => {
             service.remove.mock.calls.length,
             service.restore.mock.calls.length,
         ]).toStrictEqual([false, 1, 0])
+    })
+
+    it("ignores a save sent while a delete is still in flight", async () => {
+        expect.hasAssertions()
+        const state = await edit()
+        const pending = deferred<ReportAdminDefinition | null>()
+        service.remove.mockReturnValueOnce(pending.promise)
+
+        const deleting = state.setDeleted(true)
+        await state.save()
+        pending.resolve(deleted)
+        await deleting
+
+        expect(service.save).not.toHaveBeenCalled()
+        expect(state.definition.value?.deletedOn).toBe(deleted.deletedOn)
     })
 })

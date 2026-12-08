@@ -117,4 +117,40 @@ public sealed class ReportProcedureDefaultsTests
 
         Assert.Equal(["@A"], result);
     }
+
+    [Fact]
+    public void ANonAsciiLetterInAParameterName_IsPartOfTheName()
+    {
+        IReadOnlySet<string> result = ReportProcedureDefaults.ParameterNamesWithDefaults(
+            "CREATE PROCEDURE dbo.Foo @Année int = 1 AS BEGIN SELECT 1 END");
+
+        Assert.Equal(["@Année"], result);
+    }
+
+    [Fact]
+    public void AnAtSignInTheProcedureNameItself_IsNotMistakenForAParameter()
+    {
+        IReadOnlySet<string> result = ReportProcedureDefaults.ParameterNamesWithDefaults(
+            "CREATE PROCEDURE [report].[mail@archive] @Region int = NULL AS SELECT 1 AS Name");
+
+        Assert.Equal(["@Region"], result);
+    }
+
+    [Fact]
+    public void ANestedBlockComment_IsIgnoredInFull()
+    {
+        IReadOnlySet<string> result = ReportProcedureDefaults.ParameterNamesWithDefaults(
+            "CREATE PROCEDURE [report].[Foo] /* outer /* inner */ AS ignored */ @Region int = NULL AS SELECT 1 AS Name");
+
+        Assert.Equal(["@Region"], result);
+    }
+
+    [Fact]
+    public void ADoubleQuotedIdentifierNamedAs_DoesNotEndTheParameterList()
+    {
+        IReadOnlySet<string> result = ReportProcedureDefaults.ParameterNamesWithDefaults(
+            "CREATE PROCEDURE [report].\"AS\" @Region int = NULL AS SELECT 1 AS Name");
+
+        Assert.Equal(["@Region"], result);
+    }
 }

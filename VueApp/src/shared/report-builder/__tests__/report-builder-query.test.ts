@@ -104,6 +104,17 @@ describe("request and query", () => {
 
         expect(initialValues([ambiguous], { Dept: "Hr" })).toStrictEqual({ Dept: ["Hr"] })
     })
+
+    it("does not fold accents away when matching a choice by case, since the server doesn't either", () => {
+        expect.hasAssertions()
+        const accented = {
+            ...deptParameter,
+            choices: [{ value: "café", label: "Café" }],
+        }
+
+        expect(initialValues([accented], { Dept: "cafe" })).toStrictEqual({ Dept: ["cafe"] })
+        expect(initialValues([accented], { Dept: "CAFÉ" })).toStrictEqual({ Dept: ["café"] })
+    })
 })
 
 describe("empty values", () => {
