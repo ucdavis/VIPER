@@ -45,11 +45,20 @@ function ordinalIgnoreCaseEquals(a: string, b: string): boolean {
     )
 }
 
+/**
+ * Checked against .NET 10's actual casing table (OrdinalCasing.Icu.cs): within Latin-1 (ASCII and
+ * the Latin-1 Supplement, U+0000-U+00FF) its mapping agrees with JavaScript's toUpperCase(), with
+ * "ß" as the sole exception, already caught below by the single-character check. Past U+00FF,
+ * .NET loads its casing table per Unicode block from ICU, and it sometimes deliberately doesn't
+ * fold a character that JavaScript's toUpperCase() does (the Turkish dotless "ı" and the long "ſ"
+ * both confirmed by testing against a real .NET 10 runtime), with no rule that predicts which.
+ * Declining to fold there at all is the only way to never wrongly substitute a choice the server
+ * would reject.
+ */
+const LATIN_1_MAX_CODE_POINT = 0xff
+
 function simpleUpperCase(ch: string): string {
-    // U+0131 (dotless lowercase i) is excluded from Unicode's default case folding, since folding
-    // it to "I"/"i" is a Turkish-specific rule; .NET's OrdinalIgnoreCase doesn't apply it, even
-    // though JavaScript's toUpperCase() does map it to the plain ASCII "I".
-    if (ch === "ı") {
+    if (ch.codePointAt(0)! > LATIN_1_MAX_CODE_POINT) {
         return ch
     }
     const upper = ch.toUpperCase()
