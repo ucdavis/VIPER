@@ -107,14 +107,17 @@ public sealed class ReportSqlBuilderTests
     }
 
     [Fact]
-    public void BuildView_ToOnTheMaxValueDate_OmitsTheUpperBound()
+    public void BuildView_ToOnTheMaxValueDate_OnlyExcludesNull()
     {
         // 9999-12-31 has no following day to compare against, and an inclusive "<=" bound would
         // need a time-truncated SqlDbType.Date parameter that could wrongly exclude a datetime2
-        // row later that day; nothing can exceed the max date anyway, so there's nothing to add.
+        // row later that day; nothing can exceed the max date anyway, so only NULL needs
+        // excluding, same as every other date comparison here already does.
         ReportSqlCommand command = ReportSqlBuilder.BuildView(View(Filter("Hired", DateTime.MaxValue, ReportFilterOperator.To, ReportParameterType.Date)));
 
-        Assert.DoesNotContain("WHERE", command.Text);
+        Assert.Equal(
+            "SELECT TOP (@__top) [Name], [Dept] FROM [report].[FacultyRoster] WHERE [Hired] IS NOT NULL ORDER BY [Name], [Dept]",
+            command.Text);
     }
 
     [Fact]

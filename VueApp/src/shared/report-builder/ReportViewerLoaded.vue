@@ -65,7 +65,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, ref, watch } from "vue"
 import { inflect } from "inflection"
 import StatusBanner from "@/components/StatusBanner.vue"
 import ReportBuilderForm from "./ReportBuilderForm.vue"
@@ -102,10 +102,37 @@ const props = defineProps<{
 const values = defineModel<ReportParameterValues>({ required: true })
 
 /**
- * The toolbar stays up once a run has settled, even one that failed, so a failed run doesn't
- * unmount the search box along with it and leave no way to change it and try again.
+ * Once a run has settled (succeeded or failed), the toolbar stays up through a later retry too:
+ * fetchRows() clears errors right when it starts, before result is filled in, which would
+ * otherwise make the plain settled check below false again for the retry's whole duration and
+ * unmount the search box along with it, losing focus and the way to change it and try again.
+ * Reset for a newly loaded report, so its own first run still hides the toolbar until it settles.
  */
-const showToolbar = computed(() => props.ready && (props.result !== null || props.errors.length > 0))
+const settledOnce = ref(false)
+watch(
+    () => props.definition.slug,
+    () => {
+        settledOnce.value = false
+    },
+)
+watch(
+    () => props.result !== null || props.errors.length > 0,
+    (settled) => {
+        if (settled) {
+            settledOnce.value = true
+        }
+    },
+    { immediate: true },
+)
+
+/**
+ * The toolbar stays up once a run has settled, even one that failed, so a failed run - or a
+ * retry after one - doesn't unmount the search box along with it and leave no way to change it
+ * and try again.
+ */
+const showToolbar = computed(
+    () => props.ready && (settledOnce.value || props.result !== null || props.errors.length > 0),
+)
 
 /** What to tell a screen reader about the report's state, empty until there's something to say. */
 const runStatus = computed(() => {

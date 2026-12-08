@@ -475,4 +475,40 @@ describe("report builder state - downloads", () => {
 
         expect(reportBuilderService.exportReport).not.toHaveBeenCalled()
     })
+
+    it("ignores export feedback that outlasts a switch to a different report", async () => {
+        expect.hasAssertions()
+        reset(optionalOnly)
+        const slug = ref(roster.slug)
+        const pending = deferred<"downloaded" | "empty">()
+        vi.mocked(reportBuilderService.exportReport).mockReturnValueOnce(pending.promise)
+        const report = build(slug)
+        await flushPromises()
+
+        const exporting = report.exportAs("pdf")
+        slug.value = "second"
+        await flushPromises()
+        // Arrives only after a different report has loaded: must not say the report on screen
+        // now (the newly loaded one) has nothing to download.
+        pending.resolve("empty")
+        await exporting
+
+        expect(report.nothingToExport.value).toBeFalsy()
+    })
+
+    it("ignores export feedback that outlasts the report running again", async () => {
+        expect.hasAssertions()
+        reset(optionalOnly)
+        const pending = deferred<"downloaded" | "empty">()
+        vi.mocked(reportBuilderService.exportReport).mockReturnValueOnce(pending.promise)
+        const report = build(roster.slug)
+        await flushPromises()
+
+        const exporting = report.exportAs("pdf")
+        await report.changePage({ page: 1, rowsPerPage: 25, sortBy: "Name", descending: false })
+        pending.resolve("empty")
+        await exporting
+
+        expect(report.nothingToExport.value).toBeFalsy()
+    })
 })

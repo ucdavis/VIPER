@@ -215,20 +215,14 @@ public static class ReportParameterBinder
 
         // Matched to the choice's own value (not the client's copy of it) so the filter always
         // runs with exactly what the source offered.
-        var matched = new List<string>();
-        foreach (string value in raw)
+        List<string?> matched = [.. raw.Select(resolve)];
+        if (matched.Any(canonical => canonical is null))
         {
-            string? canonical = resolve(value);
-            if (canonical is null)
-            {
-                errors.Add($"{LabelOf(definition)} has a value that isn't one of its choices.");
-                return null;
-            }
-
-            matched.Add(canonical);
+            errors.Add($"{LabelOf(definition)} has a value that isn't one of its choices.");
+            return null;
         }
 
-        return [.. matched.Distinct(StringComparer.Ordinal)];
+        return [.. matched.Cast<string>().Distinct(StringComparer.Ordinal)];
     }
 
     /// <summary>

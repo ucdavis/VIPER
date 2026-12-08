@@ -68,7 +68,7 @@ function rowsNumber(result: ReportRunResult, pagination: ReportPagination): numb
  * a newer one.
  */
 // oxlint-disable-next-line max-lines-per-function -- one report's state and the actions on it belong together
-export function useReportBuilder(slug: MaybeRefOrGetter<string>, options: ReportBuilderOptions = {}) {
+function useReportBuilder(slug: MaybeRefOrGetter<string>, options: ReportBuilderOptions = {}) {
     const route = useRoute()
     const router = useRouter()
     const syncQuery = options.syncQuery ?? true
@@ -172,6 +172,7 @@ export function useReportBuilder(slug: MaybeRefOrGetter<string>, options: Report
         running.value = false
         result.value = null
         errors.value = []
+        nothingToExport.value = false
         shownRequest = null
         if (syncQuery) {
             const query = toQuery(report.parameters, values.value)
@@ -207,9 +208,16 @@ export function useReportBuilder(slug: MaybeRefOrGetter<string>, options: Report
         if (report === null || shownRequest === null) {
             return
         }
+        // So a reply that outlasts the load or run it started under can't update feedback that
+        // no longer belongs to what's on screen (a different report loaded, or this one ran
+        // again, while the export was still in flight).
+        const generation = loadId
+        const started = runId
         exporting.value = format
         const outcome = await reportBuilderService.exportReport(report, format, shownRequest)
-        nothingToExport.value = outcome === "empty"
+        if (generation === loadId && started === runId) {
+            nothingToExport.value = outcome === "empty"
+        }
         exporting.value = null
     }
 
@@ -221,6 +229,7 @@ export function useReportBuilder(slug: MaybeRefOrGetter<string>, options: Report
         loading.value = true
         result.value = null
         errors.value = []
+        nothingToExport.value = false
         shownRequest = null
         search.value = ""
         const report = await reportBuilderService.getDefinition(reportSlug)
@@ -293,4 +302,5 @@ export function useReportBuilder(slug: MaybeRefOrGetter<string>, options: Report
     }
 }
 
+export { rowsNumber, useReportBuilder }
 export type { ReportPagination }

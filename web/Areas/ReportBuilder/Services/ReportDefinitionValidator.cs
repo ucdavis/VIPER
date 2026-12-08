@@ -225,10 +225,19 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
             // The runner's EXEC always omits an unmapped parameter outright (ReportSqlBuilder
             // sends only the ones the definition maps), so one SQL Server has no default for
             // would fail every run; a paging argument is excluded from source.Parameters above
-            // and never reaches this check.
-            foreach (ReportSourceParameter target in source.Parameters.Where(p => p.IsSupported && !p.HasDefault && !seen.Contains(p.Name)))
+            // and never reaches this check. Checked independent of IsSupported: an unsupported
+            // one can never be mapped at all, so it isn't enough to let it through as if it were
+            // merely unmapped - the source itself can't be used.
+            foreach (ReportSourceParameter target in source.Parameters.Where(p => !p.HasDefault))
             {
-                errors.Add($"The procedure's required parameter '{Echo(target.Name)}' isn't mapped.");
+                if (!target.IsSupported)
+                {
+                    errors.Add($"The procedure's required parameter '{Echo(target.Name)}' holds {target.SqlType} values, which a report can't supply; this procedure can't be used.");
+                }
+                else if (!seen.Contains(target.Name))
+                {
+                    errors.Add($"The procedure's required parameter '{Echo(target.Name)}' isn't mapped.");
+                }
             }
         }
     }

@@ -129,11 +129,12 @@ describe("report preview section", () => {
 
     it("pages and sorts the preview", async () => {
         expect.hasAssertions()
-        service.preview.mockResolvedValue({ result: { ...page, totalRows: null }, errors: [] })
+        service.preview.mockResolvedValueOnce({ result: { ...page, totalRows: null }, errors: [] })
         const wrapper = mount(ReportAdminPreview, { props: { report: rosterReport }, global })
         await button(wrapper, "Preview")?.trigger("click")
         await flushPromises()
 
+        service.preview.mockResolvedValue({ result: { ...page, page: 2, totalRows: null }, errors: [] })
         wrapper
             .findComponent(ReportBuilderTable)
             .vm.$emit("request", { page: 2, rowsPerPage: 50, sortBy: "Name", descending: true })
@@ -143,6 +144,8 @@ describe("report preview section", () => {
             rosterReport,
             expect.objectContaining({ page: 2, sortBy: "Name", sortDescending: true }),
         )
+        // The server's own reported page (2), one row short of a full 50-row page, so the total
+        // is the 50 rows before it plus this page's 1 - no sentinel added for a partial page.
         expect(wrapper.findComponent(ReportBuilderTable).props("pagination")).toMatchObject({ page: 2, rowsNumber: 51 })
     })
 
@@ -211,6 +214,65 @@ describe("report preview section", () => {
         await flushPromises()
 
         expect(wrapper.findComponent(ReportBuilderTable).props("fixedPageSize")).toBeTruthy()
+    })
+
+    it("adds the full-page sentinel when the total is unknown, but not for a partial page", async () => {
+        expect.hasAssertions()
+        const fullPage = {
+            columns: [],
+            rows: Array.from({ length: 50 }, (_, i) => ({ Name: `Row ${i}` })),
+            page: 1,
+            perPage: 50,
+            totalRows: null,
+            truncated: false,
+        }
+        service.preview.mockResolvedValue({ result: fullPage, errors: [] })
+        const wrapper = mount(ReportAdminPreview, { props: { report: rosterReport }, global })
+        await button(wrapper, "Preview")?.trigger("click")
+        await flushPromises()
+
+        // A full 50-row page with no known total still offers a next page (the shared sentinel
+        // from use-report-builder.ts), unlike the preview's own ad hoc formula, which reported
+        // exactly 50 and disabled Next.
+        expect(wrapper.findComponent(ReportBuilderTable).props("pagination")).toMatchObject({ rowsNumber: 51 })
+
+        service.preview.mockResolvedValue({
+            result: { ...fullPage, page: 2, rows: [{ Name: "Row 50" }], totalRows: null },
+            errors: [],
+        })
+        wrapper
+            .findComponent(ReportBuilderTable)
+            .vm.$emit("request", { page: 2, rowsPerPage: 50, sortBy: null, descending: false })
+        await flushPromises()
+
+        // Page 2 came back with just 1 row (fewer than a full page), so there's no later page.
+        expect(wrapper.findComponent(ReportBuilderTable).props("pagination")).toMatchObject({ rowsNumber: 51 })
+    })
+
+    it("disables sorting and clears a stale sort for a procedure that pages itself in SQL", async () => {
+        expect.hasAssertions()
+        service.preview.mockResolvedValue({ result: page, errors: [] })
+        const wrapper = mount(ReportAdminPreview, {
+            props: { report: rosterReport, selfPaging: true },
+            global,
+        })
+        await button(wrapper, "Preview")?.trigger("click")
+        await flushPromises()
+
+        expect(wrapper.findComponent(ReportBuilderTable).props("canSort")).toBeFalsy()
+
+        // A sort set despite that (the table is stubbed for the emit, so it isn't stopped by
+        // canSort being false) must still not be sent, or ReportRunService.Sort() would reject it
+        // and remove the table, same as the real viewer does for this kind of source.
+        wrapper
+            .findComponent(ReportBuilderTable)
+            .vm.$emit("request", { page: 1, rowsPerPage: 50, sortBy: "Name", descending: true })
+        await flushPromises()
+
+        expect(service.preview).toHaveBeenLastCalledWith(
+            expect.anything(),
+            expect.objectContaining({ sortBy: null, sortDescending: false }),
+        )
     })
 })
 
@@ -455,7 +517,7 @@ describe("report status bar", () => {
     it("shows who changed it last and deletes after confirming", async () => {
         expect.hasAssertions()
         mockConfirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
-        const wrapper = mount(ReportAdminStatus, { props: { definition: saved }, global })
+        const wrapper = mount(ReportAdminStatus, { props: { definition: saved, pending: false }, global })
 
         await button(wrapper, "Delete")?.trigger("click")
         await flushPromises()
@@ -469,7 +531,10 @@ describe("report status bar", () => {
     it("explains and restores a deleted report", async () => {
         expect.hasAssertions()
         const wrapper = mount(ReportAdminStatus, {
-            props: { definition: { ...saved, deletedOn: "2026-11-16T10:00:00", deletedBy: "admin", modifiedBy: null } },
+            props: {
+                definition: { ...saved, deletedOn: "2026-11-16T10:00:00", deletedBy: "admin", modifiedBy: null },
+                pending: false,
+            },
             global,
         })
 
@@ -483,6 +548,16 @@ describe("report status bar", () => {
     it("shows nothing for a report that isn't saved yet", () => {
         expect.hasAssertions()
 
-        expect(mount(ReportAdminStatus, { props: { definition: null }, global }).text()).toBe("")
+        expect(mount(ReportAdminStatus, { props: { definition: null, pending: false }, global }).text()).toBe("")
+    })
+
+    it("disables delete and restore while one is already in flight", () => {
+        expect.hasAssertions()
+        const wrapper = mount(ReportAdminStatus, { props: { definition: saved, pending: true }, global })
+
+        const deleteButton = wrapper
+            .findAllComponents({ name: "QBtn" })
+            .find((candidate) => candidate.props("label") === "Delete")
+        expect(deleteButton?.props("disable")).toBeTruthy()
     })
 })

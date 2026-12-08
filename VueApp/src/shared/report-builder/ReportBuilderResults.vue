@@ -7,7 +7,7 @@
             Only the first {{ ROW_CAP }} rows are shown. Narrow the filters to see the rest.
         </StatusBanner>
         <StatusBanner
-            v-if="result.rows.length === 0 && !running"
+            v-if="result.rows.length === 0 && !running && pagination.page === 1"
             type="info"
         >
             No rows match these filters.

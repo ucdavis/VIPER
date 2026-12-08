@@ -5,6 +5,7 @@
     >
         <ReportAdminStatus
             :definition="definition"
+            :pending="deleting"
             @delete="setDeleted(true)"
             @restore="setDeleted(false)"
         />
@@ -83,7 +84,10 @@
                 Unsaved changes
             </span>
         </div>
-        <ReportAdminPreview :report="request" />
+        <ReportAdminPreview
+            :report="request"
+            :self-paging="selfPaging"
+        />
         <ReportAdminHistory
             v-if="definition !== null"
             :report-id="definition.id"
@@ -119,9 +123,11 @@ defineProps<{
     targets: string[]
     isView: boolean
     views: string[]
+    selfPaging: boolean
     errors: string[]
     conflict: boolean
     saving: boolean
+    deleting: boolean
     isDirty: boolean
     request: ReportEditRequest
     changeSource: (name: string) => Promise<void>

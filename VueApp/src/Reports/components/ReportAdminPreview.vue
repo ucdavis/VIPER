@@ -52,7 +52,7 @@
             :rows="result.rows"
             :pagination="pagination"
             :paginate="true"
-            :can-sort="true"
+            :can-sort="!selfPaging"
             fixed-page-size
             title="Preview"
             :loading="running"
@@ -66,6 +66,7 @@ import { computed, ref, watch } from "vue"
 import StatusBanner from "@/components/StatusBanner.vue"
 import ReportBuilderForm from "@/shared/report-builder/ReportBuilderForm.vue"
 import ReportBuilderTable from "@/shared/report-builder/ReportBuilderTable.vue"
+import { rowsNumber } from "@/shared/report-builder/use-report-builder"
 import type { ReportPagination } from "@/shared/report-builder/use-report-builder"
 import { initialValues, toRequestParameters } from "@/shared/report-builder/report-builder-query"
 import type {
@@ -76,8 +77,12 @@ import type {
 import { reportAdminService } from "../admin/report-admin-service"
 import type { ReportEditRequest, ReportParameterEdit } from "../admin/report-admin-types"
 
-/** A page of the unsaved report, so the admin can check it before saving. */
-const { report } = defineProps<{ report: ReportEditRequest }>()
+/**
+ * A page of the unsaved report, so the admin can check it before saving. `selfPaging` is true
+ * for a procedure that pages itself in SQL: its rows come back in the source's own order, so
+ * ReportRunService.Sort() always rejects a requested sort, same as the real viewer.
+ */
+const { report, selfPaging = false } = defineProps<{ report: ReportEditRequest; selfPaging?: boolean }>()
 
 // The server's preview page size (ReportLimits.PreviewRows).
 const PREVIEW_ROWS = 50
@@ -183,9 +188,10 @@ async function preview(page: number): Promise<void> {
     requestId += 1
     const id = requestId
 
-    // A sort from before the admin removed, hid or renamed that column would otherwise fail
-    // every preview from here on, since nothing else ever clears it.
-    if (pagination.value.sortBy !== null && !sortableColumns.value.has(pagination.value.sortBy)) {
+    // A sort from before the admin removed, hid or renamed that column (or switched to a
+    // self-paging procedure, which the viewer never lets sort at all) would otherwise fail every
+    // preview from here on, since nothing else ever clears it.
+    if (pagination.value.sortBy !== null && (selfPaging || !sortableColumns.value.has(pagination.value.sortBy))) {
         pagination.value = { ...pagination.value, sortBy: null, descending: false }
     }
 
@@ -209,7 +215,8 @@ async function preview(page: number): Promise<void> {
     pagination.value = {
         ...pagination.value,
         page,
-        rowsNumber: outcome.result?.totalRows ?? (page - 1) * PREVIEW_ROWS + (outcome.result?.rows.length ?? 0),
+        rowsNumber:
+            outcome.result === null ? pagination.value.rowsNumber : rowsNumber(outcome.result, pagination.value),
     }
 }
 

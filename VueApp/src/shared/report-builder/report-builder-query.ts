@@ -1,5 +1,10 @@
 import type { LocationQuery, LocationQueryRaw } from "vue-router"
-import type { ReportParameterValue, ReportParameterValues, ReportViewerParameter } from "./report-builder-types"
+import type {
+    ReportChoice,
+    ReportParameterValue,
+    ReportParameterValues,
+    ReportViewerParameter,
+} from "./report-builder-types"
 
 /**
  * Moves parameter values between the form, the URL query and the run request, so a report page
@@ -7,6 +12,11 @@ import type { ReportParameterValue, ReportParameterValues, ReportViewerParameter
  */
 
 type QueryValue = LocationQuery[string]
+
+// A bare `?Name=` in the URL: vue-router reads a key with no value as "", distinct from the key
+// being absent entirely (undefined). Used to mark a field the viewer deliberately cleared away
+// from its own configured default, so restoring the URL doesn't put that default back.
+const CLEARED = ""
 
 function queryStrings(value: QueryValue | undefined): string[] {
     const list = Array.isArray(value) ? value : [value]
@@ -18,12 +28,36 @@ function isEmptyValue(value: ReportParameterValue | undefined): boolean {
     return value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0)
 }
 
-/** A list of strings as the parameter holds it: all of them for multi-choice, otherwise the first. */
-function toParameterValue(parameter: ReportViewerParameter, values: string[]): ReportParameterValue {
-    if (parameter.type === "MultiChoice") {
-        return values
+/**
+ * A token resolved to the matching choice's own value: an exact match, or (only when exactly
+ * one choice's value differs from the token by case alone) that choice, same as the server's
+ * own matching (ReportParameterBinder.ChoiceLookup). An unknown token is returned as is, for the
+ * server to reject.
+ */
+function canonicalChoiceValue(choices: ReportChoice[], token: string): string {
+    const exact = choices.find((choice) => choice.value === token)
+    if (exact) {
+        return exact.value
     }
-    return values[0] ?? null
+    const byCase = choices.filter(
+        (choice) => choice.value.localeCompare(token, undefined, { sensitivity: "base" }) === 0,
+    )
+    return byCase.length === 1 ? byCase[0].value : token
+}
+
+/**
+ * A list of strings as the parameter holds it: all of them for multi-choice, otherwise the
+ * first. A choice or multi-choice value is canonicalized to the matching choice's own value
+ * first (a query, an embedding page or a configured default can give it in another case), so a
+ * value the server would accept is also recognized by the form's own choice list.
+ */
+function toParameterValue(parameter: ReportViewerParameter, values: string[]): ReportParameterValue {
+    const resolved =
+        parameter.choices === null ? values : values.map((value) => canonicalChoiceValue(parameter.choices!, value))
+    if (parameter.type === "MultiChoice") {
+        return resolved
+    }
+    return resolved[0] ?? null
 }
 
 /**
@@ -37,6 +71,12 @@ function initialValues(
 ): ReportParameterValues {
     return Object.fromEntries(
         parameters.map((parameter) => {
+            if (query[parameter.name] === CLEARED) {
+                // Explicitly cleared when the URL was bookmarked: restore it cleared too, rather
+                // than falling through to the embedding page's value or the configured default,
+                // which an absent key would otherwise be indistinguishable from.
+                return [parameter.name, toParameterValue(parameter, [])]
+            }
             const fromQuery = queryStrings(query[parameter.name])
             const fromGiven = queryStrings(given[parameter.name])
             const fromDefault = parameter.defaultValue === null ? [] : [parameter.defaultValue]
@@ -71,12 +111,21 @@ function toRequestParameters(
     return Object.fromEntries(parameters.map((parameter) => [parameter.name, toRequestValue(values[parameter.name])]))
 }
 
-/** The filled-in values as query parameters; lists repeat the key. Empty ones are left out. */
+/**
+ * The filled-in values as query parameters; lists repeat the key. A parameter with nothing to
+ * show is left out, unless it has a configured default: there, an explicit marker records that
+ * the viewer cleared it, or a bookmarked reload would put that default back (initialValues()).
+ */
 function toQuery(parameters: ReportViewerParameter[], values: ReportParameterValues): LocationQueryRaw {
+    const requestValues = toRequestParameters(parameters, values)
     return Object.fromEntries(
-        Object.entries(toRequestParameters(parameters, values))
-            .filter(([, list]) => list.length > 0)
-            .map(([name, list]) => [name, list.length === 1 ? list[0] : list]),
+        parameters.flatMap((parameter): [string, QueryValue][] => {
+            const list = requestValues[parameter.name]
+            if (list.length > 0) {
+                return [[parameter.name, list.length === 1 ? list[0] : list]]
+            }
+            return parameter.defaultValue === null ? [] : [[parameter.name, CLEARED]]
+        }),
     )
 }
 

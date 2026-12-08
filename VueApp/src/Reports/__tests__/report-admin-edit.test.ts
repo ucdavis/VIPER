@@ -39,6 +39,7 @@ function setState(overrides: Record<string, unknown> = {}) {
         notFound: ref(false),
         sourcesFailed: ref(false),
         saving: ref(false),
+        deleting: ref(false),
         errors: ref<string[]>([]),
         conflict: ref(false),
         savedMessage: ref(""),

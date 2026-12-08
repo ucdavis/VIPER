@@ -291,6 +291,31 @@ public sealed class ReportViewerServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Definition_ForABufferedProcedureWithOnlyAnXmlColumn_CanSearch()
+    {
+        // A buffered procedure's search scans the returned string values in memory
+        // (ReportRunService.Matches), which doesn't care whether SQL Server could take a LIKE
+        // against the column directly; that restriction (ReportSqlTypes.IsSearchable) only
+        // applies to a view's search, which runs as a SQL LIKE.
+        ReportDefinition report = Report(1, "Roster", "Personnel");
+        report.Source = "usp_Xml";
+        report.Columns = [new ReportColumn { SourceColumn = "Notes", DisplayOrder = 1 }];
+        await AddAsync(report);
+        _catalog.Sources.Add(new ReportSourceDetail
+        {
+            Name = "usp_Xml",
+            Kind = ReportSourceKind.Procedure,
+            Columns = [new ReportSourceColumn { Name = "Notes", SqlType = "xml", Kind = ReportValueKind.Text, IsNullable = true, IsSupported = true }],
+            Parameters = [],
+            PagesInSql = false,
+        });
+
+        ReportViewerDefinition definition = Assert.IsType<ReportViewerDefinition>((await DefinitionAsync()).Definition);
+
+        Assert.True(definition.CanSearch);
+    }
+
+    [Fact]
     public async Task Definition_NoOneSignedIn_IsForbidden()
     {
         await AddAsync(Report(1, "Roster", null));
