@@ -188,11 +188,7 @@ public static partial class ReportSqlBuilder
         var conditions = new List<string>();
         for (int i = 0; i < query.Filters.Count; i++)
         {
-            string? condition = Condition(query.Filters[i], Placeholder(i), parameters);
-            if (condition is not null)
-            {
-                conditions.Add(condition);
-            }
+            conditions.Add(Condition(query.Filters[i], Placeholder(i), parameters));
         }
 
         if (!string.IsNullOrWhiteSpace(query.Search) && query.SearchColumns.Count > 0)
@@ -204,7 +200,7 @@ public static partial class ReportSqlBuilder
         return conditions.Count == 0 ? string.Empty : " WHERE " + string.Join(" AND ", conditions);
     }
 
-    private static string? Condition(BoundReportParameter filter, string placeholder, Dictionary<string, object> parameters)
+    private static string Condition(BoundReportParameter filter, string placeholder, Dictionary<string, object> parameters)
     {
         string column = Quote(filter.Name);
         if (filter.Value is IReadOnlyList<string> list)
