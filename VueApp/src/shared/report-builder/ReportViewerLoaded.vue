@@ -34,52 +34,20 @@
         />
     </div>
 
-    <StatusBanner
-        v-if="errors.length > 0"
-        type="error"
-    >
-        <ul class="q-my-none q-pl-md">
-            <li
-                v-for="error in errors"
-                :key="error"
-            >
-                {{ error }}
-            </li>
-        </ul>
-    </StatusBanner>
-
-    <!--
-        Kept mounted across a failed run (result null, errors not empty), not only a successful
-        one, so a run that fails doesn't take the search box down with it and strand the user with
-        no way to change what they searched for.
-    -->
-    <ExportToolbar
-        v-if="showToolbar"
-        class="q-mb-sm"
-        :filter="search"
-        :show-search="definition.canSearch"
-        :excel-export="definition.allowExcel && canExport ? () => exportAs('xlsx') : undefined"
-        :pdf-export="definition.allowPdf && canExport ? () => exportAs('pdf') : undefined"
-        :busy="exporting !== null"
-        @update:filter="changeSearch"
-    />
-    <StatusBanner
-        v-if="nothingToExport"
-        type="info"
-        live="assertive"
-    >
-        There's nothing to download: the report has no rows.
-    </StatusBanner>
-
-    <ReportBuilderResults
-        v-if="result !== null"
+    <ReportBuilderOutput
+        :definition="definition"
         :result="result"
-        :pagination="pagination"
-        :paginate="definition.paginate"
-        :can-sort="definition.canSort"
-        :title="definition.title"
+        :errors="errors"
         :running="running"
-        @request="changePage"
+        :show-toolbar="showToolbar"
+        :pagination="pagination"
+        :search="search"
+        :can-export="canExport"
+        :exporting="exporting"
+        :nothing-to-export="nothingToExport"
+        :export-as="exportAs"
+        :change-page="changePage"
+        :change-search="changeSearch"
     />
 
     <!--
@@ -99,10 +67,9 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import { inflect } from "inflection"
-import ExportToolbar from "@/components/ExportToolbar.vue"
 import StatusBanner from "@/components/StatusBanner.vue"
 import ReportBuilderForm from "./ReportBuilderForm.vue"
-import ReportBuilderResults from "./ReportBuilderResults.vue"
+import ReportBuilderOutput from "./ReportBuilderOutput.vue"
 import type { ReportPagination } from "./use-report-builder"
 import type {
     ReportExportFormat,
