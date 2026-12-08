@@ -155,6 +155,19 @@ describe("request and query", () => {
 
         expect(initialValues([longS], { Dept: "ſ" })).toStrictEqual({ Dept: ["ſ"] })
     })
+
+    it("does not fold the micro sign into matching a Greek capital mu, leaving an ambiguous token unmatched", () => {
+        expect.hasAssertions()
+        const greekMu = {
+            ...deptParameter,
+            choices: [
+                { value: "Μ", label: "Capital mu" },
+                { value: "μ", label: "Lowercase mu" },
+            ],
+        }
+
+        expect(initialValues([greekMu], { Dept: "µ" })).toStrictEqual({ Dept: ["µ"] })
+    })
 })
 
 describe("empty values", () => {

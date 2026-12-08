@@ -53,7 +53,11 @@ function ordinalIgnoreCaseEquals(a: string, b: string): boolean {
  * fold a character that JavaScript's toUpperCase() does (the Turkish dotless "ı" and the long "ſ"
  * both confirmed by testing against a real .NET 10 runtime), with no rule that predicts which.
  * Declining to fold there at all is the only way to never wrongly substitute a choice the server
- * would reject.
+ * would reject. The same goes for a Latin-1 character whose own fold target lands past U+00FF:
+ * "µ" (the micro sign) uppercases to the Greek letter "Μ", so without this check it would exactly
+ * match a choice spelled with that Greek capital while missing that lowercase Greek "μ" ought to
+ * be just as ambiguous a match (its own fold is skipped, since it's past U+00FF itself), wrongly
+ * turning a token that should stay unmatched into one that looks uniquely resolved.
  */
 const LATIN_1_MAX_CODE_POINT = 0xff
 
@@ -62,7 +66,8 @@ function simpleUpperCase(ch: string): string {
         return ch
     }
     const upper = ch.toUpperCase()
-    return Array.from(upper).length === 1 ? upper : ch
+    const upperChars = Array.from(upper)
+    return upperChars.length === 1 && upperChars[0].codePointAt(0)! <= LATIN_1_MAX_CODE_POINT ? upper : ch
 }
 
 /**
