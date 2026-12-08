@@ -30,6 +30,55 @@ public sealed class ReportWideDecimal : IComparable
         return obj is ReportWideDecimal other ? Compare(Text, other.Text) : 1;
     }
 
+    public override bool Equals(object? obj)
+    {
+        return obj is ReportWideDecimal other && Compare(Text, other.Text) == 0;
+    }
+
+    /// <summary>
+    /// Hashes the parsed, sign/zero-normalized magnitude rather than the raw text, so two
+    /// differently-formatted but numerically equal values (<c>"1"</c> and <c>"1.0"</c>), which
+    /// <see cref="Compare"/> treats as equal, also hash equal.
+    /// </summary>
+    public override int GetHashCode()
+    {
+        Parsed parsed = Parse(Text);
+        bool negative = parsed.Negative && !parsed.IsZero;
+        string fraction = parsed.IsZero ? string.Empty : parsed.Fraction.TrimEnd('0');
+        string whole = parsed.IsZero ? "0" : parsed.Whole;
+        return HashCode.Combine(negative, whole, fraction);
+    }
+
+    public static bool operator ==(ReportWideDecimal? left, ReportWideDecimal? right)
+    {
+        return left is null ? right is null : left.Equals(right);
+    }
+
+    public static bool operator !=(ReportWideDecimal? left, ReportWideDecimal? right)
+    {
+        return !(left == right);
+    }
+
+    public static bool operator <(ReportWideDecimal left, ReportWideDecimal right)
+    {
+        return left.CompareTo(right) < 0;
+    }
+
+    public static bool operator <=(ReportWideDecimal left, ReportWideDecimal right)
+    {
+        return left.CompareTo(right) <= 0;
+    }
+
+    public static bool operator >(ReportWideDecimal left, ReportWideDecimal right)
+    {
+        return left.CompareTo(right) > 0;
+    }
+
+    public static bool operator >=(ReportWideDecimal left, ReportWideDecimal right)
+    {
+        return left.CompareTo(right) >= 0;
+    }
+
     /// <summary>
     /// Compares two SQL Server decimal literals (an optional leading '-', digits, an optional '.'
     /// and more digits) by magnitude and sign, not as text: "100" needs to sort after "99", which

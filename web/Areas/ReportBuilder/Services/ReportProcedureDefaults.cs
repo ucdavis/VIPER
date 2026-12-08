@@ -115,19 +115,14 @@ public static partial class ReportProcedureDefaults
         int n = text.Length;
         while (i < n)
         {
+            int skipped = SkipQuotedOrBracketed(text, i);
+            if (skipped != i)
+            {
+                i = skipped;
+                continue;
+            }
+
             char c = text[i];
-            if (c == '\'')
-            {
-                i = SkipDelimited(text, i + 1, '\'') + 1;
-                continue;
-            }
-
-            if (c == '[')
-            {
-                i = SkipDelimited(text, i + 1, ']') + 1;
-                continue;
-            }
-
             if (c == '(')
             {
                 depth++;
@@ -153,6 +148,27 @@ public static partial class ReportProcedureDefaults
         return null;
     }
 
+    /// <summary>
+    /// If <paramref name="text"/> starts a single-quoted string or a bracketed identifier at
+    /// <paramref name="i"/>, the index just past its closing delimiter; otherwise <paramref name="i"/>
+    /// unchanged, leaving the caller to handle an ordinary character.
+    /// </summary>
+    private static int SkipQuotedOrBracketed(string text, int i)
+    {
+        char c = text[i];
+        if (c == '\'')
+        {
+            return SkipDelimited(text, i + 1, '\'') + 1;
+        }
+
+        if (c == '[')
+        {
+            return SkipDelimited(text, i + 1, ']') + 1;
+        }
+
+        return i;
+    }
+
     /// <summary>The segments of <paramref name="text"/> split on <paramref name="separator"/> where it occurs at paren depth 0, outside any string or bracketed name.</summary>
     private static List<string> TopLevelSegments(string text, char separator)
     {
@@ -163,19 +179,14 @@ public static partial class ReportProcedureDefaults
         int n = text.Length;
         while (i < n)
         {
+            int skipped = SkipQuotedOrBracketed(text, i);
+            if (skipped != i)
+            {
+                i = skipped;
+                continue;
+            }
+
             char c = text[i];
-            if (c == '\'')
-            {
-                i = SkipDelimited(text, i + 1, '\'') + 1;
-                continue;
-            }
-
-            if (c == '[')
-            {
-                i = SkipDelimited(text, i + 1, ']') + 1;
-                continue;
-            }
-
             if (c == '(')
             {
                 depth++;
@@ -205,19 +216,14 @@ public static partial class ReportProcedureDefaults
         int n = segment.Length;
         while (i < n)
         {
+            int skipped = SkipQuotedOrBracketed(segment, i);
+            if (skipped != i)
+            {
+                i = skipped;
+                continue;
+            }
+
             char c = segment[i];
-            if (c == '\'')
-            {
-                i = SkipDelimited(segment, i + 1, '\'') + 1;
-                continue;
-            }
-
-            if (c == '[')
-            {
-                i = SkipDelimited(segment, i + 1, ']') + 1;
-                continue;
-            }
-
             if (c == '(')
             {
                 depth++;
