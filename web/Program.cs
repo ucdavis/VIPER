@@ -821,6 +821,10 @@ static void AddEntraIdAuthentication(AuthenticationBuilder authenticationBuilder
                     DateTime.Now,
                     sessionId,
                     loginHint);
+
+                // Admits the sid now, so a logout arriving before the cookie's first request still lands.
+                context.HttpContext.RequestServices
+                    .GetRequiredService<EntraSessionRevocationStore>().NoteActive(sessionId);
             },
 
             OnRedirectToIdentityProvider = context =>
