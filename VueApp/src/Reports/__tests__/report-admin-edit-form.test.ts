@@ -170,4 +170,11 @@ describe("report admin edit form", () => {
         expect(saveButton(deleted)?.props("disable")).toBeTruthy()
         expect(mountForm({ saving: true }).text()).toContain("Saving")
     })
+
+    it("disables save while a delete or restore is pending, and the status bar's buttons while a save is pending", () => {
+        expect.hasAssertions()
+
+        expect(saveButton(mountForm({ deleting: true }))?.props("disable")).toBeTruthy()
+        expect(mountForm({ saving: true }).findComponent({ name: "ReportAdminStatus" }).props("pending")).toBeTruthy()
+    })
 })

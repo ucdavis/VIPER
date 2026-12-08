@@ -5,7 +5,7 @@
     >
         <ReportAdminStatus
             :definition="definition"
-            :pending="deleting"
+            :pending="deleting || saving"
             @delete="setDeleted(true)"
             @restore="setDeleted(false)"
         />
@@ -67,7 +67,7 @@
                 no-caps
                 :label="definition === null ? 'Create report' : 'Save'"
                 :loading="saving"
-                :disable="Boolean(definition?.deletedOn)"
+                :disable="Boolean(definition?.deletedOn) || deleting"
             >
                 <template #loading>
                     <q-spinner

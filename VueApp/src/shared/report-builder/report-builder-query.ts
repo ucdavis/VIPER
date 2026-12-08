@@ -39,9 +39,10 @@ function canonicalChoiceValue(choices: ReportChoice[], token: string): string {
     if (exact) {
         return exact.value
     }
-    const byCase = choices.filter(
-        (choice) => choice.value.localeCompare(token, undefined, { sensitivity: "base" }) === 0,
-    )
+    // ToUpperCase(), not localeCompare's "base" sensitivity: the latter also folds away accents
+    // ("café" would match "cafe"), but the server's OrdinalIgnoreCase keeps them distinct.
+    const upperToken = token.toUpperCase()
+    const byCase = choices.filter((choice) => choice.value.toUpperCase() === upperToken)
     return byCase.length === 1 ? byCase[0].value : token
 }
 

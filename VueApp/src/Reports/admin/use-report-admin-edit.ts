@@ -117,6 +117,12 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
     }
 
     async function save(): Promise<void> {
+        // A delete or restore moves the report to a new version without regard for the form's
+        // fields; starting a save while one is in flight could have the save's reply land first,
+        // only for the delete/restore reply to then overwrite it as the newer generation.
+        if (deleting.value) {
+            return
+        }
         // Shares loadId with load() (and setDeleted()) so a save whose reply arrives after a
         // newer load, save or delete has taken over the page is discarded instead of
         // overwriting that newer state with its own.
@@ -163,14 +169,14 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
      * when it has no unsaved edits to lose; with edits pending, it keeps its own version, so a
      * save of those edits is caught as a conflict instead of silently overwriting what changed.
      *
-     * Guarded against overlapping itself: a second delete (or a restore) sent while one is still
-     * in flight could reach the server after a later one and undo it there, which discarding the
-     * reply here can't take back. `deleting` also lets the page disable the delete/restore
-     * controls for the same reason.
+     * Guarded against overlapping itself, and against a save in flight: either could otherwise
+     * reach the server after this one and undo it here, which discarding the older reply can't
+     * take back. `deleting` also lets the page disable the delete/restore controls (and, with
+     * `saving`, the save control) for the same reason.
      */
     async function setDeleted(deleted: boolean): Promise<void> {
         const current = definition.value
-        if (current === null || deleting.value) {
+        if (current === null || deleting.value || saving.value) {
             return
         }
         deleting.value = true

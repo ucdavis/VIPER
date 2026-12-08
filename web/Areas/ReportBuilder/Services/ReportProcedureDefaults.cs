@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace Viper.Areas.ReportBuilder.Services;
 
@@ -9,14 +8,8 @@ namespace Viper.Areas.ReportBuilder.Services;
 /// every T-SQL parameter regardless of whether it has one. The only place the default is recorded
 /// is the procedure's own CREATE text, so that's what this reads it back out of.
 /// </summary>
-public static partial class ReportProcedureDefaults
+public static class ReportProcedureDefaults
 {
-    // Not anchored to the segment's start: the first segment also carries the "CREATE [OR ALTER]
-    // PROC[EDURE] name" text ahead of its parameter, so the name is the first @token found, not
-    // necessarily the first character.
-    [GeneratedRegex(@"@[A-Za-z_][A-Za-z0-9_#$]*")]
-    private static partial Regex ParameterNamePattern();
-
     /// <summary>
     /// The names (with their leading @, matching <c>sys.parameters.name</c>) of the parameters
     /// this procedure's own text declares a default for; empty if the text is unavailable (the
@@ -44,14 +37,52 @@ public static partial class ReportProcedureDefaults
 
         foreach (string segment in TopLevelSegments(header, ','))
         {
-            Match match = ParameterNamePattern().Match(segment);
-            if (match.Success && HasTopLevelEquals(segment))
+            string? name = FirstParameterName(segment);
+            if (name is not null && HasTopLevelEquals(segment))
             {
-                result.Add(match.Value);
+                result.Add(name);
             }
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The first <c>@name</c> token in <paramref name="segment"/> that isn't inside a quoted
+    /// string or a bracketed/quoted identifier (the first segment also carries the "CREATE [OR
+    /// ALTER] PROC[EDURE] name" text ahead of its parameter, which can itself contain an '@', as
+    /// in <c>[mail@archive]</c>); null if there's none. Matches whatever SQL Server would accept
+    /// as an identifier, not just ASCII, so "@Année" is captured whole.
+    /// </summary>
+    private static string? FirstParameterName(string segment)
+    {
+        int i = 0;
+        int n = segment.Length;
+        while (i < n)
+        {
+            int skipped = SkipQuotedOrBracketed(segment, i);
+            if (skipped != i)
+            {
+                i = skipped;
+                continue;
+            }
+
+            if (segment[i] == '@' && i + 1 < n && IsIdentifierStartChar(segment[i + 1]))
+            {
+                int start = i;
+                int j = i + 2;
+                while (j < n && IsIdentifierChar(segment[j]))
+                {
+                    j++;
+                }
+
+                return segment[start..j];
+            }
+
+            i++;
+        }
+
+        return null;
     }
 
     /// <summary>Line and block comments replaced with spaces; a string or bracketed name is left untouched, even one that looks like a comment inside.</summary>
@@ -73,7 +104,28 @@ public static partial class ReportProcedureDefaults
 
             if (c == '/' && i + 1 < n && text[i + 1] == '*')
             {
-                int stop = text.IndexOf("*/", i + 2, StringComparison.Ordinal) is var end && end < 0 ? n : end + 2;
+                // SQL Server allows block comments to nest, unlike the ANSI standard, so a
+                // "/*" inside one opens another level rather than being ignored.
+                int depth = 1;
+                int stop = i + 2;
+                while (stop < n && depth > 0)
+                {
+                    if (stop + 1 < n && text[stop] == '/' && text[stop + 1] == '*')
+                    {
+                        depth++;
+                        stop += 2;
+                    }
+                    else if (stop + 1 < n && text[stop] == '*' && text[stop + 1] == '/')
+                    {
+                        depth--;
+                        stop += 2;
+                    }
+                    else
+                    {
+                        stop++;
+                    }
+                }
+
                 result.Append(' ', stop - i);
                 i = stop;
                 continue;
@@ -149,8 +201,9 @@ public static partial class ReportProcedureDefaults
     }
 
     /// <summary>
-    /// If <paramref name="text"/> starts a single-quoted string or a bracketed identifier at
-    /// <paramref name="i"/>, the index just past its closing delimiter; otherwise <paramref name="i"/>
+    /// If <paramref name="text"/> starts a single-quoted string, a double-quoted identifier (valid
+    /// under the default <c>QUOTED_IDENTIFIER ON</c>), or a bracketed identifier at <paramref
+    /// name="i"/>, the index just past its closing delimiter; otherwise <paramref name="i"/>
     /// unchanged, leaving the caller to handle an ordinary character.
     /// </summary>
     private static int SkipQuotedOrBracketed(string text, int i)
@@ -159,6 +212,11 @@ public static partial class ReportProcedureDefaults
         if (c == '\'')
         {
             return SkipDelimited(text, i + 1, '\'') + 1;
+        }
+
+        if (c == '"')
+        {
+            return SkipDelimited(text, i + 1, '"') + 1;
         }
 
         if (c == '[')
@@ -304,5 +362,10 @@ public static partial class ReportProcedureDefaults
     private static bool IsIdentifierChar(char c)
     {
         return char.IsLetterOrDigit(c) || c is '_' or '#' or '$';
+    }
+
+    private static bool IsIdentifierStartChar(char c)
+    {
+        return char.IsLetter(c) || c == '_';
     }
 }
