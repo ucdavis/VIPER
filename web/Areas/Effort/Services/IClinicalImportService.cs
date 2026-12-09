@@ -10,8 +10,8 @@ namespace Viper.Areas.Effort.Services;
 public interface IClinicalImportService
 {
     /// <summary>
-    /// Validate which MothraIds have valid AAUD data (ids + employees + valid effort title code)
-    /// for the given term. Used by both harvest and standalone import previews to filter
+    /// Validate which MothraIds have a VIPER person and valid AAUD data (ids + employees + valid
+    /// effort title code) for the given term. Used by both harvest and standalone import previews to filter
     /// records that would be skipped during execution.
     /// </summary>
     Task<ImportValidationResult> ValidateImportableInstructorsAsync(

@@ -60,6 +60,28 @@ public sealed class HarvestContext
     public HashSet<string>? ExcludedTitleCodes { get; set; }
 
     /// <summary>
+    /// MothraIds with a CAHFS job for the term, loaded once when the first person is imported.
+    /// </summary>
+    public IReadOnlySet<string>? CahfsMothraIds { get; set; }
+
+    /// <summary>
+    /// Active PPS faculty the harvest adds to the term, loaded once by
+    /// <see cref="HarvestPhaseBase.GetPpsFacultyPreviewsAsync"/>.
+    /// </summary>
+    public List<HarvestPersonPreview>? PpsFaculty { get; set; }
+
+    /// <summary>
+    /// PPS faculty left out of <see cref="PpsFaculty"/> because they have no VIPER person record.
+    /// </summary>
+    public List<(string? MothraId, string FullName)> PpsFacultyNotFound { get; } = [];
+
+    /// <summary>
+    /// Clinical instructors with no valid AAUD data for the term who get credit because they
+    /// are PPS faculty. The Clinical phase adds them to the term itself.
+    /// </summary>
+    public HashSet<string> ClinicalPpsOnlyMothraIds { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Warnings accumulated during harvest.
     /// </summary>
     public List<HarvestWarning> Warnings { get; } = [];

@@ -41,9 +41,7 @@
                 <table class="report-table">
                     <caption class="sr-only">
                         Teaching activity for
-                        {{
-                            instructor.instructor
-                        }}
+                        {{ instructor.instructor }}
                     </caption>
                     <thead>
                         <tr>

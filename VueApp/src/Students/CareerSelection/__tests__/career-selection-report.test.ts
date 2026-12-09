@@ -15,7 +15,7 @@ vi.mock("vue-router", () => ({
     useRouter: () => ({ push: vi.fn<(to: unknown) => void>() }),
 }))
 vi.mock("@/composables/CheckPagePermission", () => ({ checkHasOnePermission: () => false }))
-vi.mock("@/composables/use-scrollable-table-region", () => ({ useScrollableTableRegion: () => {} }))
+vi.mock("@/composables/use-scrollable-table-region", () => ({ useScrollableTableRegion: () => undefined }))
 
 // Long enough that the search term sits well past the excerpt.
 const LONG_PLAN = `${"Start in a mixed practice and build up surgical skills. ".repeat(3)}Then pursue aquaculture.`

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Viper.Areas.Effort.Constants;
 using Viper.Areas.Effort.Models.DTOs.Responses;
 using Viper.Areas.Effort.Models.Entities;
 using Viper.Classes.Utilities;
@@ -24,6 +25,148 @@ public abstract class HarvestPhaseBase : IHarvestPhase
 
     /// <inheritdoc />
     public abstract Task ExecuteAsync(HarvestContext context, CancellationToken ct = default);
+
+    #region Lookup Helpers
+
+    /// <summary>
+    /// Load the title description and job group lookups once per harvest.
+    /// </summary>
+    protected static async Task EnsureTitleLookupsAsync(HarvestContext context, CancellationToken ct)
+    {
+        context.TitleLookup ??= (await context.InstructorService.GetTitleCodesAsync(ct))
+            .ToDictionary(t => t.Code, t => t.Name, StringComparer.OrdinalIgnoreCase);
+
+        context.JobGroupLookup ??= (await context.DictionaryContext.Titles
+            .AsNoTracking()
+            .Where(t => t.Code != null && t.JobGroupId != null)
+            .Select(t => new { Code = t.Code!.Trim(), t.JobGroupId })
+            .ToListAsync(ct))
+            .GroupBy(t => t.Code, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().JobGroupId, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Active PPS faculty the harvest adds to the term even with no effort, with the title and
+    /// department they are saved with. Built once per harvest and shared by the Clinical and
+    /// Other Faculty phases, so "in the term" and "gets clinical credit" cannot drift apart.
+    /// Faculty with no VIPER person go to <see cref="HarvestContext.PpsFacultyNotFound"/>.
+    /// </summary>
+    protected static async Task<List<HarvestPersonPreview>> GetPpsFacultyPreviewsAsync(HarvestContext context, CancellationToken ct)
+    {
+        if (context.PpsFaculty != null)
+        {
+            return context.PpsFaculty;
+        }
+
+        var excludedTitleCodes = context.ExcludedTitleCodes ??= await context.InstructorService.GetExcludedTitleCodesAsync(ct);
+
+        // Emeriti hold active WOS jobs in PPS; drop them before anything else. The PPS title is
+        // checked too because some PPS job codes are missing from the title dictionary the
+        // excluded codes come from.
+        var faculty = (await context.InstructorService.GetPpsFacultyAsync(ct))
+            .Where(f => !excludedTitleCodes.Contains(f.JobCode)
+                     && !f.JobTitle.Contains("emerit", StringComparison.OrdinalIgnoreCase)
+                     && !f.JobTitle.Contains("recall", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        var candidates = faculty
+            .Where(f => f.MothraId != null)
+            .DistinctBy(f => f.MothraId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var mothraIds = candidates.Select(f => f.MothraId!).ToList();
+
+        await EnsureTitleLookupsAsync(context, ct);
+        context.DeptSimpleNameLookup ??= await context.InstructorService.GetDepartmentSimpleNameLookupAsync(ct);
+
+        // Same title and department the other phases would give this person: AAUD for the
+        // term. PPS is the fallback for someone with no AAUD term row, such as on leave.
+        var termCodeStr = context.TermCode.ToString();
+        var aaudTitles = (await context.AaudContext.Ids
+            .AsNoTracking()
+            .Where(i => i.IdsTermCode == termCodeStr && i.IdsMothraid != null && EF.Parameter(mothraIds).Contains(i.IdsMothraid))
+            .Join(
+                context.AaudContext.Employees.Where(e => e.EmpTermCode == termCodeStr),
+                ids => ids.IdsPKey,
+                emp => emp.EmpPKey,
+                (ids, emp) => new { MothraId = ids.IdsMothraid!, emp.EmpEffortTitleCode, emp.EmpTeachingTitleCode })
+            .ToListAsync(ct))
+            // A title missing from the dictionary falls back to PPS, like an absent AAUD row,
+            // unless it is excluded (the two lists are cached separately)
+            .Select(a => (a.MothraId, Title: PickAaudTitleCode(a.EmpEffortTitleCode, a.EmpTeachingTitleCode)))
+            .Where(a => a.Title != null
+                && (context.TitleLookup!.ContainsKey(a.Title) || excludedTitleCodes.Contains(a.Title)))
+            .GroupBy(a => a.MothraId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Title!, StringComparer.OrdinalIgnoreCase);
+
+        var aaudDepts = await context.InstructorService.BatchResolveDepartmentsAsync(mothraIds, context.TermCode, ct);
+
+        var personIds = (await context.ViperContext.People
+            .AsNoTracking()
+            .Where(p => EF.Parameter(mothraIds).Contains(p.MothraId))
+            .Select(p => new { p.PersonId, p.MothraId })
+            .ToListAsync(ct))
+            .GroupBy(p => p.MothraId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().PersonId, StringComparer.OrdinalIgnoreCase);
+
+        context.PpsFacultyNotFound.AddRange(faculty
+            .Where(f => f.MothraId == null)
+            .Select(f => (f.MothraId, $"{f.LastName}, {f.FirstName}")));
+
+        var result = new List<HarvestPersonPreview>();
+        foreach (var member in candidates)
+        {
+            var mothraId = member.MothraId!;
+            var fullName = $"{member.LastName}, {member.FirstName}";
+
+            // Excluded first, so an emeritus with no VIPER person is not reported as missing
+            var titleCode = aaudTitles.GetValueOrDefault(mothraId, member.JobCode);
+            if (excludedTitleCodes.Contains(titleCode))
+            {
+                continue;
+            }
+
+            if (!personIds.TryGetValue(mothraId, out var personId))
+            {
+                context.PpsFacultyNotFound.Add((mothraId, fullName));
+                continue;
+            }
+
+            var dept = aaudDepts.GetValueOrDefault(mothraId, "UNK");
+            if (dept == "UNK")
+            {
+                dept = ResolveDeptSimpleName(member.DeptId, context.DeptSimpleNameLookup) ?? "UNK";
+            }
+
+            result.Add(new HarvestPersonPreview
+            {
+                MothraId = mothraId,
+                PersonId = personId,
+                FullName = fullName,
+                FirstName = member.FirstName,
+                LastName = member.LastName,
+                Department = dept,
+                TitleCode = titleCode,
+                TitleDescription = context.TitleLookup!.GetValueOrDefault(
+                    titleCode,
+                    titleCode == member.JobCode && member.JobTitle.Length > 0 ? member.JobTitle : titleCode),
+                Source = EffortConstants.SourceFaculty
+            });
+        }
+
+        return context.PpsFaculty = result;
+    }
+
+    #endregion
+
+    /// <summary>
+    /// Effort title, then teaching title, as Add Instructor picks it, padded to the title
+    /// dictionary's six digits. Null when AAUD has neither.
+    /// </summary>
+    private static string? PickAaudTitleCode(string? effortTitleCode, string? teachingTitleCode)
+    {
+        var code = string.IsNullOrWhiteSpace(effortTitleCode) ? teachingTitleCode?.Trim() : effortTitleCode.Trim();
+        return string.IsNullOrEmpty(code) ? null : code.PadLeft(6, '0');
+    }
 
     #region Import Helpers
 
@@ -53,6 +196,8 @@ public abstract class HarvestPhaseBase : IHarvestPhase
             return;
         }
 
+        ctx.CahfsMothraIds ??= await ctx.InstructorService.GetCahfsMothraIdsAsync(null, ctx.TermCode, ct);
+
         var effortPerson = new EffortPerson
         {
             PersonId = person.PersonId,
@@ -63,16 +208,20 @@ public abstract class HarvestPhaseBase : IHarvestPhase
             EffortTitleCode = person.TitleCode,
             EffortDept = person.Department,
             PercentAdmin = 0,
+            VolunteerWos = 0, // reports filter VolunteerWos = 0, so NULL hides the instructor
             JobGroupId = !string.IsNullOrEmpty(person.TitleCode) ? ctx.JobGroupLookup?.GetValueOrDefault(person.TitleCode.Trim()) : null,
             Title = null,
-            AdminUnit = null
+            AdminUnit = null,
+            ReportUnit = ctx.CahfsMothraIds.Contains(person.MothraId)
+                ? EffortConstants.CahfsReportUnit
+                : null
         };
 
         ctx.EffortContext.Persons.Add(effortPerson);
         ctx.ImportedMothraIds.Add(person.MothraId);
 
         ctx.AuditService.AddHarvestPersonAudit(
-            person.PersonId, ctx.TermCode, person.FirstName, person.LastName, person.Department);
+            person.PersonId, ctx.TermCode, person.FirstName, person.LastName, person.Department, effortPerson.ReportUnit);
 
         // Update progress
         ctx.InstructorsImported++;
