@@ -124,7 +124,7 @@ public class FixOutputTests
             Assert.Equal("dry run copy", File.ReadAllText(Path.Join(dir, "apply-dryrun-1.csv")));
             Assert.True(File.Exists(Path.Join(dir, "apply-1.csv")));
             Assert.Contains("Outcome:     Committed.", text);
-            Assert.Equal(text, File.ReadAllText(Path.Join(dir, "run.txt")));
+            Assert.Equal(text.ReplaceLineEndings(), File.ReadAllText(Path.Join(dir, "run.txt")).ReplaceLineEndings());
         }
         finally
         {
