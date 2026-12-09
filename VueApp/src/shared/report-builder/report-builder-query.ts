@@ -58,18 +58,54 @@ const CHARACTERS_WHERE_JAVASCRIPT_AND_DOTNET_DIVERGE = new Set(["ı", "ſ"])
 
 /**
  * Equivalence classes for a character whose own uppercase fold expands to more than one
- * character, each confirmed individually against a real .NET runtime; a shared expansion under
- * JavaScript's toUpperCase() is NOT by itself reliable evidence that .NET's ordinal comparison
- * treats two such characters as equal. "ᾀ" (Greek lowercase alpha with iota subscript) and its
- * capital "ᾈ" both expand to "ἈΙ" and ARE confirmed equal under .NET, but "ﬅ" (the "st" ligature
- * with a long s) and "ﬆ" (the plain "st" ligature) both expand to "ST" and are confirmed DISTINCT
- * under .NET, the same way German "ß" expands to "SS" and matches nothing else either. A
- * multi-character expansion missing from this map is simply left unfolded by canonicalFold.
+ * character, confirmed against a real .NET runtime; a shared expansion under JavaScript's
+ * toUpperCase() is NOT by itself reliable evidence that .NET's ordinal comparison treats two such
+ * characters as equal. "ᾀ" (Greek lowercase alpha with iota subscript) and its capital "ᾈ" both
+ * expand to "ἈΙ" and ARE confirmed equal under .NET, but "ﬅ" (the "st" ligature with a long s) and
+ * "ﬆ" (the plain "st" ligature) both expand to "ST" and are confirmed DISTINCT under .NET, the
+ * same way German "ß" expands to "SS" and matches nothing else either. Rather than list such pairs
+ * one at a time as each is found, every member of Greek Extended's iota-subscript/adscript family
+ * — each precomposed lowercase alpha, eta or omega with iota subscript, paired with its capital
+ * with iota adscript — is confirmed here at once, all 27 pairs across U+1F80-U+1FAF (with
+ * breathing marks) and U+1FB3/U+1FBC, U+1FC3/U+1FCC, U+1FF3/U+1FFC (plain). A multi-character
+ * expansion missing from this map is simply left unfolded by canonicalFold.
  */
-const VERIFIED_MULTI_CHARACTER_EXPANSION_FOLDS = new Map<string, string>([
+const GREEK_IOTA_SUBSCRIPT_PAIRS: ReadonlyArray<readonly [string, string]> = [
     ["ᾀ", "ᾈ"],
-    ["ᾈ", "ᾈ"],
-])
+    ["ᾐ", "ᾘ"],
+    ["ᾠ", "ᾨ"],
+    ["ᾁ", "ᾉ"],
+    ["ᾑ", "ᾙ"],
+    ["ᾡ", "ᾩ"],
+    ["ᾂ", "ᾊ"],
+    ["ᾒ", "ᾚ"],
+    ["ᾢ", "ᾪ"],
+    ["ᾃ", "ᾋ"],
+    ["ᾓ", "ᾛ"],
+    ["ᾣ", "ᾫ"],
+    ["ᾄ", "ᾌ"],
+    ["ᾔ", "ᾜ"],
+    ["ᾤ", "ᾬ"],
+    ["ᾅ", "ᾍ"],
+    ["ᾕ", "ᾝ"],
+    ["ᾥ", "ᾭ"],
+    ["ᾆ", "ᾎ"],
+    ["ᾖ", "ᾞ"],
+    ["ᾦ", "ᾮ"],
+    ["ᾇ", "ᾏ"],
+    ["ᾗ", "ᾟ"],
+    ["ᾧ", "ᾯ"],
+    ["ᾳ", "ᾼ"],
+    ["ῃ", "ῌ"],
+    ["ῳ", "ῼ"],
+]
+
+const VERIFIED_MULTI_CHARACTER_EXPANSION_FOLDS = new Map<string, string>(
+    GREEK_IOTA_SUBSCRIPT_PAIRS.flatMap(([lower, upper]) => [
+        [lower, upper],
+        [upper, upper],
+    ]),
+)
 
 function canonicalFold(ch: string): string {
     if (CHARACTERS_WHERE_JAVASCRIPT_AND_DOTNET_DIVERGE.has(ch)) {
