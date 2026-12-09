@@ -162,10 +162,12 @@ public class FixRunTests
         Assert.Null(result.Verify);
     }
 
-    [Fact]
-    public void DryRun_Fails_RollsBackAndSaysNothingWasCommitted()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DryRun_Fails_RollsBackAndSaysNothingWasCommitted(bool lostConnection)
     {
-        var db = new FakeFixDatabase().CountsForApply([3]).FailAt("run apply");
+        var db = new FakeFixDatabase().CountsForApply([3]).FailAt("run apply", lostConnection: lostConnection);
 
         var result = FixRun.Execute(Script, db, "12345678", apply: true, _ => throw new InvalidOperationException("not asked"));
 
@@ -174,10 +176,12 @@ public class FixRunTests
         Assert.StartsWith("Nothing was committed: ", result.Message);
     }
 
-    [Fact]
-    public void Apply_FailsAfterConfirming_RollsBackAndCommitsNothing()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Apply_FailsAfterConfirming_RollsBackAndCommitsNothing(bool lostConnection)
     {
-        var db = new FakeFixDatabase().CountsForApply([3], [3]).FailAt("run apply", occurrence: 2);
+        var db = new FakeFixDatabase().CountsForApply([3], [3]).FailAt("run apply", occurrence: 2, lostConnection);
 
         var result = FixRun.Execute(Script, db, "12345678", apply: true, _ => true);
 
@@ -246,10 +250,28 @@ public class FixRunTests
         Assert.Contains("the rollback couldn't be confirmed, so the connection was closed", result.Message);
     }
 
-    [Fact]
-    public void Apply_CommitFails_SaysItMayHaveTakenEffect()
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    public void BeginFails_SaysNothingWasCommitted(int occurrence, bool lostConnection)
     {
-        var db = new FakeFixDatabase().CountsForApply([3], [3]).FailAt("commit");
+        var db = new FakeFixDatabase().CountsForApply([3], [3]).FailAt("begin", occurrence, lostConnection);
+
+        var result = FixRun.Execute(Script, db, "12345678", apply: true, _ => true);
+
+        Assert.Equal(FixRunOutcome.Failed, result.Outcome);
+        Assert.DoesNotContain("commit", db.Log);
+        Assert.StartsWith("Nothing was committed: ", result.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Apply_CommitFails_SaysItMayHaveTakenEffect(bool lostConnection)
+    {
+        var db = new FakeFixDatabase().CountsForApply([3], [3]).FailAt("commit", lostConnection: lostConnection);
 
         var result = FixRun.Execute(Script, db, "12345678", apply: true, _ => true);
 
@@ -259,10 +281,12 @@ public class FixRunTests
         Assert.Contains("may or may not have taken effect", result.Message);
     }
 
-    [Fact]
-    public void Apply_VerifyFails_SaysTheFixWasCommitted()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Apply_VerifyFails_SaysTheFixWasCommitted(bool lostConnection)
     {
-        var db = new FakeFixDatabase().CountsForApply([3], [3]).FailAt("run verify");
+        var db = new FakeFixDatabase().CountsForApply([3], [3]).FailAt("run verify", lostConnection: lostConnection);
 
         var result = FixRun.Execute(Script, db, "12345678", apply: true, _ => true);
 
@@ -278,6 +302,26 @@ public class FixRunTests
     public void Apply_SectionRunningExec_IsNotTakenToChangeNothing()
     {
         var script = FixScript.Parse("-- @apply\nEXEC dbo.Cleanup;\nDELETE FROM dbo.T WHERE Id = 0;\n", "fix.sql");
+        var db = new FakeFixDatabase().CountsForApply([0]);
+        var asked = false;
+
+        var result = FixRun.Execute(script, db, "12345678", apply: true, _ =>
+        {
+            asked = true;
+            return false;
+        });
+
+        Assert.True(asked);
+        Assert.Equal(FixRunOutcome.Canceled, result.Outcome);
+    }
+
+    [Theory]
+    [InlineData("TRUNCATE TABLE dbo.Log;\nDELETE FROM dbo.T WHERE Id = 0;\n")]
+    [InlineData("DELETE FROM dbo.T WHERE Id = 0;\nALTER TABLE dbo.T ADD CONSTRAINT UQ_T_Code UNIQUE (Code);\n")]
+    [InlineData("SELECT Id INTO dbo.T_Backup FROM dbo.T WHERE Id = 0;\nDELETE FROM dbo.T WHERE Id = 0;\n")]
+    public void Apply_SectionChangingWithoutACount_IsNotTakenToChangeNothing(string sql)
+    {
+        var script = FixScript.Parse("-- @apply\n" + sql, "fix.sql");
         var db = new FakeFixDatabase().CountsForApply([0]);
         var asked = false;
 
@@ -317,20 +361,23 @@ public class FixRunTests
 
     /// <summary>
     /// Records what the runner asks of the database, and answers apply with the given row counts in turn.
-    /// FailAt makes one step throw a SqlException after it is logged.
+    /// FailAt makes one step throw after it is logged: SqlException 2627, or, with lostConnection, the
+    /// InvalidOperationException SqlClient throws when the connection is gone.
     /// </summary>
     private sealed class FakeFixDatabase : IFixDatabase
     {
         private readonly Queue<int[]> _applyCounts = new();
         private string? _failStep;
         private int _failOccurrence;
+        private bool _failLostConnection;
         private int _failRollbackOccurrence;
         private bool _failRollbackLostConnection;
 
-        public FakeFixDatabase FailAt(string step, int occurrence = 1)
+        public FakeFixDatabase FailAt(string step, int occurrence = 1, bool lostConnection = false)
         {
             _failStep = step;
             _failOccurrence = occurrence;
+            _failLostConnection = lostConnection;
             return this;
         }
 
@@ -366,7 +413,7 @@ public class FixRunTests
 
         public void BeginTransaction()
         {
-            Log.Add("begin");
+            Step("begin");
             InTransaction = true;
         }
 
@@ -412,6 +459,10 @@ public class FixRunTests
             Log.Add(step);
             if (step == _failStep && Log.Count(s => s == step) == _failOccurrence)
             {
+                if (_failLostConnection)
+                {
+                    throw new InvalidOperationException("The connection to SQL Server was lost.");
+                }
                 throw SqlExceptionFactory.Create(2627);
             }
         }

@@ -20,7 +20,9 @@ namespace Viper.Scripts.LegacyMigration.Fixes
     /// with the first sentence of the comment just above them, falling back to "SELECT" or the verb and
     /// variable. Labels are matched to counts and result sets by order, which holds only when every such
     /// statement is at the top level, so a section with one inside IF, WHILE or BEGIN ... END gets no labels.
-    /// Neither does a section that runs EXEC. A section without labels is never taken to change nothing.
+    /// Neither does a section that runs EXEC, or one with a statement other than SELECT, a data change,
+    /// DECLARE, SET, IF, WHILE, BEGIN ... END, PRINT, THROW or RAISERROR. A SELECT ... INTO a permanent table
+    /// counts as other. A section without labels is never taken to change nothing.
     /// </summary>
     public static class FixStatements
     {
@@ -36,6 +38,15 @@ namespace Viper.Scripts.LegacyMigration.Fixes
             var executes = new ExecuteVisitor();
             script.Accept(executes);
             if (executes.Found)
+            {
+                return null;
+            }
+
+            // A statement such as TRUNCATE TABLE, ALTER TABLE or SELECT ... INTO a permanent table changes the
+            // database even when its row count is 0, so a section with one is never taken to change nothing.
+            var unlisted = new UnlistedStatementVisitor();
+            script.Accept(unlisted);
+            if (unlisted.Found)
             {
                 return null;
             }
@@ -193,6 +204,29 @@ namespace Viper.Scripts.LegacyMigration.Fixes
             public bool Found { get; private set; }
 
             public override void Visit(ExecuteSpecification node) => Found = true;
+        }
+
+        /// <summary>
+        /// Finds a statement outside the ones whose changes the row counts show, at any depth. A SELECT ...
+        /// INTO counts as outside unless it creates a temp table.
+        /// </summary>
+        private sealed class UnlistedStatementVisitor : TSqlFragmentVisitor
+        {
+            public bool Found { get; private set; }
+
+            public override void Visit(TSqlStatement node)
+            {
+                if (node is SelectStatement { Into: { } into } && !into.BaseIdentifier.Value.StartsWith('#'))
+                {
+                    Found = true;
+                }
+                else if (node is not (SelectStatement or DataModificationStatement or DeclareVariableStatement
+                    or DeclareTableVariableStatement or SetVariableStatement or PredicateSetStatement or IfStatement
+                    or WhileStatement or BeginEndBlockStatement or PrintStatement or ThrowStatement or RaiseErrorStatement))
+                {
+                    Found = true;
+                }
+            }
         }
     }
 }

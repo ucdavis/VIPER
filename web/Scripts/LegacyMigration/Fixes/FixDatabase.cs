@@ -43,7 +43,7 @@ namespace Viper.Scripts.LegacyMigration.Fixes
     }
 
     /// <summary>
-    /// A connection opened for writing. XACT_ABORT is on, so any error ends the transaction.
+    /// A connection opened for writing. XACT_ABORT is on, so any error ends the transaction. NOCOUNT is off.
     /// </summary>
     public sealed class FixDatabase : IFixDatabase
     {
@@ -64,7 +64,10 @@ namespace Viper.Scripts.LegacyMigration.Fixes
             try
             {
                 conn.Open();
-                using var cmd = new SqlCommand("SET XACT_ABORT ON", conn);
+                // Turns NOCOUNT off even where the server's user options setting turns it on for every session.
+                // The runner compares row counts between the dry run and the commit, and with no counts that
+                // check passes without comparing anything.
+                using var cmd = new SqlCommand("SET XACT_ABORT ON; SET NOCOUNT OFF;", conn);
                 cmd.ExecuteNonQuery();
                 return new FixDatabase(conn);
             }
