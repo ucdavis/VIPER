@@ -195,7 +195,12 @@ async function postForBlob(
     const token = userStore.userInfo.token || ""
     addHeader(options, "X-CSRF-TOKEN", token)
 
-    const response = await fetch(url, options)
+    // A transport failure (offline, DNS, CORS) rejects before any response - unlike a non-ok
+    // response below, nothing else here reports it.
+    const response = await fetch(url, options).catch((error: unknown) => {
+        errorHandler.handleError(String(error))
+        throw error
+    })
 
     if (!response.ok) {
         let message = ""
