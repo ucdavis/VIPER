@@ -34,4 +34,11 @@ public static class ReportLimits
     public const int MaxFailures = 500;
     public const int DefaultFailureDays = 30;
     public const int MaxFailureDays = 365;
+
+    /// <summary>
+    /// How long the run log keeps a row before the nightly purge removes it: longer than
+    /// <see cref="MaxFailureDays"/> so the problems page's widest window is never missing rows
+    /// the purge hasn't gotten to yet.
+    /// </summary>
+    public const int RunLogRetentionDays = 400;
 }
