@@ -140,29 +140,32 @@ export function useReportAdminEdit(reportId: MaybeRefOrGetter<number | null>) {
         // edited by replacing just that property on the same form object, which an identity
         // check against submitted would miss.
         const submittedSnapshot = JSON.stringify(submitted)
-        const outcome = await reportAdminService.save(definition.value?.id ?? null, toRequest(submitted))
-        saving.value = false
-        if (generation !== loadId) {
-            return
-        }
-        if (outcome.definition === null) {
-            errors.value = outcome.errors
-            conflict.value = outcome.conflict
-            return
-        }
-        definition.value = outcome.definition
-        if (JSON.stringify(form.value) === submittedSnapshot) {
-            // Nothing changed while the save was in flight: take the server's saved copy as is.
-            form.value = toForm(outcome.definition.report)
-            setInitialState()
-        } else {
-            // The admin kept editing during the save; keep those edits, but still take the new
-            // concurrency stamp, or the very next save would be rejected as a conflict with itself.
-            form.value = { ...form.value, lastModifiedOn: outcome.definition.report.lastModifiedOn }
-        }
-        await announce(wasNew ? "Report created." : "Report saved.")
-        if (wasNew) {
-            await router.replace({ name: "ReportAdminEdit", params: { id: String(outcome.definition.id) } })
+        try {
+            const outcome = await reportAdminService.save(definition.value?.id ?? null, toRequest(submitted))
+            if (generation !== loadId) {
+                return
+            }
+            if (outcome.definition === null) {
+                errors.value = outcome.errors
+                conflict.value = outcome.conflict
+                return
+            }
+            definition.value = outcome.definition
+            if (JSON.stringify(form.value) === submittedSnapshot) {
+                // Nothing changed while the save was in flight: take the server's saved copy as is.
+                form.value = toForm(outcome.definition.report)
+                setInitialState()
+            } else {
+                // The admin kept editing during the save; keep those edits, but still take the new
+                // concurrency stamp, or the very next save would be rejected as a conflict with itself.
+                form.value = { ...form.value, lastModifiedOn: outcome.definition.report.lastModifiedOn }
+            }
+            await announce(wasNew ? "Report created." : "Report saved.")
+            if (wasNew) {
+                await router.replace({ name: "ReportAdminEdit", params: { id: String(outcome.definition.id) } })
+            }
+        } finally {
+            saving.value = false
         }
     }
 

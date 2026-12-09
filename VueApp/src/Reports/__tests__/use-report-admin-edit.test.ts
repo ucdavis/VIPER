@@ -345,6 +345,24 @@ describe("report edit state - saving", () => {
         expect(state.form.value.title).toBe("Only the first save ran")
     })
 
+    it("releases saving when the save throws, so a later save isn't blocked forever", async () => {
+        expect.hasAssertions()
+        const state = await edit()
+        service.save.mockRejectedValueOnce(new Error("network error"))
+
+        await expect(state.save()).rejects.toThrow("network error")
+        expect(state.saving.value).toBeFalsy()
+
+        service.save.mockResolvedValueOnce({
+            definition: { ...saved, report: { ...rosterReport, title: "Saved after the earlier throw" } },
+            errors: [],
+            conflict: false,
+        })
+        await state.save()
+
+        expect(state.form.value.title).toBe("Saved after the earlier throw")
+    })
+
     it("shows the server's messages and whether someone else saved first", async () => {
         expect.hasAssertions()
         const state = await edit()
