@@ -47,20 +47,21 @@ function ordinalIgnoreCaseEquals(a: string, b: string): boolean {
  * Checked, character by character, against a real .NET runtime's StringComparer.OrdinalIgnoreCase:
  * for ordinary letters across Latin-1, Greek, Cyrillic and Armenian (confirmed, among others, for
  * both the micro sign "µ" / Greek "Μ"/"μ" and the Greek "Π"/"π" pairs), JavaScript's toUpperCase()
- * agrees with .NET's ordinal comparison. Only a small, specific set of characters are known to
- * diverge: the Turkish dotless "ı", which JavaScript folds to the ASCII "I" but .NET's ordinal
- * comparison does not, and the long "ſ", which JavaScript folds to "S" but .NET does not. Add a
- * character here only once a divergence like that is confirmed against a real .NET runtime, the
- * same way these two were; don't add one on a guess.
+ * agrees with .NET's ordinal comparison. That holds even where toUpperCase() expands a character
+ * into several: it's compared below as a whole string, not restricted to a single character, so
+ * two differently precomposed Greek letters with an iota subscript, "ᾀ" and "ᾈ", both expanding to
+ * the same two characters "ἈΙ", is exactly the signal that .NET treats them as a case pair too —
+ * the same way German "ß" expanding to "SS" doesn't happen to collide with any other letter's own
+ * expansion, so it only ever matches itself. Only a small, specific set of characters are known to
+ * diverge outright: the Turkish dotless "ı", which JavaScript folds to the ASCII "I" but .NET's
+ * ordinal comparison does not, and the long "ſ", which JavaScript folds to "S" but .NET does not.
+ * Add a character here only once a divergence like that is confirmed against a real .NET runtime,
+ * the same way these two were; don't add one on a guess.
  */
 const CHARACTERS_WHERE_JAVASCRIPT_AND_DOTNET_DIVERGE = new Set(["ı", "ſ"])
 
 function canonicalFold(ch: string): string {
-    if (CHARACTERS_WHERE_JAVASCRIPT_AND_DOTNET_DIVERGE.has(ch)) {
-        return ch
-    }
-    const upper = ch.toUpperCase()
-    return Array.from(upper).length === 1 ? upper : ch
+    return CHARACTERS_WHERE_JAVASCRIPT_AND_DOTNET_DIVERGE.has(ch) ? ch : ch.toUpperCase()
 }
 
 /**

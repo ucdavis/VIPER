@@ -194,6 +194,19 @@ describe("request and query", () => {
 
         expect(initialValues([greekPi], { Dept: "aΠ" })).toStrictEqual({ Dept: ["aΠ"] })
     })
+
+    it("stays ambiguous between two Greek letters whose case fold expands to the same several characters", () => {
+        expect.hasAssertions()
+        const greekIotaSubscript = {
+            ...deptParameter,
+            choices: [
+                { value: "Aᾀ", label: "A, lowercase alpha with iota subscript" },
+                { value: "Aᾈ", label: "A, capital alpha with iota adscript" },
+            ],
+        }
+
+        expect(initialValues([greekIotaSubscript], { Dept: "aᾀ" })).toStrictEqual({ Dept: ["aᾀ"] })
+    })
 })
 
 describe("empty values", () => {
