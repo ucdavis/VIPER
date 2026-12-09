@@ -46,22 +46,40 @@ function ordinalIgnoreCaseEquals(a: string, b: string): boolean {
 /**
  * Checked, character by character, against a real .NET runtime's StringComparer.OrdinalIgnoreCase:
  * for ordinary letters across Latin-1, Greek, Cyrillic and Armenian (confirmed, among others, for
- * both the micro sign "µ" / Greek "Μ"/"μ" and the Greek "Π"/"π" pairs), JavaScript's toUpperCase()
- * agrees with .NET's ordinal comparison. That holds even where toUpperCase() expands a character
- * into several: it's compared below as a whole string, not restricted to a single character, so
- * two differently precomposed Greek letters with an iota subscript, "ᾀ" and "ᾈ", both expanding to
- * the same two characters "ἈΙ", is exactly the signal that .NET treats them as a case pair too —
- * the same way German "ß" expanding to "SS" doesn't happen to collide with any other letter's own
- * expansion, so it only ever matches itself. Only a small, specific set of characters are known to
- * diverge outright: the Turkish dotless "ı", which JavaScript folds to the ASCII "I" but .NET's
- * ordinal comparison does not, and the long "ſ", which JavaScript folds to "S" but .NET does not.
- * Add a character here only once a divergence like that is confirmed against a real .NET runtime,
- * the same way these two were; don't add one on a guess.
+ * both the micro sign "µ" / Greek "Μ"/"μ" and the Greek "Π"/"π" pairs) that each uppercase to a
+ * single character, JavaScript's toUpperCase() agrees with .NET's ordinal comparison. Only a
+ * small, specific set of such single-character folds are known to diverge outright: the Turkish
+ * dotless "ı", which JavaScript folds to the ASCII "I" but .NET's ordinal comparison does not, and
+ * the long "ſ", which JavaScript folds to "S" but .NET does not. Add a character here only once a
+ * divergence like that is confirmed against a real .NET runtime, the same way these two were;
+ * don't add one on a guess.
  */
 const CHARACTERS_WHERE_JAVASCRIPT_AND_DOTNET_DIVERGE = new Set(["ı", "ſ"])
 
+/**
+ * Equivalence classes for a character whose own uppercase fold expands to more than one
+ * character, each confirmed individually against a real .NET runtime; a shared expansion under
+ * JavaScript's toUpperCase() is NOT by itself reliable evidence that .NET's ordinal comparison
+ * treats two such characters as equal. "ᾀ" (Greek lowercase alpha with iota subscript) and its
+ * capital "ᾈ" both expand to "ἈΙ" and ARE confirmed equal under .NET, but "ﬅ" (the "st" ligature
+ * with a long s) and "ﬆ" (the plain "st" ligature) both expand to "ST" and are confirmed DISTINCT
+ * under .NET, the same way German "ß" expands to "SS" and matches nothing else either. A
+ * multi-character expansion missing from this map is simply left unfolded by canonicalFold.
+ */
+const VERIFIED_MULTI_CHARACTER_EXPANSION_FOLDS = new Map<string, string>([
+    ["ᾀ", "ᾈ"],
+    ["ᾈ", "ᾈ"],
+])
+
 function canonicalFold(ch: string): string {
-    return CHARACTERS_WHERE_JAVASCRIPT_AND_DOTNET_DIVERGE.has(ch) ? ch : ch.toUpperCase()
+    if (CHARACTERS_WHERE_JAVASCRIPT_AND_DOTNET_DIVERGE.has(ch)) {
+        return ch
+    }
+    const upper = ch.toUpperCase()
+    if (Array.from(upper).length === 1) {
+        return upper
+    }
+    return VERIFIED_MULTI_CHARACTER_EXPANSION_FOLDS.get(ch) ?? ch
 }
 
 /**
