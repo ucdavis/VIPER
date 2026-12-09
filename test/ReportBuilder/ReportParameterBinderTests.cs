@@ -162,6 +162,22 @@ public sealed class ReportParameterBinderTests
     }
 
     [Fact]
+    public void Choice_LambdaWithStrokeIsNotFoldedToItsCapital()
+    {
+        // Confirms, on the actual .NET runtime, the case-folding assumption the frontend's
+        // denylist of client/server divergences relies on (report-builder-query.ts): Node's
+        // Unicode tables fold the small Latin letter lambda with stroke "ƛ" (U+019B) to its
+        // capital "Ƛ" (U+A7DC), but .NET's OrdinalIgnoreCase does not.
+        var choices = new Dictionary<string, IReadOnlyList<ReportChoice>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Dept"] = [new ReportChoice { Value = "Ƛ", Label = "Lambda with stroke, capital" }],
+        };
+
+        Assert.Equal(["Dept has a value that isn't one of its choices."],
+            Bind(Parameter("Dept", ReportParameterType.Choice), Input(("Dept", ["ƛ"])), choices).Errors);
+    }
+
+    [Fact]
     public void Choice_PaddingIsPartOfTheOfferedValue()
     {
         var padded = new Dictionary<string, IReadOnlyList<ReportChoice>>(StringComparer.OrdinalIgnoreCase)
