@@ -262,7 +262,7 @@ public class EisDataService : IEisDataService
                 // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
                 _ppsContext.PsCompensationVs.AsNoTracking().Where(comp => comp.CompRatecd != null),
                 job => new { job.Emplid, job.EmplRcd, job.Effdt, job.Effseq },
-                comp => new { Emplid = (string?)comp.Emplid, EmplRcd = (decimal?)comp.EmplRcd, Effdt = (DateTime?)comp.Effdt, Effseq = (decimal?)comp.Effseq },
+                comp => new { comp.Emplid, EmplRcd = (decimal?)comp.EmplRcd, Effdt = (DateTime?)comp.Effdt, Effseq = (decimal?)comp.Effseq },
                 (job, comp) => comp.CompRatecd.Trim())
             .Distinct()
             .ToListAsync(ct);
