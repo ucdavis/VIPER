@@ -12,10 +12,16 @@
         <span class="sr-only">Loading the Person Collector</span>
     </div>
     <StatusBanner
-        v-else-if="form === null"
+        v-else-if="form === null && formPermissionDenied"
         type="error"
     >
         The Person Collector could not be loaded. It needs the SVMSecure.Personnel.PersonCollector permission.
+    </StatusBanner>
+    <StatusBanner
+        v-else-if="form === null"
+        type="error"
+    >
+        The Person Collector could not be loaded. Reload the page to try again.
     </StatusBanner>
     <div
         v-else
@@ -107,6 +113,7 @@ import type {
 const RELOAD_DELAY_MS = 500
 
 const form = ref<PersonCollectorForm | null | undefined>(undefined)
+const formPermissionDenied = ref(false)
 const request = ref<PersonCollectorRequest>(emptyRequest())
 const result = ref<PersonCollectorResult | null>(null)
 const loading = ref(false)
@@ -151,7 +158,9 @@ function exportExcel(): Promise<void> {
 }
 
 onMounted(async () => {
-    form.value = await personCollectorService.getForm()
+    const loaded = await personCollectorService.getForm()
+    form.value = loaded.form
+    formPermissionDenied.value = loaded.permissionDenied
 })
 </script>
 

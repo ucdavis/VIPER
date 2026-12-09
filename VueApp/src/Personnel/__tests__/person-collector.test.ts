@@ -1,4 +1,4 @@
-import { flushPromises, mount } from "@vue/test-utils"
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils"
 import { Notify, QInput, QSelect, QToggle, Quasar } from "quasar"
 import { createMemoryHistory, createRouter } from "vue-router"
 import PersonCollectorChoices from "../components/PersonCollectorChoices.vue"
@@ -27,6 +27,10 @@ vi.mock("../services/person-collector-service", () => ({
         exportExcel: vi.fn<(...args: unknown[]) => unknown>(),
     },
 }))
+
+// A menu left open (e.g. from showPopup()) stays portaled onto document.body, so a later test's
+// own document.body query could match a leftover from an earlier test instead of its own wrapper.
+enableAutoUnmount(afterEach)
 
 const RELOAD_WAIT_MS = 600
 
@@ -88,7 +92,7 @@ function setUp() {
     onTestFinished(() => {
         vi.useRealTimers()
     })
-    vi.mocked(personCollectorService.getForm).mockResolvedValue(form)
+    vi.mocked(personCollectorService.getForm).mockResolvedValue({ form, permissionDenied: false })
     vi.mocked(personCollectorService.getResults).mockResolvedValue(result(false))
 }
 
@@ -152,15 +156,25 @@ describe("personCollector.vue", () => {
     it("says when the form or the lists can't be loaded", async () => {
         expect.hasAssertions()
         setUp()
-        vi.mocked(personCollectorService.getForm).mockResolvedValueOnce(null)
+        vi.mocked(personCollectorService.getForm).mockResolvedValueOnce({ form: null, permissionDenied: false })
         const noForm = await mountPage()
         vi.mocked(personCollectorService.getResults).mockResolvedValue(null)
         const wrapper = await mountPage()
 
         await choose(wrapper, { staffMsp: true })
 
-        expect(noForm.text()).toContain("could not be loaded")
+        expect(noForm.text()).toContain("Reload the page to try again")
         expect(wrapper.text()).toContain("The lists could not be loaded")
+    })
+
+    it("says the permission is missing only when the form request was denied for that reason", async () => {
+        expect.hasAssertions()
+        setUp()
+        vi.mocked(personCollectorService.getForm).mockResolvedValueOnce({ form: null, permissionDenied: true })
+
+        const wrapper = await mountPage()
+
+        expect(wrapper.text()).toContain("SVMSecure.Personnel.PersonCollector permission")
     })
 })
 

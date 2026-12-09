@@ -36,6 +36,8 @@
         input-debounce="0"
         label="Find an employee by name or ID"
         outlined
+        dense
+        options-dense
         class="eis-person-select"
         @filter="onFilter"
         @update:model-value="open"

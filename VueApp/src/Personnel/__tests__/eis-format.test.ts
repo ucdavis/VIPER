@@ -1,9 +1,9 @@
 import {
     describeAppointment,
     filterPeople,
-    formatDecimal,
     formatEisDate,
     formatEndDate,
+    formatHistoryPercent,
     formatHours,
     formatMoney,
     formatPercent,
@@ -48,15 +48,21 @@ describe("eis-format", () => {
         expect.hasAssertions()
         expect(formatMoney(1234.5)).toBe("1,234.50")
         expect(formatMoney(null)).toBe("")
-        expect(formatPercent(75)).toBe("75.00")
+        expect(formatPercent(75)).toBe("75.00%")
+        expect(formatPercent(null)).toBe("")
     })
 
-    it("formats hours and plain decimals", () => {
+    it("scales an appointment-history percent from a 0-1 fraction to a percentage", () => {
+        expect.hasAssertions()
+        expect(formatHistoryPercent(1)).toBe("100.00%")
+        expect(formatHistoryPercent(0.5)).toBe("50.00%")
+        expect(formatHistoryPercent(null)).toBe("")
+    })
+
+    it("formats hours", () => {
         expect.hasAssertions()
         expect(formatHours(120.5)).toBe("120.50 hrs")
         expect(formatHours(null)).toBe("")
-        expect(formatDecimal(0.5)).toBe("0.5")
-        expect(formatDecimal(null)).toBe("")
     })
 
     it("shows service credit in months and years", () => {

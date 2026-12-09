@@ -34,14 +34,19 @@ function formatMoney(value: number | null): string {
     return value === null ? "" : moneyFormat.format(value)
 }
 
-/** A distribution percent with two decimals, as the legacy page showed it; null becomes "". */
+/** A distribution percent with two decimals and a percent sign, as DIST_PERCENT stores it (0-100); null becomes "". */
 function formatPercent(value: number | null): string {
-    return formatMoney(value)
+    return value === null ? "" : `${moneyFormat.format(value)}%`
 }
 
-/** A percent or step as the system stores it, without trailing zeros; null becomes "". */
-function formatDecimal(value: number | null): string {
-    return value === null ? "" : decimalFormat.format(value)
+const FRACTION_TO_PERCENT = 100
+
+/**
+ * An appointment-history percent, as UCPath and PPS store it: a 0-1 fraction of a full
+ * appointment, unlike the distribution's DIST_PERCENT (already 0-100).
+ */
+function formatHistoryPercent(value: number | null): string {
+    return value === null ? "" : formatPercent(value * FRACTION_TO_PERCENT)
 }
 
 /** Leave balances in hours: "120.50 hrs". */
@@ -85,9 +90,9 @@ function filterPeople(people: EisPersonOption[], search: string): EisPersonOptio
 export {
     describeAppointment,
     filterPeople,
-    formatDecimal,
     formatEisDate,
     formatEndDate,
+    formatHistoryPercent,
     formatHours,
     formatMoney,
     formatPercent,

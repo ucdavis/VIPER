@@ -18,7 +18,7 @@
                     name="check"
                     color="positive"
                     size="sm"
-                    :style="category.applies ? undefined : { visibility: 'hidden' }"
+                    :class="{ invisible: !category.applies }"
                     aria-hidden="true"
                 />
                 <span :class="{ 'text-weight-medium': category.applies }">{{ category.label }}</span>

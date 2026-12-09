@@ -1,4 +1,4 @@
-import { flushPromises, mount } from "@vue/test-utils"
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils"
 import { Quasar } from "quasar"
 import EisAcademics from "../pages/EisAcademics.vue"
 import EisAppointmentCategory from "../pages/EisAppointmentCategory.vue"
@@ -25,6 +25,14 @@ vi.mock("../services/eis-service", () => ({
         setFlag: vi.fn<(...args: unknown[]) => unknown>(),
     },
 }))
+const mockShowStatusNotification = vi.fn<(message: string) => void>()
+vi.mock("@/composables/status-notification", () => ({
+    showStatusNotification: (message: string) => mockShowStatusNotification(message),
+}))
+
+// A wrapper left mounted keeps watching the shared mocked route and would take a later test's
+// one-shot mock response; in the app, leaving a page unmounts it.
+enableAutoUnmount(afterEach)
 
 const academics: EisAcademicsData = {
     hasMivAccount: true,
@@ -147,7 +155,7 @@ describe("eisAppointmentCategory.vue", () => {
         expect(eisService.setFlag).toHaveBeenCalledWith(EMPLOYEE_ID, 4, true)
         expect(wrapper.find('[role="checkbox"]').attributes("aria-checked")).toBe("true")
         expect(wrapper.text()).not.toContain("Only EIS administrators")
-        expect(document.body.textContent).toContain("Category updated.")
+        expect(mockShowStatusNotification).toHaveBeenCalledWith("Category updated.")
     })
 
     it("ignores a save that finishes after the user has moved to another employee", async () => {
@@ -208,6 +216,25 @@ describe("eisAppointmentCategory.vue", () => {
         await flushPromises()
 
         expect(wrapper.find('[role="checkbox"]').attributes("aria-checked")).toBe("true")
+    })
+
+    it("ignores a save that finishes after the user has left this tab", async () => {
+        expect.hasAssertions()
+        vi.mocked(eisService.getCategories).mockResolvedValue(categories(true))
+        const save: { finish?: (updated: EisAppointmentCategories | null) => void } = {}
+        vi.mocked(eisService.setFlag).mockReturnValue(
+            new Promise((resolve) => {
+                save.finish = resolve
+            }),
+        )
+        const wrapper = await mountTab(EisAppointmentCategory)
+        await wrapper.find('[role="checkbox"]').trigger("click")
+
+        wrapper.unmount()
+        save.finish?.(categories(true, true))
+        await flushPromises()
+
+        expect(mockShowStatusNotification).not.toHaveBeenCalled()
     })
 
     it("says when a change fails or the categories could not be loaded", async () => {

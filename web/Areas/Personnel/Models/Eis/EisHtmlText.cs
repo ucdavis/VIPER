@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 
@@ -13,6 +14,17 @@ public static partial class EisHtmlText
 {
     private static readonly string[] ItemTags = ["p", "li"];
 
+    /// <summary>
+    /// Block-level and line-break tags: HtmlAgilityPack's InnerText runs their text together with
+    /// no separator (<c>&lt;p&gt;Board&lt;/p&gt;&lt;p&gt;License&lt;/p&gt;</c> and
+    /// <c>Board&lt;br&gt;License</c> both become "BoardLicense"), unlike inline tags such as
+    /// <c>b</c>, which should stay joined (<c>Vet&lt;b&gt;erinary&lt;/b&gt;</c> is "Veterinary").
+    /// </summary>
+    private static readonly HashSet<string> BlockTags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "p", "li", "div", "ul", "ol", "br", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "table", "blockquote", "hr",
+    };
+
     /// <summary>The text of <paramref name="html"/>, entities decoded and whitespace collapsed; null when blank.</summary>
     public static string? ToText(string? html)
     {
@@ -23,12 +35,13 @@ public static partial class EisHtmlText
 
         var document = new HtmlDocument();
         document.LoadHtml(html);
-        return Clean(document.DocumentNode.InnerText);
+        return Clean(ExtractText(document.DocumentNode));
     }
 
     /// <summary>
-    /// The paragraphs or list items of <paramref name="html"/> as separate texts, or the whole
-    /// text as one item when it has neither. The legacy page turned each paragraph into a bullet.
+    /// The paragraphs or list items of <paramref name="html"/> as separate texts, with any text
+    /// outside them kept as its own item in document order; or the whole text as one item when it
+    /// has none of either. The legacy page turned each paragraph into a bullet.
     /// </summary>
     public static IReadOnlyList<string> ToItems(string? html)
     {
@@ -39,20 +52,87 @@ public static partial class EisHtmlText
 
         var document = new HtmlDocument();
         document.LoadHtml(html);
-        List<string> items = document.DocumentNode
-            .Descendants()
-            .Where(node => ItemTags.Contains(node.Name, StringComparer.OrdinalIgnoreCase)
-                && !node.Ancestors().Any(ancestor => ItemTags.Contains(ancestor.Name, StringComparer.OrdinalIgnoreCase)))
-            .Select(node => Clean(node.InnerText))
-            .OfType<string>()
-            .ToList();
-        if (items.Count > 0)
+
+        List<string> items = [];
+        StringBuilder outsideText = new();
+
+        void FlushOutsideText()
         {
-            return items;
+            if (Clean(outsideText.ToString()) is { } text)
+            {
+                items.Add(text);
+            }
+            outsideText.Clear();
         }
 
-        string? text = Clean(document.DocumentNode.InnerText);
-        return text is null ? [] : [text];
+        // A node nested inside another item (a <p> inside a <li>, say) is already part of that
+        // ancestor's own extracted text, so it must not also be walked as a second, separate item.
+        void Walk(HtmlNode node)
+        {
+            foreach (HtmlNode child in node.ChildNodes)
+            {
+                if (child.NodeType == HtmlNodeType.Element && ItemTags.Contains(child.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    FlushOutsideText();
+                    if (Clean(ExtractText(child)) is { } text)
+                    {
+                        items.Add(text);
+                    }
+                }
+                else if (child.NodeType == HtmlNodeType.Text)
+                {
+                    outsideText.Append(child.InnerText);
+                }
+                else if (child.NodeType == HtmlNodeType.Element)
+                {
+                    if (BlockTags.Contains(child.Name))
+                    {
+                        outsideText.Append(' ');
+                    }
+                    Walk(child);
+                }
+            }
+        }
+
+        Walk(document.DocumentNode);
+        FlushOutsideText();
+        return items;
+    }
+
+    /// <summary>
+    /// <paramref name="node"/>'s text, with a separator inserted at each child's block or
+    /// line-break boundary so adjacent block content can't run together; inline elements stay
+    /// joined to the text around them.
+    /// </summary>
+    private static string ExtractText(HtmlNode node)
+    {
+        StringBuilder builder = new();
+        AppendText(node, builder);
+        return builder.ToString();
+    }
+
+    private static void AppendText(HtmlNode node, StringBuilder builder)
+    {
+        foreach (HtmlNode child in node.ChildNodes)
+        {
+            if (child.NodeType == HtmlNodeType.Text)
+            {
+                builder.Append(child.InnerText);
+            }
+            else if (child.NodeType == HtmlNodeType.Element)
+            {
+                bool isBlock = BlockTags.Contains(child.Name);
+                if (isBlock)
+                {
+                    builder.Append(' ');
+                }
+                AppendText(child, builder);
+                if (isBlock)
+                {
+                    builder.Append(' ');
+                }
+            }
+        }
     }
 
     private static string? Clean(string text)

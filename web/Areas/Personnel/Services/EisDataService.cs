@@ -96,12 +96,14 @@ public class EisDataService : IEisDataService
     private readonly AcademicPersonnelContext _context;
     private readonly AAUDContext _aaudContext;
     private readonly MPVoteContext _mpVoteContext;
+    private readonly PPSContext _ppsContext;
 
-    public EisDataService(AcademicPersonnelContext context, AAUDContext aaudContext, MPVoteContext mpVoteContext)
+    public EisDataService(AcademicPersonnelContext context, AAUDContext aaudContext, MPVoteContext mpVoteContext, PPSContext ppsContext)
     {
         _context = context;
         _aaudContext = aaudContext;
         _mpVoteContext = mpVoteContext;
+        _ppsContext = ppsContext;
     }
 
     public async Task<IReadOnlyList<EisPersonRow>> GetPeopleAsync(CancellationToken ct)
@@ -181,15 +183,19 @@ public class EisDataService : IEisDataService
 
     public async Task<IReadOnlyList<EisStipendRow>> GetStipendsAsync(string employeeId, CancellationToken ct)
     {
-        SqlParameter id = Id(employeeId);
-        return await Query<EisStipendRow>(
-            $"""
-            SELECT EFFDT, EARNINGS_END_DT, ERNCD, OTH_PAY, ADDL_PAY_FREQUENCY
-            FROM PPS.dbo.vw_stipends
-            WHERE EMPLID = {id}
-            ORDER BY EFFDT
-            """,
-            ct);
+        return await _ppsContext.VwStipends
+            .AsNoTracking()
+            .Where(stipend => stipend.Emplid == employeeId)
+            .OrderBy(stipend => stipend.Effdt)
+            .Select(stipend => new EisStipendRow
+            {
+                EffectiveDate = stipend.Effdt,
+                EndDate = stipend.EarningsEndDt,
+                EarningsCode = stipend.Erncd,
+                Pay = stipend.OthPay,
+                PayFrequency = stipend.AddlPayFrequency,
+            })
+            .ToListAsync(ct);
     }
 
     public async Task<IReadOnlyList<EisHistoryRow>> GetHistoryAsync(string employeeId, CancellationToken ct)
@@ -228,36 +234,39 @@ public class EisDataService : IEisDataService
     {
         // The legacy category procedures each tested one condition over this view; computing
         // the conditions here lets one query answer all of them.
-        SqlParameter id = Id(employeeId);
-        return await Query<EisJobRow>(
-            $"""
-            SELECT CAST(LTRIM(RTRIM(JOBCODE)) AS varchar(10)) AS JobCode,
-                CAST(LTRIM(RTRIM(JOBGROUP)) AS varchar(10)) AS JobGroup,
-                CAST(CASE WHEN EFFDT <= GETDATE() AND (EXPECTED_END_DATE IS NULL OR EXPECTED_END_DATE >= GETDATE()) THEN 1 ELSE 0 END AS bit) AS IsCurrent,
-                CAST(CASE WHEN ANNUAL_RT > 0 THEN 1 ELSE 0 END AS bit) AS IsPaid,
-                CAST(CASE WHEN ANNUAL_RT = 0 THEN 1 ELSE 0 END AS bit) AS IsWithoutSalary,
-                CAST(CASE WHEN EFF_DATE_ACTIVE = 1 THEN 1 ELSE 0 END AS bit) AS IsActive,
-                CAST(JOBCODE_DESC AS varchar(100)) AS Description
-            FROM PPS.dbo.vw_PersonJobPosition
-            WHERE EMPLID = {id}
-            """,
-            ct);
+        DateTime now = DateTime.Now;
+        return await _ppsContext.VwPersonJobPositions
+            .AsNoTracking()
+            .Where(job => job.Emplid == employeeId)
+            .Select(job => new EisJobRow
+            {
+                JobCode = job.Jobcode == null ? null : job.Jobcode.Trim(),
+                JobGroup = job.Jobgroup.Trim(),
+                IsCurrent = job.Effdt <= now && (job.ExpectedEndDate == null || job.ExpectedEndDate >= now),
+                IsPaid = job.AnnualRt > 0,
+                IsWithoutSalary = job.AnnualRt == 0,
+                IsActive = job.EffDateActive == 1,
+                Description = job.JobcodeDesc,
+            })
+            .ToListAsync(ct);
     }
 
     public async Task<IReadOnlyList<string>> GetRateCodesAsync(string employeeId, CancellationToken ct)
     {
-        SqlParameter id = Id(employeeId);
-        List<EisRateCodeRow> rows = await Query<EisRateCodeRow>(
-            $"""
-            SELECT DISTINCT CAST(LTRIM(RTRIM(comp.COMP_RATECD)) AS varchar(10)) AS RateCode
-            FROM PPS.dbo.vw_PersonJobPosition job
-                INNER JOIN PPS.dbo.PS_COMPENSATION_V comp
-                    ON comp.EMPLID = job.EMPLID AND comp.EMPL_RCD = job.EMPL_RCD
-                    AND comp.EFFDT = job.EFFDT AND comp.EFFSEQ = job.EFFSEQ
-            WHERE job.EMPLID = {id} AND job.EFF_DATE_ACTIVE = 1 AND comp.COMP_RATECD IS NOT NULL
-            """,
-            ct);
-        return [.. rows.Select(row => row.RateCode).OfType<string>()];
+        List<string> codes = await _ppsContext.VwPersonJobPositions
+            .AsNoTracking()
+            .Where(job => job.Emplid == employeeId && job.EffDateActive == 1)
+            .Join(
+                // PsCompensationV.CompRatecd is mapped non-null, but COMP_RATECD itself allows nulls;
+                // the raw SQL this replaces filtered them with the same IS NOT NULL check.
+                // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+                _ppsContext.PsCompensationVs.AsNoTracking().Where(comp => comp.CompRatecd != null),
+                job => new { job.Emplid, job.EmplRcd, job.Effdt, job.Effseq },
+                comp => new { Emplid = (string?)comp.Emplid, EmplRcd = (decimal?)comp.EmplRcd, Effdt = (DateTime?)comp.Effdt, Effseq = (decimal?)comp.Effseq },
+                (job, comp) => comp.CompRatecd.Trim())
+            .Distinct()
+            .ToListAsync(ct);
+        return codes;
     }
 
     public async Task<IReadOnlyList<int>> GetFlagCodesAsync(string employeeId, string academicYear, CancellationToken ct)

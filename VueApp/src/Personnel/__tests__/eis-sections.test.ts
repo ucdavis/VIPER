@@ -97,7 +97,9 @@ describe("eisAppointments.vue", () => {
             [
                 "Appt. 1 — PROF-AY (001100) — EXEMPT — VM: VME — 07/01/2020",
                 "INDEF",
+                "75.00%",
                 "75,000.00",
+                "100.00%",
                 "-2,000.00 (reduction)",
                 "Appointment total 100,000.00",
                 "Total annual: 106,000.00",
@@ -157,7 +159,7 @@ describe("eisHistory.vue", () => {
         const text = wrapper.text()
 
         expect(
-            ["PROF-AY (001100)", "150,000.00", "ASST PROF", "No leave data available.", "SABBATICAL"].filter(
+            ["PROF-AY (001100)", "100.00%", "150,000.00", "ASST PROF", "No leave data available.", "SABBATICAL"].filter(
                 (expected) => !text.includes(expected),
             ),
         ).toStrictEqual([])

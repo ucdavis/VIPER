@@ -58,7 +58,7 @@
                 <td class="text-center">{{ formatEisDate(entry.beginDate) }}</td>
                 <td class="text-center">{{ formatEisDate(entry.endDate) }}</td>
                 <td class="text-center">{{ entry.step }}</td>
-                <td class="text-center">{{ formatDecimal(entry.percent) }}</td>
+                <td class="text-center">{{ formatHistoryPercent(entry.percent) }}</td>
                 <td class="text-right">{{ formatMoney(entry.payRate) }}</td>
                 <td>{{ entry.comment }}</td>
             </tr>
@@ -67,7 +67,7 @@
 </template>
 
 <script setup lang="ts">
-import { formatDecimal, formatEisDate, formatMoney } from "../utils/eis-format"
+import { formatEisDate, formatHistoryPercent, formatMoney } from "../utils/eis-format"
 import type { EisHistoryEntry } from "../types/eis-types"
 
 /** One appointment history list, from UCPath or from the retired PPS system. */
