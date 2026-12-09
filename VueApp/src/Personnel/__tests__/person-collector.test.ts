@@ -92,7 +92,7 @@ function setUp() {
     onTestFinished(() => {
         vi.useRealTimers()
     })
-    vi.mocked(personCollectorService.getForm).mockResolvedValue(form)
+    vi.mocked(personCollectorService.getForm).mockResolvedValue({ form, permissionDenied: false })
     vi.mocked(personCollectorService.getResults).mockResolvedValue(result(false))
 }
 
@@ -156,15 +156,25 @@ describe("personCollector.vue", () => {
     it("says when the form or the lists can't be loaded", async () => {
         expect.hasAssertions()
         setUp()
-        vi.mocked(personCollectorService.getForm).mockResolvedValueOnce(null)
+        vi.mocked(personCollectorService.getForm).mockResolvedValueOnce({ form: null, permissionDenied: false })
         const noForm = await mountPage()
         vi.mocked(personCollectorService.getResults).mockResolvedValue(null)
         const wrapper = await mountPage()
 
         await choose(wrapper, { staffMsp: true })
 
-        expect(noForm.text()).toContain("could not be loaded")
+        expect(noForm.text()).toContain("Reload the page to try again")
         expect(wrapper.text()).toContain("The lists could not be loaded")
+    })
+
+    it("says the permission is missing only when the form request was denied for that reason", async () => {
+        expect.hasAssertions()
+        setUp()
+        vi.mocked(personCollectorService.getForm).mockResolvedValueOnce({ form: null, permissionDenied: true })
+
+        const wrapper = await mountPage()
+
+        expect(wrapper.text()).toContain("SVMSecure.Personnel.PersonCollector permission")
     })
 })
 

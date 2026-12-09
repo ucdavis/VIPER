@@ -27,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue"
+import { computed, onUnmounted, ref, watch } from "vue"
 import { useRoute } from "vue-router"
 import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
@@ -46,10 +46,15 @@ const employeeId = computed(() => String(route.params.employeeId ?? ""))
 const { data, loading, setData } = useEisSection((id) => eisService.getCategories(id))
 const saving = ref(false)
 const saveFailed = ref(false)
+let unmounted = false
 
 // A failed save belongs to the employee it was made for.
 watch(employeeId, () => {
     saveFailed.value = false
+})
+
+onUnmounted(() => {
+    unmounted = true
 })
 
 async function changeFlag(code: number, value: boolean) {
@@ -58,8 +63,9 @@ async function changeFlag(code: number, value: boolean) {
     saveFailed.value = false
     try {
         const updated = await eisService.setFlag(savedFor, code, value)
-        // The user may have moved to another employee while this saved; leave that page alone.
-        if (savedFor !== employeeId.value) {
+        // The user may have moved to another employee, or away from this tab, while this saved;
+        // leave the page (or instance) that replaced this one alone.
+        if (unmounted || savedFor !== employeeId.value) {
             return
         }
         if (updated === null) {

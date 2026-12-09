@@ -1,4 +1,4 @@
-import { downloadBlob, postForBlob, useFetch } from "@/composables/ViperFetch"
+import { downloadBlob, HTTP_STATUS, postForBlob, useFetch } from "@/composables/ViperFetch"
 import type {
     PersonCollectorForm,
     PersonCollectorRequest,
@@ -10,6 +10,7 @@ const baseUrl = `${import.meta.env.VITE_API_URL}personnel/person-collector`
 const DEFAULT_FILENAME = "PersonCollector.xlsx"
 
 type Response = Awaited<ReturnType<typeof get>>
+type FormLoad = { form: PersonCollectorForm | null; permissionDenied: boolean }
 
 /** The response's result, or null when the request failed or returned nothing. */
 function resultOf(r: Response): unknown {
@@ -19,9 +20,13 @@ function resultOf(r: Response): unknown {
     return r.result
 }
 
-/** The form's choices and which ID columns this user will see, or null when it can't be loaded. */
-async function getForm(): Promise<PersonCollectorForm | null> {
-    return resultOf(await get(`${baseUrl}/form`)) as PersonCollectorForm | null
+/**
+ * The form's choices and which ID columns this user will see, or null when it can't be loaded -
+ * distinguishing a permission failure from any other failure, so the page can tell them apart.
+ */
+async function getForm(): Promise<FormLoad> {
+    const r = await get(`${baseUrl}/form`)
+    return { form: resultOf(r) as PersonCollectorForm | null, permissionDenied: r.status === HTTP_STATUS.FORBIDDEN }
 }
 
 /** The lists for the chosen groups, or null when the request fails. */

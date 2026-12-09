@@ -17,6 +17,7 @@ vi.mock("@/composables/ViperFetch", () => ({
     }),
     postForBlob: (...args: unknown[]) => mockPostForBlob(...args),
     downloadBlob: (...args: unknown[]) => mockDownloadBlob(...args),
+    HTTP_STATUS: { FORBIDDEN: 403 },
 }))
 
 const request: PersonCollectorRequest = {
@@ -35,10 +36,13 @@ const request: PersonCollectorRequest = {
 describe("person collector API client", () => {
     it("loads the form and posts the request for results", async () => {
         expect.hasAssertions()
-        mockGet.mockResolvedValue({ success: true, result: { departments: [] } })
+        mockGet.mockResolvedValue({ success: true, result: { departments: [] }, status: 200 })
         mockPost.mockResolvedValue({ success: true, result: { sections: [] } })
 
-        await expect(personCollectorService.getForm()).resolves.toStrictEqual({ departments: [] })
+        await expect(personCollectorService.getForm()).resolves.toStrictEqual({
+            form: { departments: [] },
+            permissionDenied: false,
+        })
         await expect(personCollectorService.getResults(request)).resolves.toStrictEqual({ sections: [] })
 
         expect(String(mockGet.mock.calls[0]?.[0])).toMatch(/personnel\/person-collector\/form$/u)
@@ -47,11 +51,18 @@ describe("person collector API client", () => {
 
     it("returns null when a request fails or has no result", async () => {
         expect.hasAssertions()
-        mockGet.mockResolvedValue({ success: false, result: null })
+        mockGet.mockResolvedValue({ success: false, result: null, status: 500 })
         mockPost.mockResolvedValue({ success: true, result: undefined })
 
-        await expect(personCollectorService.getForm()).resolves.toBeNull()
+        await expect(personCollectorService.getForm()).resolves.toStrictEqual({ form: null, permissionDenied: false })
         await expect(personCollectorService.getResults(request)).resolves.toBeNull()
+    })
+
+    it("flags the form as unavailable due to a permission failure on a 403", async () => {
+        expect.hasAssertions()
+        mockGet.mockResolvedValue({ success: false, result: null, status: 403 })
+
+        await expect(personCollectorService.getForm()).resolves.toStrictEqual({ form: null, permissionDenied: true })
     })
 
     it("downloads the Excel export, falling back to a default filename", async () => {

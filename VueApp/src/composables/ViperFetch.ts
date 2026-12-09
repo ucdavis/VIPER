@@ -157,6 +157,7 @@ async function fetchWrapper(url: string, options: any = {}) {
             } else if (error instanceof AuthError) {
                 errorHandler.handleAuthError(error?.message, error.status)
                 errors = [error?.message || "Authentication error"]
+                httpStatus = error.status ?? null
             } else {
                 // String() matches what handleError's join() did with a non-string value.
                 errorHandler.handleError(String(error))
