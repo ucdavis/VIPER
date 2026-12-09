@@ -133,7 +133,7 @@ public class HarvestService : IHarvestService
                 foreach (var (record, preview) in harvestContext.CreatedRecords)
                 {
                     _auditService.AddHarvestRecordAudit(
-                        record.Id, termCode, preview.MothraId,
+                        record.Id, termCode, record.PersonId, preview.MothraId,
                         preview.CourseCode, preview.EffortType, preview.Hours, preview.Weeks);
                 }
                 harvestContext.CreatedRecords.Clear();
@@ -277,7 +277,7 @@ public class HarvestService : IHarvestService
                 foreach (var (record, preview) in harvestContext.CreatedRecords)
                 {
                     _auditService.AddHarvestRecordAudit(
-                        record.Id, termCode, preview.MothraId,
+                        record.Id, termCode, record.PersonId, preview.MothraId,
                         preview.CourseCode, preview.EffortType, preview.Hours, preview.Weeks);
                 }
                 harvestContext.CreatedRecords.Clear();
