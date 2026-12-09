@@ -207,6 +207,16 @@ describe("request and query", () => {
 
         expect(initialValues([greekIotaSubscript], { Dept: "aᾀ" })).toStrictEqual({ Dept: ["aᾀ"] })
     })
+
+    it("does not match two different ligatures by case just because they expand to the same letters", () => {
+        expect.hasAssertions()
+        const stLigature = {
+            ...deptParameter,
+            choices: [{ value: "ﬆ", label: "st ligature" }],
+        }
+
+        expect(initialValues([stLigature], { Dept: "ﬅ" })).toStrictEqual({ Dept: ["ﬅ"] })
+    })
 })
 
 describe("empty values", () => {
