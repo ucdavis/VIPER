@@ -1,4 +1,4 @@
-import { flushPromises, mount } from "@vue/test-utils"
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils"
 import { Notify, QInput, QSelect, QToggle, Quasar } from "quasar"
 import { createMemoryHistory, createRouter } from "vue-router"
 import PersonCollectorChoices from "../components/PersonCollectorChoices.vue"
@@ -27,6 +27,10 @@ vi.mock("../services/person-collector-service", () => ({
         exportExcel: vi.fn<(...args: unknown[]) => unknown>(),
     },
 }))
+
+// A menu left open (e.g. from showPopup()) stays portaled onto document.body, so a later test's
+// own document.body query could match a leftover from an earlier test instead of its own wrapper.
+enableAutoUnmount(afterEach)
 
 const RELOAD_WAIT_MS = 600
 

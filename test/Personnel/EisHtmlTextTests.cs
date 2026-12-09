@@ -26,6 +26,14 @@ public sealed class EisHtmlTextTests
             EisHtmlText.ToText("<p><b>AVMA</b>\r\n  &amp; ACVIM &lt;member&gt;</p>"));
     }
 
+    [Fact]
+    public void ToText_SeparatesAdjacentBlocksAndLineBreaksButKeepsInlineTextJoined()
+    {
+        Assert.Equal("Board License", EisHtmlText.ToText("<p>Board</p><p>License</p>"));
+        Assert.Equal("Board License", EisHtmlText.ToText("Board<br>License"));
+        Assert.Equal("Veterinary", EisHtmlText.ToText("Vet<b>erinary</b>"));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(" ")]
@@ -53,5 +61,17 @@ public sealed class EisHtmlTextTests
     public void ToItems_TextWithoutParagraphs_IsOneItem()
     {
         Assert.Equal(["Small animal surgery"], EisHtmlText.ToItems("Small animal <em>surgery</em>"));
+    }
+
+    [Fact]
+    public void ToItems_RetainsTextOutsideSelectedItemsInDocumentOrder()
+    {
+        Assert.Equal(["Virology", "Immunology"], EisHtmlText.ToItems("<div>Virology<p>Immunology</p></div>"));
+    }
+
+    [Fact]
+    public void ToItems_SeparatesAdjacentBlocksWithinAnItem()
+    {
+        Assert.Equal(["Board License"], EisHtmlText.ToItems("<li>Board<br>License</li>"));
     }
 }

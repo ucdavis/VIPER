@@ -38,6 +38,7 @@ export function useEisSection<T>(load: (employeeId: string) => Promise<T | null>
     function setData(value: T) {
         loadId += 1
         data.value = value
+        loading.value = false
     }
 
     return { data, loading, setData }

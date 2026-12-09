@@ -1,4 +1,4 @@
-import { flushPromises, mount } from "@vue/test-utils"
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils"
 import { Quasar } from "quasar"
 import EisAcademics from "../pages/EisAcademics.vue"
 import EisAppointmentCategory from "../pages/EisAppointmentCategory.vue"
@@ -25,6 +25,10 @@ vi.mock("../services/eis-service", () => ({
         setFlag: vi.fn<(...args: unknown[]) => unknown>(),
     },
 }))
+
+// A wrapper left mounted keeps watching the shared mocked route and would take a later test's
+// one-shot mock response; in the app, leaving a page unmounts it.
+enableAutoUnmount(afterEach)
 
 const academics: EisAcademicsData = {
     hasMivAccount: true,

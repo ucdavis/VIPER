@@ -40,13 +40,23 @@ public sealed class EisServiceTests
             .Returns([.. permissions.Select(permission => new TblPermission { Permission = permission })]);
     }
 
-    /// <summary>A superuser: HasPermission grants every name, but only SVMSecure.SU is assigned.</summary>
+    /// <summary>
+    /// A superuser: the SU role grants every EIS permission, as it does in RAPS, so HasPermission
+    /// matches like it does in production - by name against the effective permission list.
+    /// </summary>
     private void SignInAsSuperuser()
     {
+        TblPermission[] permissions =
+        [
+            new TblPermission { Permission = "SVMSecure.SU" },
+            new TblPermission { Permission = EisPermissions.View },
+            new TblPermission { Permission = EisPermissions.Admin },
+        ];
         _userHelper.GetCurrentUser().Returns(User());
-        _userHelper.HasPermission(Arg.Any<RAPSContext?>(), Arg.Any<AaudUser?>(), Arg.Any<string>()).Returns(true);
-        _userHelper.GetAllPermissions(Arg.Any<RAPSContext>(), Arg.Any<AaudUser>())
-            .Returns([new TblPermission { Permission = "SVMSecure.SU" }]);
+        _userHelper.GetAllPermissions(Arg.Any<RAPSContext>(), Arg.Any<AaudUser>()).Returns(permissions);
+        _userHelper.HasPermission(Arg.Any<RAPSContext?>(), Arg.Any<AaudUser?>(), Arg.Any<string>())
+            .Returns(callInfo => permissions.Any(permission =>
+                string.Equals(permission.Permission, callInfo.ArgAt<string>(2), StringComparison.OrdinalIgnoreCase)));
     }
 
     private void UnitHas(params EisPersonRow[] people)
