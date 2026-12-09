@@ -85,9 +85,10 @@ namespace Viper.Classes.Scheduler
             // default applies. Both C# links are pinned at today's
             // framework defaults on purpose: the host default already moved
             // once (5s to 30s in .NET 6) and a move either way would invert
-            // the ordering silently. Note this bounds how long a worker gets
-            // to return AFTER cancellation, so a long-running job's real
-            // lever is how fast it honors the token, not this 15s.
+            // the ordering silently. The 15s only delays Hangfire's abort
+            // signal; it does not stop a running job. The host's 30s is what
+            // bounds the wait, so a long-running job's real lever is how fast
+            // it honors its cancellation token.
             services.AddHangfireServer(options =>
                 options.ShutdownTimeout = TimeSpan.FromSeconds(15));
 
