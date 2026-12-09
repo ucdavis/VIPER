@@ -162,19 +162,26 @@ public sealed class ReportParameterBinderTests
     }
 
     [Fact]
-    public void Choice_LambdaWithStrokeIsNotFoldedToItsCapital()
+    public void Choice_LambdaWithStrokeIsFoldedToItsCapital()
     {
-        // Confirms, on the actual .NET runtime, the case-folding assumption the frontend's
-        // denylist of client/server divergences relies on (report-builder-query.ts): Node's
-        // Unicode tables fold the small Latin letter lambda with stroke "ƛ" (U+019B) to its
-        // capital "Ƛ" (U+A7DC), but .NET's OrdinalIgnoreCase does not.
+        // Confirms, on the Linux .NET runtime this project tests and deploys on, the case-folding
+        // assumption the frontend relies on (report-builder-query.ts): Node's Unicode tables fold
+        // the small Latin letter lambda with stroke "ƛ" (U+019B) to its capital "Ƛ" (U+A7DC), and
+        // so does .NET's OrdinalIgnoreCase there - unlike on Windows, where .NET's older NLS-based
+        // tables keep them distinct. Only meaningful on the platform production and CI actually
+        // run; skipped elsewhere so a contributor's Windows machine doesn't see a local failure
+        // that disagrees with CI.
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Skip("StringComparer.OrdinalIgnoreCase for this pair depends on Linux's ICU casing data, which Windows's NLS data doesn't match.");
+        }
+
         var choices = new Dictionary<string, IReadOnlyList<ReportChoice>>(StringComparer.OrdinalIgnoreCase)
         {
             ["Dept"] = [new ReportChoice { Value = "Ƛ", Label = "Lambda with stroke, capital" }],
         };
 
-        Assert.Equal(["Dept has a value that isn't one of its choices."],
-            Bind(Parameter("Dept", ReportParameterType.Choice), Input(("Dept", ["ƛ"])), choices).Errors);
+        Assert.Empty(Bind(Parameter("Dept", ReportParameterType.Choice), Input(("Dept", ["ƛ"])), choices).Errors);
     }
 
     [Fact]

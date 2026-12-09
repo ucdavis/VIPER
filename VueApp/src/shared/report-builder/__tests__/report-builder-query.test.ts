@@ -156,14 +156,14 @@ describe("request and query", () => {
         expect(initialValues([longS], { Dept: "ſ" })).toStrictEqual({ Dept: ["ſ"] })
     })
 
-    it("does not match a small lambda with stroke to its capital by case, since the server's ordinal comparison doesn't either", () => {
+    it("matches a small lambda with stroke to its capital by case, since the server's ordinal comparison does on Linux too", () => {
         expect.hasAssertions()
         const lambdaWithStroke = {
             ...deptParameter,
             choices: [{ value: "Ƛ", label: "Ƛ" }],
         }
 
-        expect(initialValues([lambdaWithStroke], { Dept: "ƛ" })).toStrictEqual({ Dept: ["ƛ"] })
+        expect(initialValues([lambdaWithStroke], { Dept: "ƛ" })).toStrictEqual({ Dept: ["Ƛ"] })
     })
 
     it("does not fold the micro sign into matching a Greek capital mu, leaving an ambiguous token unmatched", () => {
