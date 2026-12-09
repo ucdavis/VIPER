@@ -217,6 +217,19 @@ describe("request and query", () => {
 
         expect(initialValues([stLigature], { Dept: "ﬅ" })).toStrictEqual({ Dept: ["ﬅ"] })
     })
+
+    it("stays ambiguous for another member of the Greek iota-subscript family, not just the one tested directly", () => {
+        expect.hasAssertions()
+        const greekIotaSubscript = {
+            ...deptParameter,
+            choices: [
+                { value: "Aᾁ", label: "A, lowercase alpha with dasia and iota subscript" },
+                { value: "Aᾉ", label: "A, capital alpha with dasia and iota adscript" },
+            ],
+        }
+
+        expect(initialValues([greekIotaSubscript], { Dept: "aᾁ" })).toStrictEqual({ Dept: ["aᾁ"] })
+    })
 })
 
 describe("empty values", () => {
