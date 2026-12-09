@@ -257,6 +257,9 @@ public class EisDataService : IEisDataService
             .AsNoTracking()
             .Where(job => job.Emplid == employeeId && job.EffDateActive == 1)
             .Join(
+                // PsCompensationV.CompRatecd is mapped non-null, but COMP_RATECD itself allows nulls;
+                // the raw SQL this replaces filtered them with the same IS NOT NULL check.
+                // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
                 _ppsContext.PsCompensationVs.AsNoTracking().Where(comp => comp.CompRatecd != null),
                 job => new { job.Emplid, job.EmplRcd, job.Effdt, job.Effseq },
                 comp => new { Emplid = (string?)comp.Emplid, EmplRcd = (decimal?)comp.EmplRcd, Effdt = (DateTime?)comp.Effdt, Effseq = (decimal?)comp.Effseq },
