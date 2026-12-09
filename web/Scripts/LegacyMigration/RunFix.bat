@@ -52,6 +52,10 @@ if %EXIT_CODE% EQU 4 (
     echo The commit failed and may or may not have taken effect. Run the fix again as a dry run to see what is left to change.
     exit /b 4
 )
+if %EXIT_CODE% EQU 5 (
+    echo The run finished, but its output wasn't saved. If you applied the fix, it may already be committed. Copy the summary above before closing this window.
+    exit /b 5
+)
 echo Fix not completed ^(error code %EXIT_CODE%^). See the details above.
 exit /b %EXIT_CODE%
 

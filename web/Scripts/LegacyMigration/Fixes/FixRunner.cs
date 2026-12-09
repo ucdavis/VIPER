@@ -55,16 +55,18 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                     ? "Dry run first; you'll be asked before anything is committed."
                     : "Dry run: everything is rolled back.");
 
+                var dryRunWritten = false;
                 var result = FixRun.Execute(script, db, runBy, applying, dryRun =>
                 {
                     // The dry run's files are written before asking, so they can be read first.
                     FixOutput.Write(outputDir, info, dryRun, script);
+                    dryRunWritten = true;
                     Console.Write(FixOutput.Details(dryRun, script));
                     return Confirm(environment, outputDir);
                 });
 
                 // After a commit the console may be the only record, so a failed save is reported and the run carries on.
-                var saveError = SaveOutput(outputDir, info, result, script);
+                var saveError = SaveOutput(outputDir, info, result, script, dryRunWritten);
                 Console.WriteLine();
                 Console.Write(FixOutput.RunText(info, result, script));
                 Console.WriteLine();
@@ -78,7 +80,7 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                         $"{saveError} Copy the summary above. Any run.txt already in {outputDir} is from the dry run.");
                 }
                 LegacyMigrationScriptHelper.WriteFinished(runTimer);
-                return ExitCode(result.Outcome);
+                return ExitCode(result.Outcome, outputSaved: saveError == null);
             }
             catch (IOException ex)
             {
@@ -106,11 +108,13 @@ namespace Viper.Scripts.LegacyMigration.Fixes
         /// <summary>
         /// 0 for a dry run, a commit, or a run with nothing to change, 2 when the person declined to commit (RunFix.bat reports it as a
         /// normal stop), 3 when the commit succeeded but verify failed, 4 when the commit itself failed and may have taken effect,
-        /// and 1 when the run failed before committing or the counts changed since the dry run.
+        /// and 1 when the run failed before committing or the counts changed since the dry run. When the output wasn't saved, 5
+        /// takes the place of 0, so a commit without its undo record doesn't look like a clean run. The other codes already
+        /// report a problem, and a failed save doesn't change them.
         /// </summary>
-        public static int ExitCode(FixRunOutcome outcome) => outcome switch
+        public static int ExitCode(FixRunOutcome outcome, bool outputSaved = true) => outcome switch
         {
-            FixRunOutcome.DryRun or FixRunOutcome.Committed or FixRunOutcome.NothingToChange => 0,
+            FixRunOutcome.DryRun or FixRunOutcome.Committed or FixRunOutcome.NothingToChange => outputSaved ? 0 : 5,
             FixRunOutcome.Canceled => 2,
             FixRunOutcome.VerifyFailed => 3,
             FixRunOutcome.CommitUncertain => 4,
@@ -132,11 +136,11 @@ namespace Viper.Scripts.LegacyMigration.Fixes
         /// <summary>
         /// Writes the run folder, returning null, or the error when it couldn't be written.
         /// </summary>
-        private static string? SaveOutput(string outputDir, FixRunInfo info, FixRunResult result, FixScript script)
+        private static string? SaveOutput(string outputDir, FixRunInfo info, FixRunResult result, FixScript script, bool dryRunWritten)
         {
             try
             {
-                FixOutput.Write(outputDir, info, result, script);
+                FixOutput.Write(outputDir, info, result, script, dryRunWritten);
                 return null;
             }
             catch (IOException ex)

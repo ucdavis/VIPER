@@ -31,13 +31,19 @@ namespace Viper.Scripts.LegacyMigration.Fixes
             $"{started:yyyyMMdd-HHmmss}-{fixName}-{(applying ? "apply" : "dryrun")}";
 
         /// <summary>
-        /// Writes (or rewrites) every file for the run so far, and returns run.txt's text.
+        /// Writes (or rewrites) every file for the run so far, and returns run.txt's text. With
+        /// dryRunWritten, the preview and dry-run CSVs already on disk are left alone, since the person
+        /// may have them open, and a file Excel holds open can't be rewritten.
         /// </summary>
-        public static string Write(string dir, FixRunInfo info, FixRunResult result, FixScript script)
+        public static string Write(string dir, FixRunInfo info, FixRunResult result, FixScript script, bool dryRunWritten = false)
         {
             Directory.CreateDirectory(dir);
             foreach (var (part, section) in Parts(result, script))
             {
+                if (dryRunWritten && part.FilePrefix is "preview" or "apply-dryrun")
+                {
+                    continue;
+                }
                 for (var i = 0; i < section.ResultSets.Count; i++)
                 {
                     LegacyMigrationScriptHelper.WriteCrlfFile(Path.Join(dir, $"{part.FilePrefix}-{i + 1}.csv"),

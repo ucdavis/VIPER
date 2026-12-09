@@ -350,6 +350,19 @@ public class FixRunTests
     }
 
     [Theory]
+    [InlineData(FixRunOutcome.DryRun, 5)]
+    [InlineData(FixRunOutcome.Committed, 5)]
+    [InlineData(FixRunOutcome.NothingToChange, 5)]
+    [InlineData(FixRunOutcome.Canceled, 2)]
+    [InlineData(FixRunOutcome.Failed, 1)]
+    [InlineData(FixRunOutcome.VerifyFailed, 3)]
+    [InlineData(FixRunOutcome.CommitUncertain, 4)]
+    public void ExitCode_OutputNotSaved_ReplacesOnlyTheCleanCode(FixRunOutcome outcome, int expected)
+    {
+        Assert.Equal(expected, FixRunner.ExitCode(outcome, outputSaved: false));
+    }
+
+    [Theory]
     [InlineData(new[] { 1, 2 }, new[] { 1, 2 }, null)]
     [InlineData(new int[0], new int[0], null)]
     [InlineData(new[] { 1, 2 }, new[] { 1 }, "2 statements reported counts in the dry run, 1 now")]

@@ -107,6 +107,35 @@ public class FixOutputTests
     }
 
     [Fact]
+    public void Write_AfterTheDryRunWasWritten_LeavesItsFilesAndWritesTheRest()
+    {
+        var dir = Path.Join(Path.GetTempPath(), $"fix-output-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Join(dir, "preview-1.csv"), "dry run copy");
+            File.WriteAllText(Path.Join(dir, "apply-dryrun-1.csv"), "dry run copy");
+            var section = new FixSectionResult([Rows], [1, 1]);
+            var result = new FixRunResult(FixRunOutcome.Committed, section, section, section, null, null);
+
+            var text = FixOutput.Write(dir, Info(applying: true), result, Script, dryRunWritten: true);
+
+            Assert.Equal("dry run copy", File.ReadAllText(Path.Join(dir, "preview-1.csv")));
+            Assert.Equal("dry run copy", File.ReadAllText(Path.Join(dir, "apply-dryrun-1.csv")));
+            Assert.True(File.Exists(Path.Join(dir, "apply-1.csv")));
+            Assert.Contains("Outcome:     Committed.", text);
+            Assert.Equal(text, File.ReadAllText(Path.Join(dir, "run.txt")));
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void RunText_LabelsEachCountWithItsStatement()
     {
         var result = new FixRunResult(FixRunOutcome.DryRun, null, new FixSectionResult([], [1, 1]), null, null, null);
