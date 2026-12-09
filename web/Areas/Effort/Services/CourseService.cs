@@ -442,6 +442,24 @@ public class CourseService : ICourseService
                 course.Records.Count, courseId);
         }
 
+        // Links reference the course by foreign key, so they go first or the delete fails
+        var relationships = await _context.CourseRelationships
+            .Include(r => r.ChildCourse)
+            .Where(r => r.ParentCourseId == courseId || r.ChildCourseId == courseId)
+            .ToListAsync(ct);
+        foreach (var relationship in relationships)
+        {
+            _context.CourseRelationships.Remove(relationship);
+            _auditService.AddCourseChangeAudit(relationship.ParentCourseId, course.TermCode, EffortAuditActions.DeleteCourseRelationship,
+                new
+                {
+                    relationship.ChildCourseId,
+                    ChildCourse = $"{relationship.ChildCourse.SubjCode.Trim()} {relationship.ChildCourse.CrseNumb.Trim()}-{relationship.ChildCourse.SeqNumb.Trim()}",
+                    relationship.RelationshipType
+                },
+                null);
+        }
+
         _context.Courses.Remove(course);
 
         _auditService.AddCourseChangeAudit(courseId, course.TermCode, EffortAuditActions.DeleteCourse,

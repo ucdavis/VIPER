@@ -519,6 +519,27 @@ public sealed class CourseServiceTests : IDisposable
                 Arg.Is<object?>(x => x == null));
     }
 
+    [Fact]
+    public async Task DeleteCourseAsync_RemovesCrossListLinks()
+    {
+        _context.Courses.AddRange(
+            new EffortCourse { Id = 1, TermCode = 202410, Crn = "11111", SubjCode = "APC", CrseNumb = "100", SeqNumb = "A01", Enrollment = 20, Units = 4, CustDept = "APC" },
+            new EffortCourse { Id = 2, TermCode = 202410, Crn = "22222", SubjCode = "NPB", CrseNumb = "123", SeqNumb = "A01", Enrollment = 10, Units = 4, CustDept = "APC" },
+            new EffortCourse { Id = 3, TermCode = 202410, Crn = "33333", SubjCode = "VME", CrseNumb = "200", SeqNumb = "A01", Enrollment = 10, Units = 4, CustDept = "VME" },
+            new EffortCourse { Id = 4, TermCode = 202410, Crn = "44444", SubjCode = "PHR", CrseNumb = "200", SeqNumb = "A01", Enrollment = 10, Units = 4, CustDept = "PHR" });
+        _context.CourseRelationships.AddRange(
+            new CourseRelationship { Id = 1, ParentCourseId = 1, ChildCourseId = 2, RelationshipType = "CrossList" },
+            // An unrelated link in the same term must survive
+            new CourseRelationship { Id = 2, ParentCourseId = 3, ChildCourseId = 4, RelationshipType = "CrossList" });
+        await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await _courseService.DeleteCourseAsync(2, TestContext.Current.CancellationToken);
+
+        Assert.True(result);
+        Assert.Equal(2, Assert.Single(await _context.CourseRelationships.ToListAsync(TestContext.Current.CancellationToken)).Id);
+        _auditServiceMock.Received(1).AddCourseChangeAudit(1, 202410, "DeleteCourseRelationship", Arg.Any<object>(), Arg.Is<object?>(x => x == null));
+    }
+
     #endregion
 
     #region CanDeleteCourseAsync Tests
