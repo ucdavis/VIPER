@@ -169,7 +169,7 @@ describe("request and query", () => {
         expect(initialValues([greekMu], { Dept: "µ" })).toStrictEqual({ Dept: ["µ"] })
     })
 
-    it("stays ambiguous even when only one character of the token needs a verified non-Latin-1 fold", () => {
+    it("stays ambiguous even when only one character of the token needs a non-Latin-1 fold", () => {
         expect.hasAssertions()
         const greekMu = {
             ...deptParameter,
@@ -180,6 +180,19 @@ describe("request and query", () => {
         }
 
         expect(initialValues([greekMu], { Dept: "aµ" })).toStrictEqual({ Dept: ["aµ"] })
+    })
+
+    it("stays ambiguous when an ordinary Greek letter pair folds alongside an ASCII case difference", () => {
+        expect.hasAssertions()
+        const greekPi = {
+            ...deptParameter,
+            choices: [
+                { value: "AΠ", label: "A, Greek capital pi" },
+                { value: "Aπ", label: "A, Greek lowercase pi" },
+            ],
+        }
+
+        expect(initialValues([greekPi], { Dept: "aΠ" })).toStrictEqual({ Dept: ["aΠ"] })
     })
 })
 
