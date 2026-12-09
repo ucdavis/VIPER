@@ -6,7 +6,8 @@ namespace Viper.test.LegacyMigration;
 /// Tests labeling the statements behind a section's row counts and result sets. A change to a table is
 /// labeled by its verb and table, following an alias to its table. A SELECT or a change to a table
 /// variable is labeled by the first sentence of the comment above it. A counted statement inside IF or
-/// BEGIN ... END leaves the section with no labels, since its counts can't be matched by order.
+/// BEGIN ... END leaves the section with no labels, since its counts can't be matched by order. So does a
+/// statement that can change the database without a row count, such as TRUNCATE TABLE.
 /// </summary>
 [InvariantCulture]
 public class FixStatementsTests
@@ -137,6 +138,30 @@ public class FixStatementsTests
     public void SectionRunningExec_GivesNoLabels(string sql)
     {
         Assert.Null(Apply(sql));
+    }
+
+    [Theory]
+    [InlineData("TRUNCATE TABLE dbo.Log;\nDELETE FROM dbo.T;\n")]
+    [InlineData("DELETE FROM dbo.T;\nALTER TABLE dbo.T ADD CONSTRAINT UQ_T_Code UNIQUE (Code);\n")]
+    [InlineData("SELECT Id INTO dbo.T_Backup FROM dbo.T;\nDELETE FROM dbo.T;\n")]
+    [InlineData("CREATE TABLE #Keep (Id int);\nDELETE FROM dbo.T;\n")]
+    [InlineData("IF 1 = 0\n    TRUNCATE TABLE dbo.Log;\nDELETE FROM dbo.T;\n")]
+    public void StatementOutsideTheCountedOnes_GivesNoLabels(string sql)
+    {
+        Assert.Null(Apply(sql));
+    }
+
+    [Fact]
+    public void SelectIntoATempTable_KeepsTheLabels()
+    {
+        var statements = Apply("SELECT Id INTO #Keep FROM dbo.T;\nDELETE FROM dbo.T;\n");
+
+        Assert.Equal(
+            [
+                new FixStatement("SELECT", ReturnsRows: false, ChangesData: false),
+                new FixStatement("DELETE FROM dbo.T", ReturnsRows: false, ChangesData: true),
+            ],
+            statements);
     }
 
     [Fact]

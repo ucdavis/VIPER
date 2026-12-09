@@ -131,7 +131,6 @@ public class FixScriptTests
         {
             var script = FixScript.Load(file);
             Assert.NotEmpty(script.Apply.Trim());
-            Assert.NotNull(script.ApplyStatements);
         });
     }
 

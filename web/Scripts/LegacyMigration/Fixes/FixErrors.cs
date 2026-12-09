@@ -4,9 +4,11 @@ using Microsoft.Data.SqlClient;
 namespace Viper.Scripts.LegacyMigration.Fixes
 {
     /// <summary>
-    /// Error text for the console and run.txt. A fix's own THROW (error 50000 and up) is shown as written,
-    /// since its author chose the words. Other SQL Server messages can quote data, such as a duplicate key
-    /// value, so only the error number and line are shown.
+    /// Error text for the console and run.txt. A message numbered 50000 or higher is shown as written, so a
+    /// fix's own THROW keeps the words its author chose. A trigger or procedure the fix sets off that raises
+    /// its own message produces one too, and that message is shown even when it quotes row values. Other
+    /// SQL Server messages can quote data, such as a duplicate key value, so only the error number and line
+    /// are shown.
     /// </summary>
     public static class FixErrors
     {

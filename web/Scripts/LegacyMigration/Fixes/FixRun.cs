@@ -64,6 +64,11 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                     return new FixRunResult(FixRunOutcome.Failed, preview, dryRunApply, null, null,
                         "Nothing was committed: " + FixErrors.Describe(ex) + RollbackAfterError(db));
                 }
+                catch (InvalidOperationException ex)
+                {
+                    return new FixRunResult(FixRunOutcome.Failed, preview, dryRunApply, null, null,
+                        "Nothing was committed: " + ex.Message + RollbackAfterError(db));
+                }
                 if (RollbackError(db) is { } dryRunRollbackError)
                 {
                     return new FixRunResult(FixRunOutcome.Failed, preview, dryRunApply, null, null,
@@ -96,6 +101,11 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                     return new FixRunResult(FixRunOutcome.Failed, preview, dryRunApply, null, null,
                         "Nothing was committed: " + FixErrors.Describe(ex) + RollbackAfterError(db));
                 }
+                catch (InvalidOperationException ex)
+                {
+                    return new FixRunResult(FixRunOutcome.Failed, preview, dryRunApply, null, null,
+                        "Nothing was committed: " + ex.Message + RollbackAfterError(db));
+                }
 
                 var difference = CountDifference(dryRunApply.StatementCounts, applied.StatementCounts);
                 if (difference != null)
@@ -114,10 +124,11 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                 }
                 catch (SqlException ex)
                 {
-                    // A lost connection during the commit leaves it unknown whether SQL Server committed.
-                    return new FixRunResult(FixRunOutcome.CommitUncertain, preview, dryRunApply, applied, null,
-                        $"The commit failed and may or may not have taken effect: {FixErrors.Describe(ex)} " +
-                        "Run the fix again as a dry run to see what is left to change.");
+                    return CommitUncertain(preview, dryRunApply, applied, FixErrors.Describe(ex));
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return CommitUncertain(preview, dryRunApply, applied, ex.Message);
                 }
 
                 FixSectionResult? verify;
@@ -130,6 +141,11 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                     return new FixRunResult(FixRunOutcome.VerifyFailed, preview, dryRunApply, applied, null,
                         $"The verify section failed: {FixErrors.Describe(ex)}");
                 }
+                catch (InvalidOperationException ex)
+                {
+                    return new FixRunResult(FixRunOutcome.VerifyFailed, preview, dryRunApply, applied, null,
+                        $"The verify section failed: {ex.Message}");
+                }
                 return new FixRunResult(FixRunOutcome.Committed, preview, dryRunApply, applied, verify, null);
             }
             catch (SqlException ex)
@@ -137,7 +153,19 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                 return new FixRunResult(FixRunOutcome.Failed, preview, dryRunApply, applied, null,
                     "Nothing was committed: " + FixErrors.Describe(ex));
             }
+            catch (InvalidOperationException ex)
+            {
+                return new FixRunResult(FixRunOutcome.Failed, preview, dryRunApply, applied, null,
+                    "Nothing was committed: " + ex.Message);
+            }
         }
+
+        // A lost connection during the commit leaves it unknown whether SQL Server committed.
+        private static FixRunResult CommitUncertain(FixSectionResult? preview, FixSectionResult dryRunApply,
+            FixSectionResult applied, string error) =>
+            new(FixRunOutcome.CommitUncertain, preview, dryRunApply, applied, null,
+                $"The commit failed and may or may not have taken effect: {error} " +
+                "Run the fix again as a dry run to see what is left to change.");
 
         /// <summary>
         /// Rolls back after a section fails. A rollback that also fails is described after the section's
