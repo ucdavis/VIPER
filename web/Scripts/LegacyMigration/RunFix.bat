@@ -29,6 +29,7 @@ if not defined ASPNETCORE_ENVIRONMENT goto :usage
 set "APPLY_ARG="
 if /i "%~4"=="apply" set "APPLY_ARG=--apply"
 if not "%~4"=="" if not defined APPLY_ARG goto :usage
+if not "%~5"=="" goto :usage
 
 pushd "%~dp0"
 dotnet run --project LegacyMigration.csproj --configuration Release -- fix --connection "%~1" --fix "%~3" %APPLY_ARG%
