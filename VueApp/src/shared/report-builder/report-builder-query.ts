@@ -28,98 +28,29 @@ function isEmptyValue(value: ReportParameterValue | undefined): boolean {
     return value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0)
 }
 
-/**
- * Whether a and b are equal the way .NET's StringComparer.OrdinalIgnoreCase treats them: a
- * one-code-point-for-one-code-point case fold, never JavaScript's full Unicode uppercasing, which
- * can expand a single character ("ß".toUpperCase() is the two characters "SS"). Comparing by
- * total length alone isn't enough to rule that out: "sß" and "ßs" are both length 2 and both
- * uppercase to "SSS", yet .NET treats them as different, since it never folds "ß" to anything
- * else. A character whose own uppercase form isn't a single character is left unfolded, so it can
- * only match itself.
- */
-function ordinalIgnoreCaseEquals(a: string, b: string): boolean {
-    const aChars = Array.from(a)
-    const bChars = Array.from(b)
-    return aChars.length === bChars.length && aChars.every((ch, i) => canonicalFold(ch) === canonicalFold(bChars[i]))
+/** The last ASCII code point; every character of value must be at or below it. */
+const MAX_ASCII_CODE_POINT = 127
+
+function isAscii(value: string): boolean {
+    return Array.from(value).every((ch) => (ch.codePointAt(0) ?? 0) <= MAX_ASCII_CODE_POINT)
 }
 
 /**
- * Checked, character by character, against a real .NET runtime's StringComparer.OrdinalIgnoreCase:
- * for ordinary letters across Latin-1, Greek, Cyrillic and Armenian (confirmed, among others, for
- * both the micro sign "µ" / Greek "Μ"/"μ" and the Greek "Π"/"π" pairs) that each uppercase to a
- * single character, JavaScript's toUpperCase() agrees with .NET's ordinal comparison. Only a
- * small, specific set of such single-character folds are known to diverge outright: the Turkish
- * dotless "ı", which JavaScript folds to the ASCII "I" but .NET's ordinal comparison does not, and
- * the long "ſ", which JavaScript folds to "S" but .NET does not. Confirming a divergence like this
- * needs the same runtime and globalization backend production runs on: .NET's ordinal comparison
- * can disagree with itself between Windows (NLS) and Linux (ICU) for a letter recently added to
- * Unicode, as the small Latin letter lambda with stroke "ƛ"/"Ƛ" (added in Unicode 14.0) turned out
- * to — verifying it only on a Windows machine wrongly suggested a divergence that Linux's newer
- * ICU data doesn't have. Add a character here only once a divergence like that is confirmed
- * against the Linux .NET runtime this project tests and deploys on; don't add one on a guess.
+ * Whether a and b are equal the way .NET's StringComparer.OrdinalIgnoreCase treats them. Limited
+ * to ASCII: beyond it, JavaScript's toUpperCase() and .NET's ordinal comparison draw on different
+ * Unicode casing data and can disagree (confirmed divergences include the Turkish dotless "ı", the
+ * long "ſ", and - on Windows, though not on the Linux runtime this project deploys to - the small
+ * Latin letter lambda with stroke "ƛ"). This function only decides which choice the form
+ * pre-selects for display; ReportParameterBinder.ChoiceLookup on the server makes the real
+ * decision independently, from the value the client actually sends. A token this leaves unmatched
+ * is passed through unchanged for the server to resolve, which is always safe. Matching two values
+ * the server would keep distinct is not: canonicalChoiceValue would rewrite the token to the
+ * wrong choice's exact value, and the server would then accept that wrong value as an exact
+ * match, with no way to recover what the token actually asked for. Restricting to ASCII, where the
+ * two engines' uppercasing never disagrees, avoids needing to track every such divergence by hand.
  */
-const CHARACTERS_WHERE_JAVASCRIPT_AND_DOTNET_DIVERGE = new Set(["ı", "ſ"])
-
-/**
- * Equivalence classes for a character whose own uppercase fold expands to more than one
- * character, confirmed against a real .NET runtime; a shared expansion under JavaScript's
- * toUpperCase() is NOT by itself reliable evidence that .NET's ordinal comparison treats two such
- * characters as equal. "ᾀ" (Greek lowercase alpha with iota subscript) and its capital "ᾈ" both
- * expand to "ἈΙ" and ARE confirmed equal under .NET, but "ﬅ" (the "st" ligature with a long s) and
- * "ﬆ" (the plain "st" ligature) both expand to "ST" and are confirmed DISTINCT under .NET, the
- * same way German "ß" expands to "SS" and matches nothing else either. Rather than list such pairs
- * one at a time as each is found, every member of Greek Extended's iota-subscript/adscript family
- * — each precomposed lowercase alpha, eta or omega with iota subscript, paired with its capital
- * with iota adscript — is confirmed here at once, all 27 pairs across U+1F80-U+1FAF (with
- * breathing marks) and U+1FB3/U+1FBC, U+1FC3/U+1FCC, U+1FF3/U+1FFC (plain). A multi-character
- * expansion missing from this map is simply left unfolded by canonicalFold.
- */
-const GREEK_IOTA_SUBSCRIPT_PAIRS: ReadonlyArray<readonly [string, string]> = [
-    ["ᾀ", "ᾈ"],
-    ["ᾐ", "ᾘ"],
-    ["ᾠ", "ᾨ"],
-    ["ᾁ", "ᾉ"],
-    ["ᾑ", "ᾙ"],
-    ["ᾡ", "ᾩ"],
-    ["ᾂ", "ᾊ"],
-    ["ᾒ", "ᾚ"],
-    ["ᾢ", "ᾪ"],
-    ["ᾃ", "ᾋ"],
-    ["ᾓ", "ᾛ"],
-    ["ᾣ", "ᾫ"],
-    ["ᾄ", "ᾌ"],
-    ["ᾔ", "ᾜ"],
-    ["ᾤ", "ᾬ"],
-    ["ᾅ", "ᾍ"],
-    ["ᾕ", "ᾝ"],
-    ["ᾥ", "ᾭ"],
-    ["ᾆ", "ᾎ"],
-    ["ᾖ", "ᾞ"],
-    ["ᾦ", "ᾮ"],
-    ["ᾇ", "ᾏ"],
-    ["ᾗ", "ᾟ"],
-    ["ᾧ", "ᾯ"],
-    ["ᾳ", "ᾼ"],
-    ["ῃ", "ῌ"],
-    ["ῳ", "ῼ"],
-]
-
-const VERIFIED_MULTI_CHARACTER_EXPANSION_FOLDS = new Map<string, string>(
-    GREEK_IOTA_SUBSCRIPT_PAIRS.flatMap(([lower, upper]) => [
-        [lower, upper],
-        [upper, upper],
-    ]),
-)
-
-function canonicalFold(ch: string): string {
-    if (CHARACTERS_WHERE_JAVASCRIPT_AND_DOTNET_DIVERGE.has(ch)) {
-        return ch
-    }
-    const upper = ch.toUpperCase()
-    if (Array.from(upper).length === 1) {
-        return upper
-    }
-    return VERIFIED_MULTI_CHARACTER_EXPANSION_FOLDS.get(ch) ?? ch
+function ordinalIgnoreCaseEquals(a: string, b: string): boolean {
+    return isAscii(a) && isAscii(b) && a.toUpperCase() === b.toUpperCase()
 }
 
 /**

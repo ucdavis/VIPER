@@ -105,38 +105,22 @@ describe("request and query", () => {
         expect(initialValues([ambiguous], { Dept: "Hr" })).toStrictEqual({ Dept: ["Hr"] })
     })
 
-    it("does not fold accents away when matching a choice by case, since the server doesn't either", () => {
+    it("does not match a non-ASCII token by case, leaving it for the server to decide", () => {
         expect.hasAssertions()
         const accented = {
             ...deptParameter,
             choices: [{ value: "café", label: "Café" }],
         }
 
+        // An ASCII token against a non-ASCII choice doesn't match either way.
         expect(initialValues([accented], { Dept: "cafe" })).toStrictEqual({ Dept: ["cafe"] })
-        expect(initialValues([accented], { Dept: "CAFÉ" })).toStrictEqual({ Dept: ["café"] })
+        // Beyond ASCII the client leaves the token as sent, rather than risk folding two values
+        // the server's own ordinal comparison would keep distinct (as "ß" and "ss", or "ƛ" and
+        // "Ƛ" depending on platform, have each turned out to).
+        expect(initialValues([accented], { Dept: "CAFÉ" })).toStrictEqual({ Dept: ["CAFÉ"] })
     })
 
-    it("does not match a sharp s to \"ss\" by case, since JavaScript's uppercasing of one but not the other does not reflect the server's", () => {
-        expect.hasAssertions()
-        const sharpS = {
-            ...deptParameter,
-            choices: [{ value: "straße", label: "Straße" }],
-        }
-
-        expect(initialValues([sharpS], { Dept: "strasse" })).toStrictEqual({ Dept: ["strasse"] })
-    })
-
-    it("does not match two strings by case just because they are the same length and uppercase the same way", () => {
-        expect.hasAssertions()
-        const sharpS = {
-            ...deptParameter,
-            choices: [{ value: "ßs", label: "ßs" }],
-        }
-
-        expect(initialValues([sharpS], { Dept: "sß" })).toStrictEqual({ Dept: ["sß"] })
-    })
-
-    it("does not match a Turkish dotless i to \"I\" by case, since the server's ordinal comparison doesn't either", () => {
+    it('does not match a Turkish dotless i to "I" by case, since it isn\'t ASCII', () => {
         expect.hasAssertions()
         const dotlessI = {
             ...deptParameter,
@@ -144,101 +128,6 @@ describe("request and query", () => {
         }
 
         expect(initialValues([dotlessI], { Dept: "ı" })).toStrictEqual({ Dept: ["ı"] })
-    })
-
-    it("does not match a long s to \"S\" by case, since the server's ordinal comparison doesn't either", () => {
-        expect.hasAssertions()
-        const longS = {
-            ...deptParameter,
-            choices: [{ value: "S", label: "S" }],
-        }
-
-        expect(initialValues([longS], { Dept: "ſ" })).toStrictEqual({ Dept: ["ſ"] })
-    })
-
-    it("matches a small lambda with stroke to its capital by case, since the server's ordinal comparison does on Linux too", () => {
-        expect.hasAssertions()
-        const lambdaWithStroke = {
-            ...deptParameter,
-            choices: [{ value: "Ƛ", label: "Ƛ" }],
-        }
-
-        expect(initialValues([lambdaWithStroke], { Dept: "ƛ" })).toStrictEqual({ Dept: ["Ƛ"] })
-    })
-
-    it("does not fold the micro sign into matching a Greek capital mu, leaving an ambiguous token unmatched", () => {
-        expect.hasAssertions()
-        const greekMu = {
-            ...deptParameter,
-            choices: [
-                { value: "Μ", label: "Capital mu" },
-                { value: "μ", label: "Lowercase mu" },
-            ],
-        }
-
-        expect(initialValues([greekMu], { Dept: "µ" })).toStrictEqual({ Dept: ["µ"] })
-    })
-
-    it("stays ambiguous even when only one character of the token needs a non-Latin-1 fold", () => {
-        expect.hasAssertions()
-        const greekMu = {
-            ...deptParameter,
-            choices: [
-                { value: "Aµ", label: "A, micro sign" },
-                { value: "AΜ", label: "A, Greek capital mu" },
-            ],
-        }
-
-        expect(initialValues([greekMu], { Dept: "aµ" })).toStrictEqual({ Dept: ["aµ"] })
-    })
-
-    it("stays ambiguous when an ordinary Greek letter pair folds alongside an ASCII case difference", () => {
-        expect.hasAssertions()
-        const greekPi = {
-            ...deptParameter,
-            choices: [
-                { value: "AΠ", label: "A, Greek capital pi" },
-                { value: "Aπ", label: "A, Greek lowercase pi" },
-            ],
-        }
-
-        expect(initialValues([greekPi], { Dept: "aΠ" })).toStrictEqual({ Dept: ["aΠ"] })
-    })
-
-    it("stays ambiguous between two Greek letters whose case fold expands to the same several characters", () => {
-        expect.hasAssertions()
-        const greekIotaSubscript = {
-            ...deptParameter,
-            choices: [
-                { value: "Aᾀ", label: "A, lowercase alpha with iota subscript" },
-                { value: "Aᾈ", label: "A, capital alpha with iota adscript" },
-            ],
-        }
-
-        expect(initialValues([greekIotaSubscript], { Dept: "aᾀ" })).toStrictEqual({ Dept: ["aᾀ"] })
-    })
-
-    it("does not match two different ligatures by case just because they expand to the same letters", () => {
-        expect.hasAssertions()
-        const stLigature = {
-            ...deptParameter,
-            choices: [{ value: "ﬆ", label: "st ligature" }],
-        }
-
-        expect(initialValues([stLigature], { Dept: "ﬅ" })).toStrictEqual({ Dept: ["ﬅ"] })
-    })
-
-    it("stays ambiguous for another member of the Greek iota-subscript family, not just the one tested directly", () => {
-        expect.hasAssertions()
-        const greekIotaSubscript = {
-            ...deptParameter,
-            choices: [
-                { value: "Aᾁ", label: "A, lowercase alpha with dasia and iota subscript" },
-                { value: "Aᾉ", label: "A, capital alpha with dasia and iota adscript" },
-            ],
-        }
-
-        expect(initialValues([greekIotaSubscript], { Dept: "aᾁ" })).toStrictEqual({ Dept: ["aᾁ"] })
     })
 })
 
