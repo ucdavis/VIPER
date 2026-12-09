@@ -49,14 +49,16 @@ function ordinalIgnoreCaseEquals(a: string, b: string): boolean {
  * both the micro sign "µ" / Greek "Μ"/"μ" and the Greek "Π"/"π" pairs) that each uppercase to a
  * single character, JavaScript's toUpperCase() agrees with .NET's ordinal comparison. Only a
  * small, specific set of such single-character folds are known to diverge outright: the Turkish
- * dotless "ı", which JavaScript folds to the ASCII "I" but .NET's ordinal comparison does not; the
- * long "ſ", which JavaScript folds to "S" but .NET does not; and the small Latin letter lambda
- * with stroke "ƛ", which JavaScript folds to its capital "Ƛ" but .NET does not — a newer addition
- * to Unicode that JavaScript's case tables already cover and .NET's apparently do not yet. Add a
- * character here only once a divergence like that is confirmed against a real .NET runtime, the
- * same way these were; don't add one on a guess.
+ * dotless "ı", which JavaScript folds to the ASCII "I" but .NET's ordinal comparison does not, and
+ * the long "ſ", which JavaScript folds to "S" but .NET does not. Confirming a divergence like this
+ * needs the same runtime and globalization backend production runs on: .NET's ordinal comparison
+ * can disagree with itself between Windows (NLS) and Linux (ICU) for a letter recently added to
+ * Unicode, as the small Latin letter lambda with stroke "ƛ"/"Ƛ" (added in Unicode 14.0) turned out
+ * to — verifying it only on a Windows machine wrongly suggested a divergence that Linux's newer
+ * ICU data doesn't have. Add a character here only once a divergence like that is confirmed
+ * against the Linux .NET runtime this project tests and deploys on; don't add one on a guess.
  */
-const CHARACTERS_WHERE_JAVASCRIPT_AND_DOTNET_DIVERGE = new Set(["ı", "ſ", "ƛ"])
+const CHARACTERS_WHERE_JAVASCRIPT_AND_DOTNET_DIVERGE = new Set(["ı", "ſ"])
 
 /**
  * Equivalence classes for a character whose own uppercase fold expands to more than one
