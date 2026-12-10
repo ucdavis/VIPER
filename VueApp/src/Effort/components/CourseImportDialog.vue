@@ -369,6 +369,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue"
 import { useQuasar } from "quasar"
+import { useRouter } from "vue-router"
 import StatusBanner from "@/components/StatusBanner.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { courseService } from "../services/course-service"
@@ -394,6 +395,7 @@ const emit = defineEmits<{
 }>()
 
 const $q = useQuasar()
+const router = useRouter()
 
 const isSelfMode = computed(() => props.mode === "self")
 
@@ -514,6 +516,7 @@ function startImport(course: BannerCourseDto) {
 async function doImport() {
     if (!selectedBannerCourse.value || !props.termCode) return
 
+    const importRoute = router.currentRoute.value
     isImporting.value = true
     importingCrn.value = selectedBannerCourse.value.crn
     importError.value = null
@@ -525,29 +528,25 @@ async function doImport() {
             units: selectedBannerCourse.value.isVariableUnits ? importUnits.value : undefined,
         }
 
-        if (isSelfMode.value) {
-            const result = await courseService.importCourseForSelf(request)
-            if (result.success && result.course) {
-                showImportOptionsDialog.value = false
-                emit("update:modelValue", false)
-                emit("imported", result.course.id)
-                if (result.wasExisting) {
-                    $q.notify({ type: "info", message: "Course was already imported" })
-                }
-            } else {
-                importError.value = result.error ?? "Failed to import course"
-                $q.notify({ type: "negative", message: importError.value })
-            }
-        } else {
-            const result = await courseService.importCourse(request)
-            if (result.success && result.course) {
-                showImportOptionsDialog.value = false
-                emit("update:modelValue", false)
-                emit("imported", result.course.id)
-            } else {
-                importError.value = result.error ?? "Failed to import course"
-                $q.notify({ type: "negative", message: importError.value })
-            }
+        const result = isSelfMode.value
+            ? await courseService.importCourseForSelf(request)
+            : await courseService.importCourse(request)
+        if (router.currentRoute.value !== importRoute) return
+
+        if (!result.success || !result.course) {
+            importError.value = result.error ?? "Failed to import course"
+            $q.notify({ type: "negative", message: importError.value })
+            return
+        }
+
+        showImportOptionsDialog.value = false
+        emit("update:modelValue", false)
+        await showCrossListWarnings(result.course.crossListWarnings)
+        if (router.currentRoute.value !== importRoute) return
+
+        emit("imported", result.course.parentCourseId ?? result.course.id)
+        if ("wasExisting" in result && result.wasExisting) {
+            $q.notify({ type: "info", message: "Course was already imported" })
         }
     } catch (err) {
         importError.value = err instanceof Error ? err.message : "Failed to import course"
@@ -556,6 +555,22 @@ async function doImport() {
         isImporting.value = false
         importingCrn.value = null
     }
+}
+
+// Staff must decide which record is right, so the import waits for an acknowledgement
+// Resolves once the user dismisses the warnings, so Add Effort does not open over them
+function showCrossListWarnings(warnings: string[] | undefined): Promise<void> {
+    if (!warnings?.length) return Promise.resolve()
+    return new Promise((resolve) => {
+        $q.dialog({
+            title: "Course imported with cross-list warnings",
+            message: [...warnings, "", "This effort stays on the child course until staff correct it."].join("\n"),
+            style: "white-space: pre-line",
+            noEscDismiss: true,
+            noBackdropDismiss: true,
+            ok: { label: "OK", color: "primary" },
+        }).onDismiss(resolve)
+    })
 }
 </script>
 
