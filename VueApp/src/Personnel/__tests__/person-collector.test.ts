@@ -217,6 +217,18 @@ describe("personCollectorFilters.vue", () => {
 
         expect(wrapper.emitted("update:modelValue")).toStrictEqual([[emptyRequest()]])
     })
+
+    it("turns off 'everyone in these departments' when the last department is removed", () => {
+        expect.hasAssertions()
+        const chosen = { ...emptyRequest(), departments: ["VME"], fullDepartmentList: true }
+        const wrapper = mount(PersonCollectorFilters, { props: { form, modelValue: chosen }, global })
+
+        wrapper.findAllComponents(QSelect)[0]?.vm.$emit("update:modelValue", [])
+
+        expect(wrapper.emitted("update:modelValue")).toStrictEqual([
+            [{ ...emptyRequest(), departments: [], fullDepartmentList: false }],
+        ])
+    })
 })
 
 describe("personCollectorChoices.vue", () => {

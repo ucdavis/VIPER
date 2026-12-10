@@ -114,7 +114,21 @@ function field<K extends keyof PersonCollectorRequest>(key: K): WritableComputed
     })
 }
 
-const departments = field("departments")
+/**
+ * Clearing the last department also turns off "everyone in these departments" - otherwise it sits
+ * retained but inert (the API ignores it with no departments chosen) until a new department is
+ * picked, silently reactivating a toggle the user never touched.
+ */
+const departments = computed({
+    get: () => model.value.departments,
+    set: (value: string[]) => {
+        model.value = {
+            ...model.value,
+            departments: value,
+            fullDepartmentList: value.length > 0 && model.value.fullDepartmentList,
+        }
+    },
+})
 const fullDepartmentList = field("fullDepartmentList")
 const senateGroups = field("senateGroups")
 const senateEmeriti = field("senateEmeriti")
