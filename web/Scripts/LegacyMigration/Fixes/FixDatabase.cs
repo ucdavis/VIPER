@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using Microsoft.Data.SqlClient;
+using Viper.Scripts.LegacyMigration.Analysis;
 
 namespace Viper.Scripts.LegacyMigration.Fixes
 {
@@ -163,7 +164,7 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                         var row = new object?[reader.FieldCount];
                         for (var i = 0; i < reader.FieldCount; i++)
                         {
-                            row[i] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                            row[i] = AnalysisDatabase.ValueOf(reader, i);
                         }
                         rows.Add(row);
                     }
