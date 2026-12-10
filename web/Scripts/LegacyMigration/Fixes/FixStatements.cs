@@ -8,8 +8,9 @@ namespace Viper.Scripts.LegacyMigration.Fixes
     /// <summary>
     /// A statement that reports a row count when it runs, with a label for the output. ReturnsRows marks
     /// the ones that also return a result set: a SELECT that doesn't assign variables, or a data change
-    /// with an OUTPUT clause. ChangesData marks a data change to a table, as opposed to a table variable,
-    /// so the runner can tell when a fix has nothing to change.
+    /// with an OUTPUT clause. ChangesData marks a statement that writes to a table, as opposed to a table
+    /// variable, either as its target or through OUTPUT ... INTO, so the runner can tell when a fix has
+    /// nothing to change.
     /// </summary>
     public sealed record FixStatement(string Label, bool ReturnsRows, bool ChangesData);
 
@@ -63,9 +64,10 @@ namespace Viper.Scripts.LegacyMigration.Fixes
                     case DataModificationStatement change when Specification(change) is { } spec:
                         var target = ResolveTarget(spec);
                         var toVariable = target is VariableTableReference;
+                        var outputsToTable = spec.OutputIntoClause?.IntoTable is { } into && into is not VariableTableReference;
                         var label = $"{Verb(change)} {TargetName(target)}";
                         statements.Add(new FixStatement(toVariable ? CommentLabel(change) ?? label : label,
-                            ReturnsRows: spec.OutputClause != null, ChangesData: !toVariable));
+                            ReturnsRows: spec.OutputClause != null, ChangesData: !toVariable || outputsToTable));
                         break;
                     default:
                         if (HoldsCountedStatement(statement))

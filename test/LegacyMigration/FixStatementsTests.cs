@@ -70,6 +70,24 @@ public class FixStatementsTests
     }
 
     [Fact]
+    public void TableVariableChange_WithOutputIntoATable_ChangesData()
+    {
+        var statements = Apply("""
+            DECLARE @Groups TABLE (Id int);
+            DECLARE @Kept TABLE (Id int);
+            DELETE FROM @Groups OUTPUT deleted.Id INTO dbo.Archive (Id);
+            DELETE FROM @Groups OUTPUT deleted.Id INTO @Kept (Id);
+            """);
+
+        Assert.Equal(
+            [
+                new FixStatement("DELETE FROM @Groups", ReturnsRows: false, ChangesData: true),
+                new FixStatement("DELETE FROM @Groups", ReturnsRows: false, ChangesData: false),
+            ],
+            statements);
+    }
+
+    [Fact]
     public void TableChanges_KeepTheirVerbAndTable_EvenUnderAComment()
     {
         var statements = Apply("-- Remove the zeros.\nDELETE FROM dbo.T WHERE Id = 0;\n");

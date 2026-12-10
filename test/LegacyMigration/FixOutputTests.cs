@@ -78,6 +78,18 @@ public class FixOutputTests
     }
 
     [Fact]
+    public void Csv_DecimalTooLargeForDotNet_IsWrittenAsItsDigits()
+    {
+        // A decimal(38) value past .NET's decimal arrives as its text (AnalysisDatabase.ValueOf).
+        const string digits = "12345678901234567890123456789012345678";
+        var set = new FixResultSet(["Total"], [false], [[digits]]);
+
+        var csv = FixOutput.Csv(set, new HashSet<string>());
+
+        Assert.Equal(["Total", digits], csv.Split(Environment.NewLine)[..2]);
+    }
+
+    [Fact]
     public void Write_WritesRunTxtAndOneCsvPerResultSet_ListingMaskedColumns()
     {
         var dir = Path.Join(Path.GetTempPath(), $"fix-output-{Guid.NewGuid():N}");
