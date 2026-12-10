@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using NSubstitute;
 using Viper.Areas.Effort;
+using Viper.Areas.Effort.Constants;
 using Viper.Areas.Effort.Models.DTOs.Responses;
 using Viper.Areas.Effort.Models.Entities;
 using Viper.Areas.Effort.Services;
@@ -252,6 +253,109 @@ public sealed class DashboardServiceTests : IDisposable
         Assert.Equal(0, stats.TotalCourses);
         Assert.Equal(0, stats.CoursesWithoutInstructors);
     }
+
+    [Theory]
+    [InlineData("CrossList")]
+    [InlineData("Section")]
+    public async Task MissingInstructorChecks_ExcludeLinkedChildren(string relationshipType)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        AddCourse(1, "445");
+        AddCourse(2, "410");
+        AddCourse(3, "420");
+        AddPerson(100);
+        AddRecord(1, courseId: 1, personId: 100);
+        _context.CourseRelationships.Add(new CourseRelationship
+        {
+            ParentCourseId = 1,
+            ChildCourseId = 2,
+            RelationshipType = relationshipType
+        });
+        await _context.SaveChangesAsync(ct);
+
+        var stats = await _service.GetDashboardStatsAsync(TermCode, ct: ct);
+        var alerts = await _service.GetDataHygieneAlertsAsync(TermCode, ct: ct);
+
+        Assert.Equal(3, stats.TotalCourses);
+        Assert.Equal(1, stats.CoursesWithoutInstructors);
+        Assert.Equal("3", Assert.Single(alerts, a => a.AlertType == "NoInstructors").EntityId);
+    }
+
+    // ── Cross-list alerts ──
+
+    [Fact]
+    public async Task CrossListAlerts_FlagEffortOnChild_ButNotClinicalEffort()
+    {
+        AddCourse(1, "100");
+        AddCourse(2, "200");
+        AddCourse(3, "300");
+        _context.CourseRelationships.AddRange(
+            new CourseRelationship { Id = 1, ParentCourseId = 1, ChildCourseId = 2, RelationshipType = "CrossList" },
+            new CourseRelationship { Id = 2, ParentCourseId = 1, ChildCourseId = 3, RelationshipType = "CrossList" });
+        AddPerson(100);
+        AddRecord(1, courseId: 2, personId: 100);
+        AddRecord(2, courseId: 3, personId: 100);
+        _context.Records.Local.Single(r => r.Id == 2).EffortTypeId = "CLI";
+        await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var alerts = await _service.GetDataHygieneAlertsAsync(TermCode, ct: TestContext.Current.CancellationToken);
+
+        Assert.Equal("2", Assert.Single(alerts, a => a.AlertType == "CrossListChildEffort").EntityId);
+    }
+
+    [Fact]
+    public async Task CrossListAlerts_FlagSelfImportLinks_ThatChangedEffort()
+    {
+        AddCourse(1, "100");
+        AddCourse(2, "200");
+        AddSelfImportLinkAudit(1, parentCourseId: 1, effortChanged: 2);
+        AddSelfImportLinkAudit(2, parentCourseId: 2, effortChanged: 0);
+        await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var alerts = await _service.GetDataHygieneAlertsAsync(TermCode, ct: TestContext.Current.CancellationToken);
+
+        var alert = Assert.Single(alerts, a => a.AlertType == "CrossListSelfImport");
+        Assert.Equal(("1", 2), (alert.EntityId, alert.RecordCount));
+    }
+
+    [Fact]
+    public async Task CrossListAlerts_ShowNewSelfImportEffortAfterAnEarlierIgnore()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        AddCourse(1, "100");
+        var earlier = DateTime.Now.AddHours(-1);
+        AddSelfImportLinkAudit(1, parentCourseId: 1, effortChanged: 2, changedDate: earlier);
+        await _context.SaveChangesAsync(ct);
+
+        Assert.True(await _service.IgnoreAlertAsync(TermCode, "CrossListSelfImport", "1", ignoredBy: 100, ct: ct));
+        var state = await _context.AlertStates.SingleAsync(ct);
+        var later = state.IgnoredDate!.Value.AddMinutes(1);
+        AddSelfImportLinkAudit(2, parentCourseId: 1, effortChanged: 0, changedDate: later);
+        await _context.SaveChangesAsync(ct);
+
+        var unchanged = await _service.GetDataHygieneAlertsAsync(TermCode, ct: ct);
+        Assert.Equal("Ignored", Assert.Single(unchanged, a => a.AlertType == "CrossListSelfImport").Status);
+
+        AddSelfImportLinkAudit(3, parentCourseId: 1, effortChanged: 1, changedDate: later);
+        await _context.SaveChangesAsync(ct);
+
+        var changed = await _service.GetDataHygieneAlertsAsync(TermCode, ct: ct);
+        var alert = Assert.Single(changed, a => a.AlertType == "CrossListSelfImport");
+        Assert.Equal(("Active", 3), (alert.Status, alert.RecordCount));
+        Assert.Null(alert.ReviewedDate);
+    }
+
+    private void AddSelfImportLinkAudit(int id, int parentCourseId, int effortChanged, DateTime? changedDate = null) =>
+        _context.Audits.Add(new Audit
+        {
+            Id = id,
+            TableName = EffortAuditTables.Courses,
+            RecordId = parentCourseId,
+            TermCode = TermCode,
+            Action = EffortAuditActions.CreateCourseRelationship,
+            ChangedDate = changedDate ?? DateTime.Now,
+            Changes = $$$"""{"Source":{"OldValue":null,"NewValue":"{{{CrossListService.SourceSelfImport}}}"},"EffortChanged":{"OldValue":null,"NewValue":"{{{effortChanged}}}"}}"""
+        });
 
     public void Dispose()
     {

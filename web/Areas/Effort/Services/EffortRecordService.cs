@@ -224,7 +224,8 @@ public class EffortRecordService : IEffortRecordService
             null,
             new
             {
-                Course = $"{course.SubjCode.Trim()} {course.CrseNumb.Trim()}",
+                record.PersonId,
+                Course = $"{course.SubjCode.Trim()} {course.CrseNumb.Trim()}-{course.SeqNumb.Trim()}",
                 EffortType = request.EffortTypeId,
                 Role = role.Description,
                 record.Hours,
@@ -427,7 +428,8 @@ public class EffortRecordService : IEffortRecordService
         // Capture values for audit
         var oldValues = new
         {
-            Course = $"{record.Course.SubjCode.Trim()} {record.Course.CrseNumb.Trim()}",
+            record.PersonId,
+            Course = $"{record.Course.SubjCode.Trim()} {record.Course.CrseNumb.Trim()}-{record.Course.SeqNumb.Trim()}",
             EffortType = record.EffortTypeId,
             Role = record.RoleNavigation?.Description,
             record.Hours,
