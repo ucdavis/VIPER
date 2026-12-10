@@ -157,6 +157,7 @@ async function fetchWrapper(url: string, options: any = {}) {
             } else if (error instanceof AuthError) {
                 errorHandler.handleAuthError(error?.message, error.status)
                 errors = [error?.message || "Authentication error"]
+                httpStatus = error.status ?? null
             } else {
                 // String() matches what handleError's join() did with a non-string value.
                 errorHandler.handleError(String(error))
@@ -194,7 +195,12 @@ async function postForBlob(
     const token = userStore.userInfo.token || ""
     addHeader(options, "X-CSRF-TOKEN", token)
 
-    const response = await fetch(url, options)
+    // A transport failure (offline, DNS, CORS) rejects before any response - unlike a non-ok
+    // response below, nothing else here reports it.
+    const response = await fetch(url, options).catch((error: unknown) => {
+        errorHandler.handleError(String(error))
+        throw error
+    })
 
     if (!response.ok) {
         let message = ""
