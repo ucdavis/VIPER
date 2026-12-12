@@ -26,16 +26,21 @@ namespace Viper.Services
     /// </summary>
     public class EmailService : IEmailService
     {
+        /// <summary>Logger name that nlog.config routes to the Email log folder.</summary>
+        public const string SentLogName = "SmtpEmailLogger";
+
         private readonly EmailSettings _emailSettings;
         private readonly ILogger<EmailService> _logger;
+        private readonly ILogger _sentLog;
         private readonly IHostEnvironment _hostEnvironment;
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IUserHelper _userHelper;
 
-        public EmailService(IOptions<EmailSettings> emailSettings, ILogger<EmailService> logger, IHostEnvironment hostEnvironment, IHttpContextAccessor httpContextAccessor, IUserHelper userHelper)
+        public EmailService(IOptions<EmailSettings> emailSettings, ILogger<EmailService> logger, IHostEnvironment hostEnvironment, IHttpContextAccessor httpContextAccessor, IUserHelper userHelper, ILoggerFactory loggerFactory)
         {
             _emailSettings = emailSettings.Value;
             _logger = logger;
+            _sentLog = loggerFactory.CreateLogger(SentLogName);
             _hostEnvironment = hostEnvironment;
             _httpContextAccessor = httpContextAccessor;
             _userHelper = userHelper;
@@ -178,9 +183,25 @@ namespace Viper.Services
                 // add Username/Password settings and call client.AuthenticateAsync() here.
 
                 await client.SendAsync(message);
-                await client.DisconnectAsync(true);
 
-                _logger.LogInformation("Email sent successfully from {RequestContext}", GetRequestContext());
+                // Log on acceptance, before QUIT, so a failed disconnect can't drop the record.
+                _sentLog.LogInformation("Email sent from {CallingMethod}: {Subject} to {To}",
+                    GetRequestContext(),
+                    SentLogField(message.Subject),
+                    SentLogField(string.Join(", ", message.To.Mailboxes.Select(m => m.Address))));
+
+                try
+                {
+                    await client.DisconnectAsync(true);
+                }
+                // The relay already accepted the message; failing here would make callers retry a delivered send.
+                catch (IOException ex) { LogDisconnectFailure(ex); }
+                catch (SocketException ex) { LogDisconnectFailure(ex); }
+                catch (SmtpCommandException ex) { LogDisconnectFailure(ex); }
+                catch (SmtpProtocolException ex) { LogDisconnectFailure(ex); }
+
+                void LogDisconnectFailure(Exception ex) =>
+                    _logger.LogWarning(ex, "SMTP disconnect failed after the message was accepted");
             }
             catch (SocketException ex)
             {
@@ -257,6 +278,11 @@ namespace Viper.Services
                 return false;
             }
         }
+
+        // The Email log is pipe-delimited (nlog.config smtpSentLog), so a pipe in a value would shift columns.
+        // Broken bar keeps naive column splits working and, unlike '/', can't appear in an ASCII address.
+        private static string SentLogField(string? value) =>
+            (LogSanitizer.SanitizeString(value) ?? string.Empty).Replace('|', '\u00A6');
 
         private string GetRequestContext()
         {
