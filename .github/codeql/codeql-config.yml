@@ -3,18 +3,9 @@ name: "VIPER CodeQL config"
 queries:
   - uses: security-and-quality
 
-# Generated and build-output code.
-#
-# These filters only reach the file-indexing extractors (they are passed on as
-# LGTM_INDEX_FILTERS), so they work for JavaScript but NOT for C#: the C# extractor
-# traces the Roslyn build and extracts every syntax tree the compiler sees, including
-# source-generator output written under obj/. Alerts in obj/**/*.g.cs therefore still
-# appear for C# and have to be dismissed in the code-scanning UI. The only config that
-# would filter them is build-mode: none, which is not worth the loss in analysis
-# fidelity for what are style-level findings in generated code.
+# Build output. These filters only reach the JavaScript scan: the C# extractor
+# traces the build and sees source-generator output regardless, so codeql.yml
+# drops generated C# alerts from the SARIF before upload instead.
 paths-ignore:
   - "**/obj/**"
   - "**/bin/**"
-  - "**/*.g.cs"
-  - "**/*.generated.cs"
-  - "**/*.Designer.cs"
