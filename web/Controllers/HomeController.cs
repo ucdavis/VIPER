@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Reflection;
 using System.Security.Claims;
+using System.Xml;
 using System.Xml.Linq;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -14,6 +15,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Polly.Timeout;
 using Viper.Areas.CMS.Data;
 using Viper.Classes;
 using Viper.Classes.SQLContext;
@@ -453,6 +455,8 @@ namespace Viper.Controllers
                 StringComparison.Ordinal);
             var logoutHint = User.FindFirst(EntraIdClaimMapper.LoginHintClaimType)?.Value;
 
+            SecurityAudit.Log(HttpContext, SecurityAudit.SignOut, User.Identity?.Name,
+                User.FindFirst(ClaimTypes.AuthenticationMethod)?.Value);
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
 
             if (signedInWithEntraId)
@@ -551,6 +555,8 @@ namespace Viper.Controllers
                 if (string.IsNullOrEmpty(validatedUserName))
                 {
                     HttpHelper.Logger.Log(LogLevel.Warn, "No username. CAS response: " + LogSanitizer.SanitizeString(doc.ToString()));
+                    SecurityAudit.Log(HttpContext, SecurityAudit.SignInFailed, null,
+                        "CAS: " + serviceResponse?.Element(_ns + "authenticationFailure")?.Attribute("code")?.Value);
                 }
 
                 if (!string.IsNullOrEmpty(validatedUserName))
@@ -576,10 +582,30 @@ namespace Viper.Controllers
                     return new LocalRedirectResult(!String.IsNullOrWhiteSpace(returnUrl) ? returnUrl : "/");
                 }
             }
+            // CAS timed out past the retry policy, is down, or answered garbage: audit it, then fail as before.
+            catch (TimeoutRejectedException)
+            {
+                SecurityAudit.Log(HttpContext, SecurityAudit.SignInFailed, null, "CAS: ProviderTimeout");
+                throw;
+            }
+            catch (HttpRequestException)
+            {
+                SecurityAudit.Log(HttpContext, SecurityAudit.SignInFailed, null, "CAS: ProviderError");
+                throw;
+            }
+            catch (XmlException)
+            {
+                SecurityAudit.Log(HttpContext, SecurityAudit.SignInFailed, null, "CAS: ProviderError");
+                throw;
+            }
             catch (TaskCanceledException ex)
             {
                 // usually caused because the user aborts the page load (HttpContext.RequestAborted)
                 HttpHelper.Logger.Log(LogLevel.Info, ex, "TaskCanceledException during CAS login");
+                if (!HttpContext.RequestAborted.IsCancellationRequested)
+                {
+                    SecurityAudit.Log(HttpContext, SecurityAudit.SignInFailed, null, "CAS: ProviderTimeout");
+                }
             }
 
             return new ForbidResult();
