@@ -94,3 +94,24 @@ jobs:
       uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         category: "/language:${{matrix.language}}"
+        upload: false
+        output: sarif-results
+
+    # paths-ignore does not reach the C# extractor, so source-generator output
+    # under obj/ is dropped from the SARIF here instead.
+    - name: Drop alerts in build output
+      if: env.RUN_ANALYSIS == 'true'
+      uses: advanced-security/filter-sarif@2da736ff05ef065cb2894ac6892e47b5eac2c3c0 # v1.1
+      with:
+        patterns: |
+          -**/obj/**
+          -**/*.g.cs
+        input: sarif-results/${{ matrix.language }}.sarif
+        output: sarif-results/${{ matrix.language }}.sarif
+
+    - name: Upload SARIF
+      if: env.RUN_ANALYSIS == 'true'
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: sarif-results/${{ matrix.language }}.sarif
+        category: "/language:${{matrix.language}}"
