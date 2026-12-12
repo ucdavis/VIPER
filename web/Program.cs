@@ -180,8 +180,25 @@ try
             options.AccessDeniedPath = new PathString("/Error/403");
             options.ExpireTimeSpan = authCookieLifetime;
 
+            var defaultCookieEvents = new CookieAuthenticationEvents();
             options.Events = new CookieAuthenticationEvents
             {
+                // Both providers end here, so this is the one place every sign-in passes.
+                OnSignedIn = context =>
+                {
+                    SecurityAudit.Log(context.HttpContext, SecurityAudit.SignIn,
+                        context.Principal?.Identity?.Name,
+                        context.Principal?.FindFirst(ClaimTypes.AuthenticationMethod)?.Value);
+                    return Task.CompletedTask;
+                },
+
+                OnRedirectToAccessDenied = context =>
+                {
+                    SecurityAudit.Log(context.HttpContext, SecurityAudit.AccessDenied,
+                        context.HttpContext.User.Identity?.Name);
+                    return defaultCookieEvents.RedirectToAccessDenied(context);
+                },
+
                 // Front-channel logout cannot clear this cookie itself: Entra frames the logout URL
                 // on its own origin, and a SameSite=Lax cookie is neither sent nor accepted in that
                 // context. So the sign-out is recorded server side and enforced here instead, on
@@ -202,6 +219,8 @@ try
 
                     if (await revocations.IsRevokedAsync(sessionId, context.HttpContext.RequestAborted))
                     {
+                        SecurityAudit.Log(context.HttpContext, SecurityAudit.RevokedSessionRejected,
+                            context.Principal?.Identity?.Name, "Entra front-channel logout");
                         context.RejectPrincipal();
                         await context.HttpContext.SignOutAsync(
                             CookieAuthenticationDefaults.AuthenticationScheme);
@@ -789,7 +808,7 @@ static void AddEntraIdAuthentication(AuthenticationBuilder authenticationBuilder
                         + LogSanitizer.SanitizeString(loginId));
 
                     // Read by OnRemoteFailure, which runs later in this same callback request.
-                    context.HttpContext.Items[EntraNoAccountItemKey] = true;
+                    context.HttpContext.Items[EntraNoAccountItemKey] = loginId;
                     context.Fail("Entra ID account has no AAUD user.");
                     return;
                 }
@@ -857,8 +876,12 @@ static void AddEntraIdAuthentication(AuthenticationBuilder authenticationBuilder
                     + LogSanitizer.SanitizeString(context.Failure?.Message));
 
                 // Swallow the raw provider error page and send the user somewhere recoverable.
-                var noAccount = context.HttpContext.Items.ContainsKey(EntraNoAccountItemKey);
-                context.Response.Redirect(context.Request.PathBase + "/SignInProblem" + (noAccount ? "?reason=" + EntraIdClaimMapper.NoAccountReason : ""));
+                var noAccountLoginId = context.HttpContext.Items[EntraNoAccountItemKey] as string;
+                SecurityAudit.Log(context.HttpContext, SecurityAudit.SignInFailed, noAccountLoginId,
+                    // A fixed reason, not Failure.Message: that can carry caller-supplied callback text.
+                    EntraIdClaimMapper.AuthenticationMethod + ": "
+                    + (noAccountLoginId != null ? "NoAaudAccount" : context.Failure?.GetType().Name ?? "RemoteAuthenticationFailed"));
+                context.Response.Redirect(context.Request.PathBase + "/SignInProblem" + (noAccountLoginId != null ? "?reason=" + EntraIdClaimMapper.NoAccountReason : ""));
                 context.HandleResponse();
                 return Task.CompletedTask;
             }

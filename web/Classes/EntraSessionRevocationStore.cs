@@ -89,22 +89,24 @@ namespace Web.Authorization
         /// a stranger write one lasting entry per distinct id into a cache shared with roles,
         /// permissions and photos, so only ids a live cookie has presented are admitted.
         /// </remarks>
-        public async Task RevokeAsync(string? sessionId, CancellationToken cancellationToken = default)
+        /// <returns>True if the session was known and is now revoked.</returns>
+        public async Task<bool> RevokeAsync(string? sessionId, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(sessionId))
             {
-                return;
+                return false;
             }
 
             // Asks the shared store, not the local copy: the logout can land on a slot that has
             // never served this session.
             if (await _shared.GetAsync(ActiveKeyPrefix + sessionId, cancellationToken) is null)
             {
-                return;
+                return false;
             }
 
             await _shared.SetAsync(KeyPrefix + sessionId, Marker, SharedEntry(), cancellationToken);
             _local.Set(KeyPrefix + sessionId, true, _retention + SharedMargin);
+            return true;
         }
 
         /// <summary>

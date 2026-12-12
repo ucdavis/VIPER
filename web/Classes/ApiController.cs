@@ -51,6 +51,8 @@ namespace Viper.Classes
 
         protected ActionResult ForbidApi(string message = "Access Denied.")
         {
+            // Returns 403 directly, so the cookie handler's access-denied audit never sees it.
+            SecurityAudit.Log(HttpContext, SecurityAudit.AccessDenied, User?.Identity?.Name, message);
             return StatusCode(StatusCodes.Status403Forbidden, message);
         }
 
