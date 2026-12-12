@@ -122,7 +122,7 @@ namespace Viper.test.Classes
         {
             var store = Store();
 
-            await store.RevokeAsync("never-issued", TestContext.Current.CancellationToken);
+            Assert.False(await store.RevokeAsync("never-issued", TestContext.Current.CancellationToken));
 
             Assert.False(await store.IsRevokedAsync("never-issued", TestContext.Current.CancellationToken));
         }
@@ -132,7 +132,7 @@ namespace Viper.test.Classes
         {
             var store = await StoreWith("session-a");
 
-            await store.RevokeAsync("session-a", TestContext.Current.CancellationToken);
+            Assert.True(await store.RevokeAsync("session-a", TestContext.Current.CancellationToken));
 
             Assert.True(await store.IsRevokedAsync("session-a", TestContext.Current.CancellationToken));
         }
