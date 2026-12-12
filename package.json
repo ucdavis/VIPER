@@ -7,7 +7,7 @@
     },
     "scripts": {
         "clear-cache": "node -e \"import('./scripts/lib/build-cache.js').then((m) => m.clearBuildCache())\"",
-        "dev": "dotnet tool restore && npm install --prefix VueApp && concurrently --kill-others-on-fail --names \"BACKEND,FRONTEND,BROWSER\" --prefix-colors \"blue,green,yellow\" \"npm run dev:backend\" \"npm run --prefix VueApp dev:typed\" \"npm run dev:browser\"",
+        "dev": "dotnet tool restore && npm install --prefix VueApp && concurrently --kill-others-on-fail --names \"BACKEND,FRONTEND,BROWSER\" --prefix-colors \"blue,green,yellow\" \"npm run dev:backend\" \"npm run --prefix VueApp dev\" \"npm run dev:browser\"",
         "dev:backend": "npm run mailpit:start && cd web && cross-env DOTNET_USE_COMPILER_SERVER=1 DOTNET_WATCH_RESTART_ON_RUDE_EDIT=true dotnet watch run --launch-profile https",
         "dev:browser": "node --env-file-if-exists=.env.local scripts/launch-open-browser.js",
         "dev:build": "npm run mailpit:start && npm install --prefix VueApp && npm run --prefix VueApp build-dev && dotnet publish ./web/Viper.csproj -c Release -p:EnvironmentName=Development -o ./dist/dev && concurrently --kill-others-on-fail --names \"BACKEND,BROWSER\" --prefix-colors \"blue,yellow\" \"node --env-file-if-exists=.env.local scripts/run-backend.js\" \"npm run dev:browser\"",
