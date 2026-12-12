@@ -52,6 +52,8 @@ npm run dev
 - **Debugging**: Chrome can be attached to from VS Code for frontend debugging
 - **Best for**: Active development with instant updates and debugging capabilities
 
+`npm run dev` doesn't type-check as you edit, to save memory. Your editor's Vue extension flags type errors in open files, and the pre-commit hook runs a full `vue-tsc` check on every commit. For live type errors across the whole app in a terminal, run `npm run --prefix VueApp type-check:watch` alongside it (it can use close to 1 GB of memory).
+
 #### Option 2: Static File Development
 For testing production-like behavior or when Vite dev server isn't needed:
 
