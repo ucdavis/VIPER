@@ -26,7 +26,10 @@ namespace Viper.Classes
                     ?? throw new InvalidOperationException($"Connection string '{connectionStringName}' not configured");
                 builder.Services.AddDbContext<TContext>(options =>
                 {
-                    options.UseSqlServer(connStr, o => o.UseCompatibilityLevel(builder.Configuration.GetCompatibilityLevel(connectionStringName)));
+                    // Naming the default split behavior stops EF warning on every multi-collection Include
+                    options.UseSqlServer(connStr, o => o
+                        .UseCompatibilityLevel(builder.Configuration.GetCompatibilityLevel(connectionStringName))
+                        .UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery));
                     if (enableDetailedErrors) options.EnableDetailedErrors();
                 });
             }
