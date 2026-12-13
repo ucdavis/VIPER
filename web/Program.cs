@@ -515,6 +515,14 @@ try
     if (!app.Environment.IsDevelopment())
     {
         app.UseForwardedHeaders();
+    }
+
+    // After forwarded headers so it records the visitor's IP, and outside the error handlers
+    // so it logs each request once with its final status.
+    app.UseRequestLog();
+
+    if (!app.Environment.IsDevelopment())
+    {
         app.UseExceptionHandler("/Error"); // Error page for production
         // Force HTTPS, except for probes from this server: the ARR health test and the deploy
         // script call a blue/green slot on plain-HTTP localhost and cannot follow the redirect.
@@ -571,7 +579,11 @@ try
             FileProvider = new PhysicalFileProvider(
                 Path.Join(builder.Environment.WebRootPath, folder)),
             RequestPath = $"/{folder}",
-            OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = cacheControl
+            OnPrepareResponse = ctx =>
+            {
+                ctx.Context.Response.Headers.CacheControl = cacheControl;
+                RequestLogMiddleware.MarkStaticFile(ctx);
+            }
         });
 
     // Self-hosted fonts (Roboto, Material Icons), served with long-lived cache
@@ -584,15 +596,22 @@ try
     UseCachedStaticFiles("images", "public, max-age=2592000"); // 30 days
 
     // General static files (favicon, /css, /js, etc.).
-    app.UseStaticFiles();
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        OnPrepareResponse = RequestLogMiddleware.MarkStaticFile
+    });
 
     app.UseSitemapMiddleware();
 
     // Routing first so subsequent middleware can defer to a matched MVC endpoint.
     app.UseRouting();
 
-    // SPA shell serving for Vue app prefixes like /CMS, /Effort, etc. Runs before
-    // authentication so static Vue assets skip that per-request overhead.
+    // Authentication runs after the static file handlers so built Vue assets skip it, but
+    // before the SPA shell so the request log can name who opened a page, and before health
+    // checks, Hangfire, and controllers, which need an authenticated user.
+    app.UseAuthentication();
+
+    // SPA shell serving for Vue app prefixes like /CMS, /Effort, etc.
     // Only runs when no MVC controller endpoint claimed the path, so attribute-routed
     // legacy endpoints (e.g. /CMS/Files → CMSController.Files) reach the controller
     // instead of being rewritten to the SPA shell.
@@ -641,13 +660,14 @@ try
                 FileProvider = new PhysicalFileProvider(
                     Path.Join(builder.Environment.WebRootPath, "vue")),
                 RequestPath = "/2/vue",
-                OnPrepareResponse = CspPolicy.TightenForBuiltSpa
+                OnPrepareResponse = ctx =>
+                {
+                    CspPolicy.TightenForBuiltSpa(ctx);
+                    RequestLogMiddleware.MarkStaticFile(ctx);
+                }
             });
         });
 
-    // Authentication runs after the SPA shell block so built Vue assets skip it, but
-    // still before health checks, Hangfire, and controllers, which need an authenticated user.
-    app.UseAuthentication();
     // After authentication so download rate-limit buckets can key on the logged-in user
     // (kinder to shared campus NAT), but before authorization so abusive traffic is
     // limited without paying the authorization cost first.
