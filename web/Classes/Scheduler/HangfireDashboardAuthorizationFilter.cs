@@ -12,7 +12,8 @@ namespace Viper.Classes.Scheduler
     /// sign-in provider); this filter therefore only sees authenticated principals and
     /// decides authorize-or-403 based on permission membership. When the
     /// filter returns false for an authenticated user, Hangfire's middleware
-    /// writes a 403.
+    /// writes a 403, which bypasses the cookie access-denied event, so the
+    /// denial is audited here.
     /// </summary>
     public sealed class HangfireDashboardAuthorizationFilter : IDashboardAuthorizationFilter
     {
@@ -45,8 +46,14 @@ namespace Viper.Classes.Scheduler
             }
 
             var aaudUser = userHelper.GetByLoginId(aaudContext, loginId);
-            return aaudUser != null
+            var allowed = aaudUser != null
                 && userHelper.HasPermission(rapsContext, aaudUser, SchedulerPermission);
+            if (!allowed)
+            {
+                SecurityAudit.Log(httpContext, SecurityAudit.AccessDenied, user,
+                    "Hangfire dashboard: " + SchedulerPermission);
+            }
+            return allowed;
         }
     }
 }

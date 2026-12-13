@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
+using Viper.Classes;
 using Viper.Classes.Utilities;
 using Web.Authorization;
 using LogLevel = NLog.LogLevel;
@@ -98,13 +99,21 @@ namespace Viper.Controllers
             try
             {
                 // Not tied to RequestAborted: the iframe going away must not cancel the sign-out.
-                await _revocations.RevokeAsync(sid);
+                if (await _revocations.RevokeAsync(sid))
+                {
+                    // No identity here: the caller is anonymous, and the raw sid stays out of the log.
+                    SecurityAudit.Log(HttpContext, SecurityAudit.SessionRevoked, null, "Entra front-channel logout");
+                }
             }
             catch (Exception ex) when (ex is SqlException or InvalidOperationException)
             {
                 // The shared store is SQL Server. Entra does not retry, so hold the revocation in
                 // this process instead, and do not let the failure cost VIPER 1 its notification.
                 var heldLocally = _revocations.RevokeLocally(sid);
+                if (heldLocally)
+                {
+                    SecurityAudit.Log(HttpContext, SecurityAudit.SessionRevoked, null, "Entra front-channel logout, this instance only");
+                }
                 HttpHelper.Logger.Log(LogLevel.Error, ex,
                     "Front-channel logout could not record the revocation in the shared store. "
                     + (heldLocally
