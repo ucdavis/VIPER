@@ -79,9 +79,10 @@ export default defineConfig(({ mode }) => {
     return {
         plugins: [
             plugin(),
-            // Vue Inspector - enables clicking components in browser to open in IDE (dev mode only)
-            // Toggle with Ctrl+Shift, supports VS Code and Visual Studio
+            // Vue Inspector - click a component in the browser to open it in your IDE (Ctrl+Shift).
+            // Opt-in via VITE_INSPECTOR=1: it slows .vue transforms by ~55% and adds ~80 MB to the dev server.
             mode === "development" &&
+                (viteEnv.VITE_INSPECTOR || process.env.VITE_INSPECTOR) === "1" &&
                 // oxlint-disable-next-line new-cap -- Inspector is a factory function from vite-plugin-vue-inspector
                 Inspector({
                     toggleButtonVisibility: "active", // Show toggle button when inspector is active
