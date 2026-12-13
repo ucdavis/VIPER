@@ -12,37 +12,34 @@ namespace Viper.Classes.Utilities
         public static void UpdateSessionTimeout(VIPERContext context)
         {
             string loggedInUserId = GetLoggedInUserId();
+            // Anonymous request: there is no session to extend
+            if (string.IsNullOrEmpty(loggedInUserId))
+            {
+                return;
+            }
+
             string service = GetService();
             var logger = LogManager.GetCurrentClassLogger();
 
-            if (!string.IsNullOrEmpty(loggedInUserId) && context != null)
+            SessionTimeout? record = context.SessionTimeouts.Find(loggedInUserId, service);
+            if (record != null)
             {
-                SessionTimeout? record = context.SessionTimeouts.Find(loggedInUserId, service);
-                if (record != null)
-                {
-                    record.SessionTimeoutDateTime = DateTime.Now.AddSeconds(SessionTimeoutSeconds);
-                    context.Update(record);
-                }
-                else
-                {
-                    context.Add(new SessionTimeout
-                    {
-                        LoginId = loggedInUserId,
-                        SessionTimeoutDateTime = DateTime.Now.AddSeconds(SessionTimeoutSeconds),
-                        Service = service
-                    });
-                }
-                context.SaveChanges();
-                logger.Debug(
-                    string.Format("Updated session timeout. LoggedInUserId: {0}", loggedInUserId)
-                );
+                record.SessionTimeoutDateTime = DateTime.Now.AddSeconds(SessionTimeoutSeconds);
+                context.Update(record);
             }
             else
             {
-                logger.Warn(
-                    string.Format("Could not update session timeout. Context {0} LoggedInUserId: {1}", context == null ? "is null" : "is not null", loggedInUserId)
-                );
+                context.Add(new SessionTimeout
+                {
+                    LoginId = loggedInUserId,
+                    SessionTimeoutDateTime = DateTime.Now.AddSeconds(SessionTimeoutSeconds),
+                    Service = service
+                });
             }
+            context.SaveChanges();
+            logger.Debug(
+                string.Format("Updated session timeout. LoggedInUserId: {0}", loggedInUserId)
+            );
         }
 
         public static SessionTimeout? GetSessionTimeout(VIPERContext context)

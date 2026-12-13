@@ -334,7 +334,10 @@ try
             ?? throw new InvalidOperationException($"Connection string '{connectionStringKey}' not configured");
         builder.Services.AddDbContext<TContext>(options =>
         {
-            options.UseSqlServer(connStr, o => o.UseCompatibilityLevel(builder.Configuration.GetCompatibilityLevel(connectionStringKey)));
+            // Naming the default split behavior stops EF warning on every multi-collection Include
+            options.UseSqlServer(connStr, o => o
+                .UseCompatibilityLevel(builder.Configuration.GetCompatibilityLevel(connectionStringKey))
+                .UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery));
             if (enableDetailedErrors) options.EnableDetailedErrors();
             configure?.Invoke(options);
         });
