@@ -118,7 +118,7 @@ VIPER2 features a sophisticated development setup with hot reload for both front
 
 ### File Watching & Building
 - **Frontend**: the Vite dev server hot-reloads changes
-- **Backend**: `dotnet-watch.json` configures optimal file watching patterns
+- **Backend**: `dotnet watch` skips Roslyn and SonarAnalyzer analyzers (`RunAnalyzersDuringBuild=false`), which cuts a web build from about 25 s to 10 s. Your editor still shows analyzer warnings in open files, and the pre-commit hook and CI run the analyzers in full.
 
 ### Path Configuration
 - All Vue applications use `/2/vue/` as the base path
@@ -131,7 +131,6 @@ VIPER2 features a sophisticated development setup with hot reload for both front
 - `web/` - ASP.NET Core backend (C#)
   - `Areas/` - Feature-based organization (CTS, Students, etc.)
   - `Program.cs` - Application configuration with Vue.js integration
-  - `dotnet-watch.json` - Hot reload configuration
 - `VueApp/` - Vue 3 + TypeScript frontend
   - `src/` - Multi-SPA architecture (one SPA per functional area)
   - `vite.config.ts` - Vite configuration with backend proxy
