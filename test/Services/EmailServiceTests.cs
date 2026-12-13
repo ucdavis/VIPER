@@ -1,5 +1,4 @@
 using System.Net.Sockets;
-using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.AspNetCore.Http;
@@ -24,6 +23,8 @@ public class EmailServiceTests
     private readonly IHttpContextAccessor _httpContextAccessorMock;
     private readonly IUserHelper _userHelperMock;
     private readonly ISmtpClient _smtpClientMock;
+    private readonly ILogger _sentLogMock;
+    private readonly ILoggerFactory _loggerFactoryMock;
 
     public EmailServiceTests()
     {
@@ -32,6 +33,9 @@ public class EmailServiceTests
         _httpContextAccessorMock = Substitute.For<IHttpContextAccessor>();
         _userHelperMock = Substitute.For<IUserHelper>();
         _smtpClientMock = Substitute.For<ISmtpClient>();
+        _sentLogMock = Substitute.For<ILogger>();
+        _loggerFactoryMock = Substitute.For<ILoggerFactory>();
+        _loggerFactoryMock.CreateLogger(EmailService.SentLogName).Returns(_sentLogMock);
 
         _hostEnvironmentMock.EnvironmentName.Returns("Development");
     }
@@ -51,7 +55,8 @@ public class EmailServiceTests
             _loggerMock,
             _hostEnvironmentMock,
             _httpContextAccessorMock,
-            _userHelperMock)
+            _userHelperMock,
+            _loggerFactoryMock)
         {
             SmtpClientFactory = () => _smtpClientMock
         };
@@ -59,11 +64,17 @@ public class EmailServiceTests
 
     private void AssertSentTo(string address) =>
         _smtpClientMock.Received(1).SendAsync(
-            Arg.Is<ISendRequest>(r => r.Message.To.Mailboxes.Single().Address == address),
+            Arg.Is<MailKit.ISendRequest>(r => r.Message.To.Mailboxes.Single().Address == address),
             Arg.Any<CancellationToken>());
 
+    private List<string> SentLogMessages() =>
+        _sentLogMock.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log))
+            .Select(c => c.GetArguments()[2]?.ToString() ?? "")
+            .ToList();
+
     private void AssertNothingSent() =>
-        _smtpClientMock.DidNotReceiveWithAnyArgs().SendAsync(default(ISendRequest)!);
+        _smtpClientMock.DidNotReceiveWithAnyArgs().SendAsync(default(MailKit.ISendRequest)!);
 
     [Fact]
     public async Task SendMultipartEmailAsync_NoBody_ThrowsArgumentException()
@@ -89,6 +100,43 @@ public class EmailServiceTests
 
         // Assert
         AssertNothingSent();
+        Assert.Empty(SentLogMessages());
+    }
+
+    [Fact]
+    public async Task SendEmailAsync_Sent_WritesSubjectAndRecipientToEmailLog()
+    {
+        var service = CreateService();
+
+        await service.SendEmailAsync("recipient@example.com", "Weekly report", "<p>Body</p>");
+
+        var entry = Assert.Single(SentLogMessages());
+        Assert.Contains("Weekly report", entry);
+        Assert.Contains("recipient@example.com", entry);
+    }
+
+    [Fact]
+    public async Task SendEmailAsync_SubjectWithPipe_EscapesDelimiterInEmailLog()
+    {
+        var service = CreateService();
+
+        await service.SendEmailAsync("recipient@example.com", "A|B/C", "<p>Body</p>");
+
+        var entry = Assert.Single(SentLogMessages());
+        Assert.DoesNotContain("|", entry);
+        Assert.Contains("A\u00A6B/C", entry);
+    }
+
+    [Fact]
+    public async Task SendEmailAsync_DisconnectFailsAfterSend_SucceedsAndLogsTheSend()
+    {
+        _smtpClientMock.DisconnectAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new IOException("connection reset")));
+        var service = CreateService();
+
+        await service.SendEmailAsync("recipient@example.com", "Weekly report", "<p>Body</p>");
+
+        Assert.Single(SentLogMessages());
     }
 
     [Fact]
