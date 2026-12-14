@@ -35,6 +35,8 @@ public static class ReportProcedureDefaults
             return result;
         }
 
+        header = UnwrapParameterList(header);
+
         foreach (string segment in TopLevelSegments(header, ','))
         {
             string? name = FirstParameterName(segment);
@@ -233,6 +235,93 @@ public static class ReportProcedureDefaults
         }
 
         return i;
+    }
+
+    /// <summary>
+    /// Blanks out one pair of parentheses that wraps the whole parameter list (same length, so
+    /// later spans still line up): <c>CREATE PROC x (@a int = 1, @b int = 2) AS</c> is valid
+    /// T-SQL, though unusual, and the depth they add would put every parameter's top-level ','
+    /// and '=' one level deep, so <see cref="TopLevelSegments"/> would never split it and
+    /// <see cref="HasTopLevelEquals"/> would never find a default. Detected as the first
+    /// top-level '(' whose match is the header's last non-space character - the only shape a
+    /// parameter list can have where that's true, since a default expression's own parens can't
+    /// span past a later parameter's declaration.
+    /// </summary>
+    private static string UnwrapParameterList(string header)
+    {
+        int end = header.Length - 1;
+        while (end >= 0 && char.IsWhiteSpace(header[end]))
+        {
+            end--;
+        }
+
+        if (end < 0 || header[end] != ')')
+        {
+            return header;
+        }
+
+        int i = 0;
+        int n = header.Length;
+        while (i < n)
+        {
+            int skipped = SkipQuotedOrBracketed(header, i);
+            if (skipped != i)
+            {
+                i = skipped;
+                continue;
+            }
+
+            if (header[i] == '(')
+            {
+                if (MatchingParen(header, i) != end)
+                {
+                    return header; // An ordinary type or default's own parens, not a wrap.
+                }
+
+                char[] chars = header.ToCharArray();
+                chars[i] = ' ';
+                chars[end] = ' ';
+                return new string(chars);
+            }
+
+            i++;
+        }
+
+        return header;
+    }
+
+    /// <summary>The index of the ')' matching the '(' at <paramref name="open"/>, skipping quoted/bracketed spans; the text's end if it's never closed.</summary>
+    private static int MatchingParen(string text, int open)
+    {
+        int depth = 0;
+        int i = open;
+        int n = text.Length;
+        while (i < n)
+        {
+            int skipped = SkipQuotedOrBracketed(text, i);
+            if (skipped != i)
+            {
+                i = skipped;
+                continue;
+            }
+
+            if (text[i] == '(')
+            {
+                depth++;
+            }
+            else if (text[i] == ')')
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    return i;
+                }
+            }
+
+            i++;
+        }
+
+        return n - 1;
     }
 
     /// <summary>The segments of <paramref name="text"/> split on <paramref name="separator"/> where it occurs at paren depth 0, outside any string or bracketed name.</summary>

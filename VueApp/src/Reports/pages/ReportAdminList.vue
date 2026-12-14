@@ -6,7 +6,7 @@
     />
     <div class="row items-center q-mb-md q-gutter-sm">
         <q-btn
-            color="primary"
+            color="positive"
             no-caps
             icon="add"
             label="New report"

@@ -13,13 +13,27 @@
             label="Show earlier versions"
             :loading="loading"
             @click="load"
-        />
+        >
+            <template #loading>
+                <q-spinner
+                    size="1em"
+                    class="q-mr-sm"
+                />
+                Loading
+            </template>
+        </q-btn>
         <StatusBanner
             v-else-if="failed"
             type="error"
         >
             The history couldn't be loaded.
         </StatusBanner>
+        <p
+            v-else-if="versions.length === 0"
+            class="text-grey"
+        >
+            No earlier versions.
+        </p>
         <q-list
             v-else
             bordered

@@ -44,10 +44,13 @@
         >
             <h2>{{ group.area }}</h2>
             <!-- QItem hardcodes role="listitem", which hides the link role of its anchor; the
-                 explicit role restores it, as in LeftNav. -->
+                 explicit role restores it, as in LeftNav. That leaves QList's own default
+                 role="list" with no listitem children, so it's dropped here too: these are a
+                 section of links, not a list structure a screen reader needs to announce. -->
             <q-list
                 bordered
                 separator
+                role="presentation"
             >
                 <q-item
                     v-for="report in group.reports"

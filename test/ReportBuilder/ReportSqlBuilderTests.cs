@@ -48,7 +48,7 @@ public sealed class ReportSqlBuilderTests
         });
 
         Assert.Equal(
-            "SELECT [Name], [Dept] FROM [report].[FacultyRoster] WHERE [Dept] = @p0 ORDER BY [Name] DESC OFFSET @__skip ROWS FETCH NEXT @__take ROWS ONLY",
+            "SELECT [Name], [Dept] FROM [report].[FacultyRoster] WHERE [Dept] = @p0 ORDER BY [Name] DESC, [Dept] OFFSET @__skip ROWS FETCH NEXT @__take ROWS ONLY",
             command.Text);
         Assert.Equal("SELECT COUNT(*) FROM [report].[FacultyRoster] WHERE [Dept] = @p0", command.CountText);
         Assert.Equal(50, command.Parameters["@__skip"]);
@@ -62,6 +62,24 @@ public sealed class ReportSqlBuilderTests
         ReportSqlCommand command = ReportSqlBuilder.BuildView(View() with { SortColumn = "Dept" });
 
         Assert.Contains("ORDER BY [Dept] ASC", command.Text);
+    }
+
+    [Fact]
+    public void BuildView_ExplicitSort_BreaksTiesWithTheOtherOrderableColumns()
+    {
+        // A sort column that isn't unique would let OFFSET/FETCH repeat or skip rows across
+        // pages without a fully deterministic order.
+        ReportSqlCommand command = ReportSqlBuilder.BuildView(View() with { SortColumn = "Dept" });
+
+        Assert.Contains("ORDER BY [Dept] ASC, [Name]", command.Text);
+    }
+
+    [Fact]
+    public void BuildView_ExplicitSort_WithNoOtherOrderableColumns_AddsNoTieBreaker()
+    {
+        ReportSqlCommand command = ReportSqlBuilder.BuildView(View() with { SortColumn = "Dept", OrderableColumns = ["Dept"] });
+
+        Assert.DoesNotContain("ORDER BY [Dept] ASC,", command.Text);
     }
 
     [Fact]

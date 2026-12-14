@@ -16,16 +16,14 @@
     <!--
         Kept mounted across a failed run (result null, errors not empty), not only a successful
         one, so a run that fails doesn't take the search box down with it and strand the user with
-        no way to change what they searched for.
+        no way to change what they searched for. With a result, it instead sits in
+        ReportBuilderResults's #top-right slot, beside the table itself (or, with no rows, beside
+        the message in its place) rather than floating above everything.
     -->
     <ExportToolbar
-        v-if="showToolbar"
+        v-if="showToolbar && result === null"
         class="q-mb-sm"
-        :filter="search"
-        :show-search="definition.canSearch"
-        :excel-export="excelExport"
-        :pdf-export="pdfExport"
-        :busy="exporting !== null"
+        v-bind="toolbarProps"
         @update:filter="changeSearch"
     />
     <StatusBanner
@@ -44,8 +42,19 @@
         :can-sort="definition.canSort"
         :title="definition.title"
         :running="running"
+        :has-active-filter="search.trim().length > 0"
         @request="changePage"
-    />
+    >
+        <template
+            v-if="showToolbar"
+            #top-right
+        >
+            <ExportToolbar
+                v-bind="toolbarProps"
+                @update:filter="changeSearch"
+            />
+        </template>
+    </ReportBuilderResults>
 </template>
 
 <script setup lang="ts">
@@ -82,4 +91,12 @@ const excelExport = computed(() =>
 const pdfExport = computed(() =>
     props.definition.allowPdf && props.canExport ? () => props.exportAs("pdf") : undefined,
 )
+
+const toolbarProps = computed(() => ({
+    filter: props.search,
+    showSearch: props.definition.canSearch,
+    excelExport: excelExport.value,
+    pdfExport: pdfExport.value,
+    busy: props.exporting !== null,
+}))
 </script>

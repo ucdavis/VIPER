@@ -16,7 +16,15 @@
             label="Check reports"
             :loading="loading"
             @click="check"
-        />
+        >
+            <template #loading>
+                <q-spinner
+                    size="1em"
+                    class="q-mr-sm"
+                />
+                Checking
+            </template>
+        </q-btn>
         <StatusBanner
             v-if="failed"
             type="error"

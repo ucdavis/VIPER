@@ -134,9 +134,18 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
         }
 
         string? orderBy = request.OrderBy?.Trim();
-        if (known && !string.IsNullOrEmpty(orderBy) && !columns.ContainsKey(orderBy))
+        if (known && !string.IsNullOrEmpty(orderBy))
         {
-            errors.Add($"The source has no column named '{Echo(orderBy)}' to sort by.");
+            if (!columns.TryGetValue(orderBy, out List<ReportSourceColumn>? orderByMatches))
+            {
+                errors.Add($"The source has no column named '{Echo(orderBy)}' to sort by.");
+            }
+            else if (orderByMatches.Count == 1 && !ReportSqlTypes.IsOrderable(orderByMatches[0].SqlType))
+            {
+                // SQL Server rejects text, ntext and xml in an ORDER BY even though they can be
+                // shown; without this, ReportRunService.Sort would fail every run.
+                errors.Add($"The column '{Echo(orderBy)}' holds {orderByMatches[0].SqlType} values, which can't be sorted by.");
+            }
         }
     }
 
@@ -163,11 +172,12 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
         var targets = new HashSet<string>(
             isView ? source.Columns.Where(c => c.IsSupported).Select(c => c.Name) : source.Parameters.Where(p => p.IsSupported).Select(p => p.Name),
             StringComparer.OrdinalIgnoreCase);
-        Dictionary<string, ReportValueKind>? columnKinds = isView
-            ? source.Columns.ToDictionary(c => c.Name, c => c.Kind, StringComparer.OrdinalIgnoreCase)
+        Dictionary<string, ReportSourceColumn>? columnsByName = isView
+            ? source.Columns.ToDictionary(c => c.Name, c => c, StringComparer.OrdinalIgnoreCase)
             : null;
         IReadOnlyList<ReportSourceSummary>? sources = null;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var mapped = new Dictionary<string, ReportParameterEdit>(StringComparer.OrdinalIgnoreCase);
 
         foreach (ReportParameterEdit parameter in request.Parameters)
         {
@@ -183,6 +193,8 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
             {
                 errors.Add($"{label} is listed more than once.");
             }
+
+            mapped.TryAdd(name, parameter);
 
             if ((!isView || knownColumns) && !targets.Contains(name))
             {
@@ -208,7 +220,7 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
             if (isView)
             {
                 CheckOperator(label, parameter, errors);
-                CheckColumnType(label, name, parameter.Type, parameter.Operator, columnKinds, errors);
+                CheckColumnType(label, name, parameter.Type, parameter.Operator, columnsByName, errors);
             }
 
             IReadOnlyList<ReportChoice>? choices = null;
@@ -234,9 +246,16 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
                 {
                     errors.Add($"The procedure's required parameter '{Echo(target.Name)}' holds {target.SqlType} values, which a report can't supply; this procedure can't be used.");
                 }
-                else if (!seen.Contains(target.Name))
+                else if (!mapped.TryGetValue(target.Name, out ReportParameterEdit? edit))
                 {
                     errors.Add($"The procedure's required parameter '{Echo(target.Name)}' isn't mapped.");
+                }
+                else if (edit.Binding == ReportParameterBinding.UserInput && !edit.Required && string.IsNullOrWhiteSpace(edit.DefaultValue))
+                {
+                    // SQL Server has no default to fall back on; a blank value is dropped from the
+                    // EXEC call outright (ReportSqlBuilder), so the procedure would fail with a SQL
+                    // error instead of our own "this field is required" message.
+                    errors.Add($"The procedure's parameter '{Echo(target.Name)}' has no SQL default, so its mapping must be required, have a default, or be filled in from the signed-in user.");
                 }
             }
         }
@@ -250,19 +269,23 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
     /// </summary>
     private static void CheckColumnType(
         string label, string name, ReportParameterType? type, ReportFilterOperator? op,
-        Dictionary<string, ReportValueKind>? columnKinds, List<string> errors)
+        Dictionary<string, ReportSourceColumn>? columns, List<string> errors)
     {
-        if (columnKinds is null || !columnKinds.TryGetValue(name, out ReportValueKind kind))
+        if (columns is null || !columns.TryGetValue(name, out ReportSourceColumn? column))
         {
             return;
         }
 
+        ReportValueKind kind = column.Kind;
         bool fits = type switch
         {
             ReportParameterType.Number => kind is ReportValueKind.WholeNumber or ReportValueKind.FractionalNumber,
             ReportParameterType.Date => kind is ReportValueKind.Date or ReportValueKind.DateTime,
             ReportParameterType.Boolean => kind == ReportValueKind.Boolean,
-            ReportParameterType.Text when (op ?? ReportFilterOperator.Equals) == ReportFilterOperator.Equals => kind == ReportValueKind.Text,
+            // xml shows as Text (KindOf) but SQL Server rejects it in a WHERE without an explicit
+            // conversion this report builder doesn't do; ReportSqlBuilder's runner would fail.
+            ReportParameterType.Text when (op ?? ReportFilterOperator.Equals) == ReportFilterOperator.Equals =>
+                kind == ReportValueKind.Text && ReportSqlTypes.IsSearchable(column.SqlType),
             _ => true,
         };
         if (!fits)

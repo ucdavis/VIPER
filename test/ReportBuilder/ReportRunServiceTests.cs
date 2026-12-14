@@ -460,7 +460,7 @@ public sealed class ReportRunServiceTests : IDisposable
         Assert.Equal(
             "SELECT [Name], [Dept], [Hired] FROM [report].[FacultyRoster] WHERE [Dept] = @p0 "
             + "AND ([Name] LIKE @__search ESCAPE '\\' OR [Dept] LIKE @__search ESCAPE '\\') "
-            + "ORDER BY [Name] DESC OFFSET @__skip ROWS FETCH NEXT @__take ROWS ONLY",
+            + "ORDER BY [Name] DESC, [Dept], [Hired] OFFSET @__skip ROWS FETCH NEXT @__take ROWS ONLY",
             command.Text);
         Assert.Equal(20, command.Parameters["@__skip"]);
         Assert.Equal(10, command.Parameters["@__take"]);

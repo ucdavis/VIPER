@@ -84,16 +84,19 @@
                 Unsaved changes
             </span>
         </div>
-        <ReportAdminPreview
-            :report="request"
-            :self-paging="selfPaging"
-        />
-        <ReportAdminHistory
-            v-if="definition !== null"
-            :report-id="definition.id"
-            @load="applyVersion"
-        />
     </q-form>
+    <!-- Outside the edit form: Preview renders its own <q-form> for its parameter inputs, and a
+         <form> nested in a <form> is invalid HTML; History moves out alongside it since neither
+         is part of what Save submits. -->
+    <ReportAdminPreview
+        :report="request"
+        :self-paging="selfPaging"
+    />
+    <ReportAdminHistory
+        v-if="definition !== null"
+        :report-id="definition.id"
+        @load="applyVersion"
+    />
 </template>
 
 <script setup lang="ts">

@@ -39,12 +39,39 @@ describe("report results", () => {
         )
     })
 
-    it("says when there are no rows instead of showing an empty table", () => {
+    it("says no rows were found when no filter narrowed the run", () => {
         expect.hasAssertions()
         const wrapper = mountResults(resultOf([]))
 
+        expect(wrapper.text()).toContain("No rows found.")
+        expect(wrapper.text()).not.toContain("No rows match these filters.")
+        expect(wrapper.findComponent(ReportBuilderTable).exists()).toBeFalsy()
+    })
+
+    it("says no rows match the filters when a search or parameter narrowed the run", () => {
+        expect.hasAssertions()
+        const wrapper = mountResults(resultOf([]), { hasActiveFilter: true })
+
         expect(wrapper.text()).toContain("No rows match these filters.")
         expect(wrapper.findComponent(ReportBuilderTable).exists()).toBeFalsy()
+    })
+
+    it("puts the top-right slot's content beside the empty message, not just the table", () => {
+        expect.hasAssertions()
+        const wrapper = mount(ReportBuilderResults, {
+            props: {
+                result: resultOf([]),
+                pagination: { page: 1, rowsPerPage: 25, sortBy: null, descending: false, rowsNumber: 0 },
+                paginate: true,
+                canSort: true,
+                title: "Faculty roster",
+                running: false,
+            },
+            slots: { "top-right": "<button>Export</button>" },
+            global: { plugins: [[Quasar, {}]] },
+        })
+
+        expect(wrapper.find("button").text()).toBe("Export")
     })
 
     it("keeps the table while a new page loads", () => {
@@ -60,6 +87,25 @@ describe("report results", () => {
         })
 
         expect(wrapper.text()).not.toContain("No rows match these filters.")
+        expect(wrapper.findComponent(ReportBuilderTable).exists()).toBeTruthy()
+    })
+
+    it("forwards the top-right slot into the table itself when there are rows", () => {
+        expect.hasAssertions()
+        const wrapper = mount(ReportBuilderResults, {
+            props: {
+                result: resultOf([{ Name: "Ada" }]),
+                pagination: { page: 1, rowsPerPage: 25, sortBy: null, descending: false, rowsNumber: 1 },
+                paginate: true,
+                canSort: true,
+                title: "Faculty roster",
+                running: false,
+            },
+            slots: { "top-right": "<button>Export</button>" },
+            global: { plugins: [[Quasar, {}]] },
+        })
+
+        expect(wrapper.find("button").text()).toBe("Export")
         expect(wrapper.findComponent(ReportBuilderTable).exists()).toBeTruthy()
     })
 

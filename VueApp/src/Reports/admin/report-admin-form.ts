@@ -49,7 +49,7 @@ const OPERATORS: Record<ReportParameterType, ReportFilterOperator[]> = {
 }
 
 const FORMATS_BY_KIND: Partial<Record<ReportValueKind, ReportColumnFormat>> = {
-    WholeNumber: "Number",
+    WholeNumber: "Integer",
     FractionalNumber: "Number",
     Date: "Date",
     DateTime: "DateTime",
