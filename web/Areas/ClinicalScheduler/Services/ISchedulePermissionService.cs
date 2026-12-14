@@ -24,6 +24,22 @@ namespace Viper.Areas.ClinicalScheduler.Services
         Task<bool> HasEditPermissionForRotationAsync(int rotationId, CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// True when the current user is a service chief of the active service that owns the rotation.
+        /// Chiefs may edit only their own service's rotations.
+        /// </summary>
+        Task<bool> IsServiceChiefForRotationAsync(int rotationId, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// The current user's capabilities, mapped from every SVMSecure.ClnSched permission in one place
+        /// </summary>
+        Task<ClinicalSchedulerCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// True when the current user holds the Select permission and the selection year's Status.CloseDate has not passed
+        /// </summary>
+        Task<bool> CanAccessStudentSelectionAsync(int selectionYear, CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Get all services that the current user can edit
         /// </summary>
         /// <param name="cancellationToken">Cancellation token</param>

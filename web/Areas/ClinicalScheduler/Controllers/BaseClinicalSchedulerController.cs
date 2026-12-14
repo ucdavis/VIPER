@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Mvc;
+using Viper.Areas.ClinicalScheduler.Filters;
 using Viper.Areas.ClinicalScheduler.Services;
 using Viper.Areas.Curriculum.Services;
 using Viper.Classes;
@@ -8,6 +10,7 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
     /// Base controller for Clinical Scheduler providing shared functionality
     /// Now inherits from ApiController to get standardized exception handling, response formatting, and filters
     /// </summary>
+    [TypeFilter(typeof(ValidateGradYearFilter))]
     public abstract class BaseClinicalSchedulerController : ApiController
     {
         protected readonly IGradYearService _gradYearService;
@@ -24,7 +27,7 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
         /// <summary>
         /// Gets the target year for operations, using provided year or current grad year from database
         /// </summary>
-        /// <param name="year">Optional year parameter from request</param>
+        /// <param name="year">Optional year parameter from request, already validated by ValidateGradYearFilter</param>
         /// <returns>The target grad year to use</returns>
         protected async Task<int> GetTargetYearAsync(int? year)
         {

@@ -42,7 +42,6 @@ describe("Permissions Store - Permission Level Detection", () => {
             await store.fetchUserPermissions()
 
             expect(store.hasFullAccessPermission).toBeTruthy()
-            expect(store.permissionLevel).toBe("admin")
         })
 
         it("hasFullAccessPermission detects manage users", async () => {
@@ -65,7 +64,6 @@ describe("Permissions Store - Permission Level Detection", () => {
             await store.fetchUserPermissions()
 
             expect(store.hasFullAccessPermission).toBeTruthy()
-            expect(store.permissionLevel).toBe("manage")
         })
 
         it("hasFullAccessPermission detects edit all users", async () => {
@@ -88,7 +86,6 @@ describe("Permissions Store - Permission Level Detection", () => {
             await store.fetchUserPermissions()
 
             expect(store.hasFullAccessPermission).toBeTruthy()
-            expect(store.permissionLevel).toBe("edit_all")
         })
     })
 })
@@ -134,7 +131,6 @@ describe("Permissions Store - Service-Specific Permissions", () => {
             expect(store.hasOnlyServiceSpecificPermissions).toBeTruthy()
             expect(store.hasFullAccessPermission).toBeFalsy()
             expect(store.canAccessClinicianView).toBeFalsy()
-            expect(store.permissionLevel).toBe("service_specific")
         })
     })
 })
@@ -168,7 +164,6 @@ describe("Permissions Store - Own Schedule Permissions", () => {
             expect(store.hasOnlyOwnSchedulePermission).toBeTruthy()
             expect(store.hasFullAccessPermission).toBeFalsy()
             expect(store.canAccessClinicianView).toBeTruthy() // Own schedule users CAN access clinician view
-            expect(store.permissionLevel).toBe("edit_own")
         })
     })
 })

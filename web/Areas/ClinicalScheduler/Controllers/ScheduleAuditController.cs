@@ -14,7 +14,7 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
     /// </summary>
     [Route("api/clinicalscheduler/audit")]
     [ApiController]
-    [Permission(Allow = ClinicalSchedulePermissions.Manage)]
+    [Permission(Allow = ClinicalSchedulePermissions.Manage + "," + ClinicalSchedulePermissions.Admin)]
     public class ScheduleAuditController : BaseClinicalSchedulerController
     {
         private readonly IScheduleAuditService _auditService;

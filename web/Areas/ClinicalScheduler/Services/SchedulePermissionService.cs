@@ -94,7 +94,8 @@ namespace Viper.Areas.ClinicalScheduler.Services
                 _logger.LogDebug("User {MothraId} permission check for service {ServiceId}: required='{RequiredPermission}', hasPermission={HasPermission}",
                     LogSanitizer.SanitizeId(user.MothraId), serviceId, requiredPermission, hasPermission);
 
-                return hasPermission;
+                // Service chiefs edit their own service's schedule, as in ColdFusion's ajaxSave.cfc
+                return hasPermission || (await GetChiefServiceIdsAsync(user, cancellationToken)).Contains(serviceId);
             }
             catch (Exception ex) when (ex is DbUpdateException or SqlException or InvalidOperationException)
             {
@@ -132,6 +133,69 @@ namespace Viper.Areas.ClinicalScheduler.Services
         }
 
         /// <summary>
+        /// True when the current user is a chief (ServiceChief table) of the active service that owns the rotation
+        /// </summary>
+        public async Task<bool> IsServiceChiefForRotationAsync(int rotationId, CancellationToken cancellationToken = default)
+        {
+            var serviceId = await _context.Rotations
+                .AsNoTracking()
+                .Where(r => r.RotId == rotationId)
+                .Select(r => (int?)r.ServiceId)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (!serviceId.HasValue) return false;
+
+            var user = GetValidatedCurrentUser($"checking service chief for rotation {rotationId}");
+            return user != null && (await GetChiefServiceIdsAsync(user, cancellationToken)).Contains(serviceId.Value);
+        }
+
+        /// <summary>
+        /// Active services the user is a chief of (ServiceChief table)
+        /// </summary>
+        private async Task<HashSet<int>> GetChiefServiceIdsAsync(AaudUser user, CancellationToken cancellationToken)
+        {
+            var ids = await _context.ServiceChiefs
+                .AsNoTracking()
+                .Where(sc => sc.MothraId == user.MothraId)
+                .Join(_context.Services.Where(s => s.Active == true), sc => sc.ServiceId, s => s.ServiceId, (sc, s) => sc.ServiceId)
+                .ToListAsync(cancellationToken);
+            return ids.ToHashSet();
+        }
+
+        /// <summary>
+        /// Map the current user's RAPS permissions to Clinical Scheduler capabilities
+        /// </summary>
+        public Task<ClinicalSchedulerCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default)
+        {
+            var user = GetValidatedCurrentUser("getting capabilities");
+            var permissions = user == null
+                ? []
+                : _userHelper.GetAllPermissions(_rapsContext, user).Select(p => p.Permission);
+            return Task.FromResult(ClinicalSchedulerCapabilities.FromPermissions(permissions));
+        }
+
+        /// <summary>
+        /// Student selection for a selection year: needs the Select permission, and closes at that year's
+        /// Status.CloseDate. Managers edit students' requests through their own capability, not this one.
+        /// </summary>
+        public async Task<bool> CanAccessStudentSelectionAsync(int selectionYear, CancellationToken cancellationToken = default)
+        {
+            var user = GetValidatedCurrentUser($"checking student selection access for {selectionYear}");
+            if (user == null || !_userHelper.HasPermission(_rapsContext, user, ClinicalSchedulePermissions.Select))
+            {
+                return false;
+            }
+
+            var closeDate = await _context.Statuses
+                .AsNoTracking()
+                .Where(s => s.GradYear == selectionYear)
+                .Select(s => (DateTime?)s.CloseDate)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            return closeDate.HasValue && DateTime.Now < closeDate.Value;
+        }
+
+        /// <summary>
         /// Get all services that the current user can edit
         /// </summary>
         public async Task<List<Service>> GetUserEditableServicesAsync(CancellationToken cancellationToken = default)
@@ -149,9 +213,11 @@ namespace Viper.Areas.ClinicalScheduler.Services
                     return allServices;
                 }
 
-                // Filter services based on specific permissions
+                // Filter services based on specific permissions, plus services the user is chief of
+                var chiefServiceIds = await GetChiefServiceIdsAsync(user, cancellationToken);
                 var editableServices = allServices
-                    .Where(service => _userHelper.HasPermission(_rapsContext, user, GetEffectivePermission(service)))
+                    .Where(service => chiefServiceIds.Contains(service.ServiceId)
+                        || _userHelper.HasPermission(_rapsContext, user, GetEffectivePermission(service)))
                     .ToList();
 
                 _logger.LogDebug("User {MothraId} can edit {EditableCount} out of {TotalCount} services",
@@ -235,10 +301,13 @@ namespace Viper.Areas.ClinicalScheduler.Services
                 var services = await _context.Services.AsNoTracking().ToListAsync(cancellationToken);
 
                 var hasFullAccess = HasFullAccessPermission(user);
+                var chiefServiceIds = hasFullAccess ? [] : await GetChiefServiceIdsAsync(user, cancellationToken);
 
                 var permissions = services.ToDictionary(
                     service => service.ServiceId,
-                    service => hasFullAccess || _userHelper.HasPermission(_rapsContext, user, GetEffectivePermission(service))
+                    service => hasFullAccess
+                        || chiefServiceIds.Contains(service.ServiceId)
+                        || _userHelper.HasPermission(_rapsContext, user, GetEffectivePermission(service))
                 );
 
                 var editableCount = permissions.Count(kvp => kvp.Value);
