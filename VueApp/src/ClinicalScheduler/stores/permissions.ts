@@ -10,7 +10,7 @@ import {
 import { createPermissionActions } from "./permissions-actions"
 import type { PermissionsState } from "./permissions-actions"
 import { createPermissionUtils } from "./permissions-utils"
-import type { UserPermissions, User, Service } from "../types"
+import type { UserPermissions, User, Service, Capability } from "../types"
 
 // Helper functions extracted to reduce main store function size
 function createPermissionsState(): PermissionsState {
@@ -120,37 +120,6 @@ function createViewAccessGetters(state: PermissionsState) {
         }),
 
         /**
-         * Returns a string representation of the user's highest permission level.
-         * Used for routing, UI display, and access control decisions.
-         * Hierarchy: admin > manage > edit_all > edit_own > service_specific > none
-         */
-        permissionLevel: computed<string>(() => {
-            const perms = state.userPermissions.value?.permissions
-            if (!perms) {
-                return "none"
-            }
-
-            const serviceCount = state.userPermissions.value?.editableServices?.length || 0
-            if (perms.hasAdminPermission) {
-                return "admin"
-            }
-            if (perms.hasManagePermission) {
-                return "manage"
-            }
-            if (perms.hasEditClnSchedulesPermission) {
-                return "edit_all"
-            }
-            if (perms.hasEditOwnSchedulePermission) {
-                return "edit_own"
-            }
-            if (serviceCount > 0) {
-                return "service_specific"
-            }
-
-            return "none"
-        }),
-
-        /**
          * Returns the appropriate label for the clinician view based on user permissions.
          * Shows "Edit My Schedule" for users with only EditOwnSchedule permission,
          * "Schedule by Clinician" for users with full access permissions.
@@ -211,13 +180,15 @@ export const usePermissionsStore = defineStore("permissions", () => {
         hasClinicianViewReadOnly,
         canAccessClinicianView,
         canAccessRotationView,
-        permissionLevel,
         clinicianViewLabel,
     } = getters
 
     // Actions
     const actions = createPermissionActions(state)
     const utils = createPermissionUtils(state, getters)
+
+    /** True when the user's capabilities (mapped server-side) include the given one */
+    const can = (capability: Capability): boolean => Boolean(userPermissions.value?.capabilities?.[capability])
 
     // Initialize permissions on store creation
     const initialize = async (): Promise<void> => {
@@ -246,8 +217,8 @@ export const usePermissionsStore = defineStore("permissions", () => {
         hasClinicianViewReadOnly,
         canAccessClinicianView,
         canAccessRotationView,
-        permissionLevel,
         clinicianViewLabel,
+        can,
 
         // Actions
         ...actions,

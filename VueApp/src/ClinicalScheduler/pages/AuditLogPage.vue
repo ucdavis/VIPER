@@ -17,7 +17,7 @@
 
         <!-- Access denied for users without manage permission -->
         <AccessDeniedCard
-            v-else-if="!permissionsStore.hasManagePermission"
+            v-else-if="!permissionsStore.can('manage')"
             :message="ACCESS_DENIED_MESSAGES.AUDIT_LOG"
             :subtitle="ACCESS_DENIED_SUBTITLES.AUDIT_LOG"
         >
@@ -197,6 +197,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from "vue"
+import { useRoute, useRouter } from "vue-router"
 import { useQuasar } from "quasar"
 import { useDebounceFn } from "@vueuse/core"
 import { usePermissionsStore } from "../stores/permissions"
@@ -210,12 +211,15 @@ import AccessDeniedCard from "../components/AccessDeniedCard.vue"
 import AuditLogResultsTable from "../components/AuditLogResultsTable.vue"
 import { ACCESS_DENIED_MESSAGES, ACCESS_DENIED_SUBTITLES } from "../constants/permission-messages"
 import { useAuditEntries } from "../composables/use-audit-entries"
+import { parseYear } from "../composables/use-year-context"
 
 const INPUT_DEBOUNCE_MS = 300
 
 const permissionsStore = usePermissionsStore()
 const { isLoadingPermissions, goToHome } = usePermissionChecks()
 const $q = useQuasar()
+const route = useRoute()
+const router = useRouter()
 
 const { entries, isLoading, error, load } = useAuditEntries()
 const ready = ref(false)
@@ -287,7 +291,7 @@ function filterPersons(val: string, update: (fn: () => void) => void) {
 }
 
 async function loadAuditTrail() {
-    if (!permissionsStore.hasManagePermission) {
+    if (!permissionsStore.can("manage")) {
         return
     }
     await load(() =>
@@ -313,7 +317,10 @@ async function loadPageData() {
         const pageData = await PageDataService.getPageData()
         yearOptions.value = pageData.availableGradYears
         if (currentYear.value === null) {
-            currentYear.value = pageData.currentGradYear
+            // The grad year comes from the URL when it names a configured year
+            const urlYear = parseYear(route.query.year)
+            currentYear.value =
+                urlYear !== null && pageData.availableGradYears.includes(urlYear) ? urlYear : pageData.currentGradYear
         }
     } catch (err) {
         error.value = err instanceof Error ? err.message : "Failed to load the available years"
@@ -361,6 +368,9 @@ async function loadTermOptions(year = currentYear.value) {
 async function onYearChange() {
     const year = currentYear.value
     // Terms are grad-year specific, so reset the term filter and reload its options.
+    if (year !== null) {
+        void router.replace({ query: { ...route.query, year: String(year) } })
+    }
     selectedTermCode.value = null
     await loadTermOptions(year)
     if (year !== currentYear.value) return
@@ -377,6 +387,18 @@ function clearFilters() {
     toDate.value = null
 }
 
+// The router reuses this page on query-only changes (Back/Forward), so follow the URL year.
+watch(
+    () => route.query.year,
+    (value) => {
+        const year = parseYear(value)
+        if (year !== null && year !== currentYear.value && yearOptions.value.includes(year)) {
+            currentYear.value = year
+            void onYearChange()
+        }
+    },
+)
+
 // Auto-apply when any filter other than the year changes (the year loads immediately via onYearChange).
 watch([selectedRotationId, selectedTermCode, selectedArea, selectedModifier, selectedPerson, fromDate, toDate], () => {
     if (!ready.value) {
@@ -390,7 +412,7 @@ async function initialize() {
         if (!permissionsStore.userPermissions) {
             await permissionsStore.initialize()
         }
-        if (permissionsStore.hasManagePermission) {
+        if (permissionsStore.can("manage")) {
             await Promise.all([loadPageData(), loadFilterOptions()])
             await loadTermOptions()
             await loadAuditTrail()

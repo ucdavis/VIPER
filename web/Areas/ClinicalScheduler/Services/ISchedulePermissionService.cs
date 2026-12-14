@@ -24,6 +24,11 @@ namespace Viper.Areas.ClinicalScheduler.Services
         Task<bool> HasEditPermissionForRotationAsync(int rotationId, CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// The current user's capabilities, mapped from every SVMSecure.ClnSched permission in one place
+        /// </summary>
+        Task<ClinicalSchedulerCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Get all services that the current user can edit
         /// </summary>
         /// <param name="cancellationToken">Cancellation token</param>

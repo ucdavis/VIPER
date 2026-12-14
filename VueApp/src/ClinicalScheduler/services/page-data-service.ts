@@ -3,12 +3,15 @@ import { useFetch } from "../../composables/ViperFetch"
 
 interface PageInitialData {
     currentGradYear: number
+    currentSelectionYear: number | null
     availableGradYears: number[]
 }
 
 const CACHE_EXPIRY = {
     TEN_MINUTES_MS: 600_000,
 } as const
+
+export type { PageInitialData }
 
 export class PageDataService {
     private static readonly PAGE_DATA_URL = `${import.meta.env.VITE_API_URL}clinicalscheduler/rotations/page-data`
@@ -60,9 +63,10 @@ export class PageDataService {
         try {
             const data = await get(this.PAGE_DATA_URL)
             // ViperFetch wraps response in {result, errors, success} structure
-            // Backend returns: { currentGradYear, availableGradYears }
+            // Backend returns: { currentGradYear, currentSelectionYear, availableGradYears }
             const result = {
                 currentGradYear: data.result.currentGradYear,
+                currentSelectionYear: data.result.currentSelectionYear ?? null,
                 availableGradYears: data.result.availableGradYears,
             }
             return result

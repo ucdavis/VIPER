@@ -49,6 +49,7 @@ function setupTestPinia() {
 function createMockPermissionsStore() {
     return {
         hasAnyEditPermission: false,
+        can: vi.fn<(capability: string) => boolean>(() => false),
         hasFullAccessPermission: false,
         hasOnlyServiceSpecificPermissions: false,
         hasOnlyOwnSchedulePermission: false,
