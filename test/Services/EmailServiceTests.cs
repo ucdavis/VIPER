@@ -127,16 +127,30 @@ public class EmailServiceTests
         Assert.Contains("A\u00A6B/C", entry);
     }
 
-    [Fact]
-    public async Task SendEmailAsync_DisconnectFailsAfterSend_SucceedsAndLogsTheSend()
+    public static TheoryData<Exception> DisconnectFailures => new()
+    {
+        new IOException("connection reset"),
+        new SocketException((int)SocketError.ConnectionReset),
+        new SmtpCommandException(SmtpErrorCode.UnexpectedStatusCode, SmtpStatusCode.ServiceNotAvailable, "QUIT rejected"),
+        new SmtpProtocolException("unexpected reply to QUIT")
+    };
+
+    [Theory]
+    [MemberData(nameof(DisconnectFailures))]
+    public async Task SendEmailAsync_DisconnectFailsAfterSend_SucceedsAndLogsTheSend(Exception failure)
     {
         _smtpClientMock.DisconnectAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromException(new IOException("connection reset")));
+            .Returns(Task.FromException(failure));
+        // Outside Development, so the Mailpit skip can't swallow a SocketException.
+        _hostEnvironmentMock.EnvironmentName.Returns("Production");
         var service = CreateService();
 
+        // Throwing here would make callers retry a message the relay already accepted.
         await service.SendEmailAsync("recipient@example.com", "Weekly report", "<p>Body</p>");
 
         Assert.Single(SentLogMessages());
+        _loggerMock.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Any<object>(), failure,
+            Arg.Any<Func<object, Exception?, string>>());
     }
 
     [Fact]
