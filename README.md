@@ -54,6 +54,8 @@ npm run dev
 
 `npm run dev` doesn't type-check as you edit, to save memory. Your editor's Vue extension flags type errors in open files, and the pre-commit hook runs a full `vue-tsc` check on every commit. For live type errors across the whole app in a terminal, run `npm run --prefix VueApp type-check:watch` alongside it (it can use close to 1 GB of memory).
 
+Vue Inspector (Ctrl+Shift in the browser, then click a component to open it in your editor) is off by default to save memory. Turn it on with `VITE_INSPECTOR=1` in `.env.local`, then restart `npm run dev` (Vite does not pick up root `.env.local` changes while running).
+
 #### Option 2: Static File Development
 For testing production-like behavior or when Vite dev server isn't needed:
 
@@ -118,7 +120,7 @@ VIPER2 features a sophisticated development setup with hot reload for both front
 
 ### File Watching & Building
 - **Frontend**: the Vite dev server hot-reloads changes
-- **Backend**: `dotnet-watch.json` configures optimal file watching patterns
+- **Backend**: `dotnet watch` skips Roslyn and SonarAnalyzer analyzers (`RunAnalyzersDuringBuild=false`), which cuts a web build from about 25 s to 10 s. Your editor still shows analyzer warnings in open files, and the pre-commit hook and CI run the analyzers in full.
 
 ### Path Configuration
 - All Vue applications use `/2/vue/` as the base path
@@ -131,7 +133,6 @@ VIPER2 features a sophisticated development setup with hot reload for both front
 - `web/` - ASP.NET Core backend (C#)
   - `Areas/` - Feature-based organization (CTS, Students, etc.)
   - `Program.cs` - Application configuration with Vue.js integration
-  - `dotnet-watch.json` - Hot reload configuration
 - `VueApp/` - Vue 3 + TypeScript frontend
   - `src/` - Multi-SPA architecture (one SPA per functional area)
   - `vite.config.ts` - Vite configuration with backend proxy
