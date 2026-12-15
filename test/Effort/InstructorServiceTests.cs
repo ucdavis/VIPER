@@ -239,6 +239,29 @@ public sealed class InstructorServiceTests : IDisposable
         Assert.Equal("Doe", instructor.LastName);
     }
 
+    [Theory]
+    [InlineData("12345", 0, 0, true)]
+    [InlineData("12345", 10, 0, false)]
+    [InlineData("12345", 0, 2, false)]
+    [InlineData("RESID", 0, 0, false)]
+    public async Task GetInstructorAsync_SetsRecordCountAndZeroHourFlag(string crn, int hours, int weeks, bool expectedZeroHours)
+    {
+        _context.Persons.Add(new EffortPerson { PersonId = 1, TermCode = 202410, FirstName = "John", LastName = "Doe", EffortDept = "VME", EffortTitleCode = "1234" });
+        _context.Courses.AddRange(
+            new EffortCourse { Id = 100, TermCode = 202410, Crn = crn },
+            new EffortCourse { Id = 101, TermCode = 202410, Crn = "54321" });
+        _context.Records.AddRange(
+            new EffortRecord { Id = 1, TermCode = 202410, CourseId = 100, PersonId = 1, Hours = hours, Weeks = weeks },
+            new EffortRecord { Id = 2, TermCode = 202410, CourseId = 101, PersonId = 1, Hours = 5 });
+        await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var instructor = await _instructorService.GetInstructorAsync(1, 202410, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(instructor);
+        Assert.Equal(2, instructor.RecordCount);
+        Assert.Equal(expectedZeroHours, instructor.HasZeroHourRecords);
+    }
+
     [Fact]
     public async Task GetInstructorAsync_ReturnsNull_WhenInstructorDoesNotExist()
     {
