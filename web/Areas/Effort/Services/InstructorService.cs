@@ -1036,14 +1036,20 @@ public class InstructorService : IInstructorService
 
         var recordStats = await _context.Records
             .AsNoTracking()
-            .Include(r => r.Course)
             .Where(r => r.TermCode == termCode && EF.Parameter(personIds).Contains(r.PersonId))
+            // Join explicitly: using r.Course inside the GroupBy aggregate makes EF
+            // generate a correlated subquery that re-reads Records
+            .Join(_context.Courses, r => r.CourseId, c => c.Id, (r, c) => new
+            {
+                r.PersonId,
+                IsZeroHours = c.Crn != "RESID" && (r.Hours ?? 0) == 0 && (r.Weeks ?? 0) == 0
+            })
             .GroupBy(r => r.PersonId)
             .Select(g => new
             {
                 PersonId = g.Key,
                 Count = g.Count(),
-                HasZeroHours = g.Any(r => r.Course.Crn != "RESID" && (r.Hours ?? 0) == 0 && (r.Weeks ?? 0) == 0)
+                HasZeroHours = g.Max(r => r.IsZeroHours ? 1 : 0) == 1
             })
             .ToDictionaryAsync(x => x.PersonId, ct);
 
