@@ -25,6 +25,7 @@ public class ClinicalSchedulerContext : DbContext
     public virtual DbSet<VWeek> VWeeks { get; set; }
     public virtual DbSet<RotationWeeklyPref> RotationWeeklyPrefs { get; set; }
     public virtual DbSet<ServiceChief> ServiceChiefs { get; set; }
+    public virtual DbSet<ServiceRequest> ServiceRequests { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -42,7 +43,8 @@ public class ClinicalSchedulerContext : DbContext
             entity.Property(e => e.SubjectCode).HasColumnName("SubjCode").IsRequired(false);
             entity.Property(e => e.CourseNumber).HasColumnName("CrseNumb").IsRequired(false);
             entity.Property(e => e.Assignable).HasColumnName("Assignable");
-            entity.Property(e => e.Active).HasColumnName("active").HasDefaultValue(true);
+            // No HasDefaultValue(true): EF would then leave true out of an insert, and the column's own default is 0
+            entity.Property(e => e.Active).HasColumnName("active");
 
             entity.HasOne(e => e.Service).WithMany(s => s.Rotations)
                .HasForeignKey(e => e.ServiceId);
@@ -61,6 +63,23 @@ public class ClinicalSchedulerContext : DbContext
             entity.Property(e => e.Active).HasColumnName("Active").IsRequired(false);
             entity.Property(e => e.MinStudents).HasColumnName("MinStudents");
             entity.Property(e => e.MaxStudents).HasColumnName("MaxStudents");
+            entity.Property(e => e.CereCode).HasColumnName("CERE_CODE").HasMaxLength(25);
+            entity.Property(e => e.VmacsService).HasColumnName("VMACS_SERVICE").HasMaxLength(50);
+            entity.Property(e => e.SAService).HasColumnName("SA_Service");
+            entity.Property(e => e.LAService).HasColumnName("LA_Service");
+            entity.Property(e => e.CanvasCourseId).HasColumnName("CanvasCourseID");
+            entity.Property(e => e.LastModified).HasColumnName("LastMod");
+            entity.Property(e => e.ModifiedBy).HasColumnName("ModBy").HasMaxLength(8);
+            entity.Property(e => e.Description).HasColumnType("text");
+            entity.Property(e => e.Equipment).HasColumnType("text");
+        });
+
+        modelBuilder.Entity<ServiceRequest>(entity =>
+        {
+            entity.HasKey(e => e.RequestId);
+            entity.ToTable("ServiceRequest", schema: "dbo");
+            entity.Property(e => e.RequestId).HasColumnName("Request_ID");
+            entity.Property(e => e.ServiceId).HasColumnName("Service_ID");
         });
 
         modelBuilder.Entity<ServiceChief>(entity =>

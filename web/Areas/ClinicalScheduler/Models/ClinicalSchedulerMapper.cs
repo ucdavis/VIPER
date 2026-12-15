@@ -18,5 +18,30 @@ namespace Viper.Areas.ClinicalScheduler.Models
         [MapperIgnoreTarget(nameof(Status.SAStreamCrn))]
         [MapperIgnoreTarget(nameof(Status.LAStreamCrn))]
         public static partial void ApplyYearSettings(UpdateYearSettingsRequest source, [MappingTarget] Status target);
+
+        [MapperIgnoreTarget(nameof(ManagedServiceDto.Chiefs))]
+        public static partial ManagedServiceDto ToManagedServiceDto(Service source);
+
+        // The service sets the audit columns and trims the names
+        [MapperIgnoreTarget(nameof(Service.ServiceId))]
+        [MapperIgnoreTarget(nameof(Service.ModifiedBy))]
+        [MapperIgnoreTarget(nameof(Service.LastModified))]
+        [MapperIgnoreTarget(nameof(Service.Rotations))]
+        public static partial void ApplyServiceSettings(SaveServiceRequest source, [MappingTarget] Service target);
+
+        [MapProperty(nameof(Rotation.Service) + "." + nameof(Service.ServiceName), nameof(ManagedRotationDto.ServiceName))]
+        [MapProperty(nameof(Rotation.Service) + "." + nameof(Service.Active), nameof(ManagedRotationDto.ServiceActive))]
+        public static partial ManagedRotationDto ToManagedRotationDto(Rotation source);
+
+        // The service trims the text
+        [MapperIgnoreTarget(nameof(Rotation.RotId))]
+        [MapperIgnoreTarget(nameof(Rotation.Service))]
+        [MapperIgnoreTarget(nameof(Rotation.InstructorSchedules))]
+        public static partial void ApplyRotationSettings(SaveRotationRequest source, [MappingTarget] Rotation target);
+
+        // Service flag columns are nullable bits, except Externship, which is an int
+        private static bool ToBool(bool? value) => value == true;
+        private static bool ToBool(int? value) => value > 0;
+        private static int? ToInt(bool value) => value ? 1 : 0;
     }
 }
