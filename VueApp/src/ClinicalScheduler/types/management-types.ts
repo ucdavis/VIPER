@@ -150,3 +150,50 @@ export type {
     RotationWeeklyPrefs,
     WeeklyPrefUpdate,
 }
+
+interface ClinicalEmphasis {
+    clinicalEmphasisId: number
+    name: string
+}
+
+interface CoreServiceSettings {
+    coreName: string
+    emphasisId: number
+    numWeeks: number | null
+    minWeeks: number | null
+    maxWeeks: number | null
+    coreOrder: number | null
+}
+
+interface CoreService extends CoreServiceSettings {
+    coreId: number
+    inUse: boolean
+    services: { serviceId: number; serviceName: string }[]
+}
+
+type CoreServiceSave = CoreServiceSettings & { serviceIds: number[] }
+
+interface EmailTemplateSettings {
+    label: string
+    text: string
+    fromEmail: string
+    fromName: string
+    isDefault: boolean
+    externshipLetter: boolean
+    html: boolean
+}
+
+interface EmailTemplate extends EmailTemplateSettings {
+    templateId: number
+    modified: string
+    modifiedBy: string
+}
+
+export type {
+    ClinicalEmphasis,
+    CoreServiceSettings,
+    CoreService,
+    CoreServiceSave,
+    EmailTemplateSettings,
+    EmailTemplate,
+}

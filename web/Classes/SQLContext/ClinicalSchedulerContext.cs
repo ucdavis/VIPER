@@ -26,6 +26,12 @@ public class ClinicalSchedulerContext : DbContext
     public virtual DbSet<RotationWeeklyPref> RotationWeeklyPrefs { get; set; }
     public virtual DbSet<ServiceChief> ServiceChiefs { get; set; }
     public virtual DbSet<ServiceRequest> ServiceRequests { get; set; }
+    public virtual DbSet<ClinicalEmphasis> ClinicalEmphases { get; set; }
+    public virtual DbSet<PrimaryEmphasisLink> PrimaryEmphasisLinks { get; set; }
+    public virtual DbSet<CoreService> CoreServices { get; set; }
+    public virtual DbSet<ServiceCoreService> ServiceCoreServices { get; set; }
+    public virtual DbSet<StudentCoreService> StudentCoreServices { get; set; }
+    public virtual DbSet<ExternalEmailTemplate> ExternalEmailTemplates { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -72,6 +78,68 @@ public class ClinicalSchedulerContext : DbContext
             entity.Property(e => e.ModifiedBy).HasColumnName("ModBy").HasMaxLength(8);
             entity.Property(e => e.Description).HasColumnType("text");
             entity.Property(e => e.Equipment).HasColumnType("text");
+        });
+
+        modelBuilder.Entity<ClinicalEmphasis>(entity =>
+        {
+            entity.HasKey(e => e.ClinicalEmphasisId);
+            entity.ToTable("ClinicalEmphasis", schema: "dbo");
+            entity.Property(e => e.ClinicalEmphasisId).HasColumnName("ClinicalEmphasis_ID");
+            entity.Property(e => e.Name).HasColumnName("ClinicalEmphasisName").HasMaxLength(50);
+        });
+
+        modelBuilder.Entity<PrimaryEmphasisLink>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.ToTable("link_PrimEmphasis_ClinEmphasis", schema: "dbo");
+            entity.Property(e => e.Id).HasColumnName("PrimClinEmphasis_ID");
+            entity.Property(e => e.ClinicalEmphasisId).HasColumnName("ClinicalEmphasis_ID");
+        });
+
+        modelBuilder.Entity<CoreService>(entity =>
+        {
+            entity.HasKey(e => e.CoreId);
+            entity.ToTable("CoreService", schema: "dbo");
+            entity.Property(e => e.CoreId).HasColumnName("Core_ID");
+            entity.Property(e => e.CoreName).HasMaxLength(50);
+            entity.Property(e => e.EmphasisId).HasColumnName("Emphasis_ID");
+        });
+
+        modelBuilder.Entity<ServiceCoreService>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.ToTable("link_Service_CoreService", schema: "dbo");
+            entity.Property(e => e.Id).HasColumnName("ServiceCoreService_ID");
+            entity.Property(e => e.ServiceId).HasColumnName("Service_ID");
+            entity.Property(e => e.CoreId).HasColumnName("Core_ID");
+            entity.Property(e => e.EmphasisId).HasColumnName("Emphasis_ID");
+            entity.HasOne(e => e.Service).WithMany().HasForeignKey(e => e.ServiceId);
+            entity.HasOne(e => e.CoreService).WithMany(c => c.ServiceLinks).HasForeignKey(e => e.CoreId);
+        });
+
+        modelBuilder.Entity<StudentCoreService>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.ToTable("StudentCoreServices", schema: "dbo");
+            entity.Property(e => e.Id).HasColumnName("StuCore_ID");
+            entity.Property(e => e.CoreId).HasColumnName("Core_ID");
+        });
+
+        modelBuilder.Entity<ExternalEmailTemplate>(entity =>
+        {
+            entity.HasKey(e => e.TemplateId);
+            entity.ToTable("ExternalEmailTemplate", schema: "dbo");
+            entity.Property(e => e.TemplateId).HasColumnName("templateId");
+            entity.Property(e => e.Label).HasColumnName("label").HasMaxLength(50);
+            entity.Property(e => e.Text).HasColumnName("text");
+            entity.Property(e => e.FromEmail).HasColumnName("fromEmail").HasMaxLength(250);
+            entity.Property(e => e.FromName).HasColumnName("fromName").HasMaxLength(250);
+            // Tokens, so a save or delete fails if another request just changed which templates scheduled emails use
+            entity.Property(e => e.IsDefault).HasColumnName("default").IsConcurrencyToken();
+            entity.Property(e => e.ExternshipLetter).HasColumnName("externshipLetter").IsConcurrencyToken();
+            entity.Property(e => e.Html).HasColumnName("html");
+            entity.Property(e => e.Modified).HasColumnName("modified");
+            entity.Property(e => e.ModifiedBy).HasColumnName("modifiedby").HasMaxLength(8);
         });
 
         modelBuilder.Entity<ServiceRequest>(entity =>
