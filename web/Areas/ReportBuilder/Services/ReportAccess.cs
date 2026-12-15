@@ -20,10 +20,13 @@ public static class ReportAccess
         }
 
         // A report's permissions, columns and parameters are a handful of rows each, so one
-        // joined SELECT (no AsSplitQuery) is both atomic - a concurrent admin save can't pair the
-        // old Source with new Permissions - and avoids the range locks a Serializable transaction
-        // around several statements would take, which could block or deadlock with UpdateAsync's
-        // delete-and-reinsert of the same child rows.
+        // joined SELECT (no AsSplitQuery) avoids both the extra round trips of a split query and
+        // the range locks a Serializable transaction around several statements would take, which
+        // could block or deadlock with UpdateAsync's delete-and-reinsert of the same child rows.
+        // Whether this one statement also reads a consistent snapshot across those tables depends
+        // on [report] having READ_COMMITTED_SNAPSHOT enabled; under plain READ COMMITTED, a
+        // concurrent admin save could still pair an old Source with new Permissions in a narrow,
+        // read-only window that the next request would no longer see once the save commits.
         return await context.Reports
             .AsNoTracking()
             .Include(r => r.Permissions)

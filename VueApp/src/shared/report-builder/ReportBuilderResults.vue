@@ -6,16 +6,12 @@
         >
             Only the first {{ ROW_CAP }} rows are shown. Narrow the filters to see the rest.
         </StatusBanner>
-        <template v-if="showEmptyMessage">
-            <!-- The toolbar still needs somewhere to go with no table to carry its #top-right
-                 slot, so it's placed here instead, aligned the same way. -->
-            <div class="row items-center justify-end q-mb-sm">
-                <slot name="top-right" />
-            </div>
-            <StatusBanner type="info">
-                {{ hasActiveFilter ? "No rows match these filters." : "No rows found." }}
-            </StatusBanner>
-        </template>
+        <StatusBanner
+            v-if="showEmptyMessage"
+            type="info"
+        >
+            {{ hasActiveFilter ? "No rows match these filters." : "No rows found." }}
+        </StatusBanner>
         <ReportBuilderTable
             v-else
             :columns="result.columns"
@@ -26,11 +22,7 @@
             :title="title"
             :loading="running"
             @request="emit('request', $event)"
-        >
-            <template #top-right>
-                <slot name="top-right" />
-            </template>
-        </ReportBuilderTable>
+        />
     </div>
 </template>
 
@@ -43,9 +35,9 @@ import type { ReportRunResult } from "./report-builder-types"
 
 /**
  * A run's rows, and notes for a result that was cut short or is empty. The search box and
- * downloads live in the viewer around this component instead, so they survive a run that fails
- * and clears this component away; they're still passed in (as the #top-right slot) so they can
- * sit beside the table itself rather than floating above it.
+ * downloads live in the viewer around this component instead (ReportBuilderOutput), so a single
+ * instance of them survives this component being swapped in and out across a run that fails,
+ * empties out or returns rows, rather than being recreated with each.
  */
 const props = defineProps<{
     result: ReportRunResult

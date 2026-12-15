@@ -96,6 +96,18 @@ public sealed class ReportDefinitionValidatorTests
             Parameters = [],
             PagesInSql = true,
         });
+        _catalog.Sources.Add(new ReportSourceDetail
+        {
+            Name = "usp_XmlResult",
+            Kind = ReportSourceKind.Procedure,
+            Columns =
+            [
+                FakeReportSourceCatalog.Column("Name"),
+                new ReportSourceColumn { Name = "Notes", SqlType = "xml", Kind = ReportValueKind.Text, IsNullable = true, IsSupported = true },
+            ],
+            Parameters = [],
+            PagesInSql = false,
+        });
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -354,6 +366,61 @@ public sealed class ReportDefinitionValidatorTests
         ReportValidation result = await Validate(Roster(Parameter(column, type, op)));
 
         Assert.Equal(fits, result.Errors.Count == 0);
+    }
+
+    [Fact]
+    public async Task OrderBy_OnAViewRejectsAnUnorderableColumn()
+    {
+        ReportValidation result = await Validate(new ReportEditRequest
+        {
+            Title = "Xml",
+            Source = "XmlLabelChoices",
+            Columns = [Column("Value")],
+            OrderBy = "Label",
+        });
+
+        Assert.Equal(["The column 'Label' holds xml values, which can't be sorted by."], result.Errors);
+    }
+
+    [Fact]
+    public async Task OrderBy_OnAProcedureAllowsAnUnorderableColumn()
+    {
+        // A procedure sorts its buffered result in memory (ReportRunService.IsOrderableColumn),
+        // so the view-only SQL ORDER BY restriction doesn't apply to one.
+        ReportValidation result = await Validate(new ReportEditRequest
+        {
+            Title = "Xml",
+            Source = "usp_XmlResult",
+            Columns = [Column("Name")],
+            OrderBy = "Notes",
+        });
+
+        Assert.Empty(result.Errors);
+    }
+
+    [Fact]
+    public async Task CheckColumnType_RejectsAContainsFilterOnAnXmlColumn()
+    {
+        // Contains emits LIKE (ReportSqlBuilder), which SQL Server also rejects on xml.
+        ReportValidation result = await Validate(new ReportEditRequest
+        {
+            Title = "Xml",
+            Source = "XmlLabelChoices",
+            Columns = [Column("Value")],
+            Parameters = [Parameter("Label", ReportParameterType.Text, ReportFilterOperator.Contains)],
+        });
+
+        Assert.Equal(["The parameter 'Label' is a Text filter, but its column holds Text values."], result.Errors);
+    }
+
+    [Fact]
+    public async Task CheckColumnType_AllowsAContainsFilterOnANumericColumn()
+    {
+        // LIKE converts a non-text column to text, so unlike Equals, Contains isn't limited to
+        // searchable text columns - only xml (and the other non-searchable text kinds) are rejected.
+        ReportValidation result = await Validate(Roster(Parameter("Salary", ReportParameterType.Text, ReportFilterOperator.Contains)));
+
+        Assert.Empty(result.Errors);
     }
 
     [Fact]

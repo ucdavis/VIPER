@@ -56,24 +56,6 @@ describe("report results", () => {
         expect(wrapper.findComponent(ReportBuilderTable).exists()).toBeFalsy()
     })
 
-    it("puts the top-right slot's content beside the empty message, not just the table", () => {
-        expect.hasAssertions()
-        const wrapper = mount(ReportBuilderResults, {
-            props: {
-                result: resultOf([]),
-                pagination: { page: 1, rowsPerPage: 25, sortBy: null, descending: false, rowsNumber: 0 },
-                paginate: true,
-                canSort: true,
-                title: "Faculty roster",
-                running: false,
-            },
-            slots: { "top-right": "<button>Export</button>" },
-            global: { plugins: [[Quasar, {}]] },
-        })
-
-        expect(wrapper.find("button").text()).toBe("Export")
-    })
-
     it("keeps the table while a new page loads", () => {
         expect.hasAssertions()
 
@@ -87,25 +69,6 @@ describe("report results", () => {
         })
 
         expect(wrapper.text()).not.toContain("No rows match these filters.")
-        expect(wrapper.findComponent(ReportBuilderTable).exists()).toBeTruthy()
-    })
-
-    it("forwards the top-right slot into the table itself when there are rows", () => {
-        expect.hasAssertions()
-        const wrapper = mount(ReportBuilderResults, {
-            props: {
-                result: resultOf([{ Name: "Ada" }]),
-                pagination: { page: 1, rowsPerPage: 25, sortBy: null, descending: false, rowsNumber: 1 },
-                paginate: true,
-                canSort: true,
-                title: "Faculty roster",
-                running: false,
-            },
-            slots: { "top-right": "<button>Export</button>" },
-            global: { plugins: [[Quasar, {}]] },
-        })
-
-        expect(wrapper.find("button").text()).toBe("Export")
         expect(wrapper.findComponent(ReportBuilderTable).exists()).toBeTruthy()
     })
 

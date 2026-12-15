@@ -14,18 +14,19 @@
     </StatusBanner>
 
     <!--
-        Kept mounted across a failed run (result null, errors not empty), not only a successful
-        one, so a run that fails doesn't take the search box down with it and strand the user with
-        no way to change what they searched for. With a result, it instead sits in
-        ReportBuilderResults's #top-right slot, beside the table itself (or, with no rows, beside
-        the message in its place) rather than floating above everything.
+        One instance for every state (loading, a failed run, an empty result, a populated one), so
+        a run settling never remounts it mid-search and drops the user's cursor or an unsubmitted,
+        still-debouncing keystroke along with it. ReportBuilderResults no longer hosts its own copy.
     -->
-    <ExportToolbar
-        v-if="showToolbar && result === null"
-        class="q-mb-sm"
-        v-bind="toolbarProps"
-        @update:filter="changeSearch"
-    />
+    <div
+        v-if="showToolbar"
+        class="row items-center justify-end q-mb-sm"
+    >
+        <ExportToolbar
+            v-bind="toolbarProps"
+            @update:filter="changeSearch"
+        />
+    </div>
     <StatusBanner
         v-if="nothingToExport"
         type="info"
@@ -44,17 +45,7 @@
         :running="running"
         :has-active-filter="hasActiveFilter"
         @request="changePage"
-    >
-        <template
-            v-if="showToolbar"
-            #top-right
-        >
-            <ExportToolbar
-                v-bind="toolbarProps"
-                @update:filter="changeSearch"
-            />
-        </template>
-    </ReportBuilderResults>
+    />
 </template>
 
 <script setup lang="ts">

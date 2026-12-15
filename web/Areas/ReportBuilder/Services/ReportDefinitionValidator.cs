@@ -140,10 +140,14 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
             {
                 errors.Add($"The source has no column named '{Echo(orderBy)}' to sort by.");
             }
-            else if (orderByMatches.Count == 1 && !ReportSqlTypes.IsOrderable(orderByMatches[0].SqlType))
+            else if (source.Kind == ReportSourceKind.View
+                && orderByMatches.Count == 1
+                && !ReportSqlTypes.IsOrderable(orderByMatches[0].SqlType))
             {
                 // SQL Server rejects text, ntext and xml in an ORDER BY even though they can be
-                // shown; without this, ReportRunService.Sort would fail every run.
+                // shown; without this, ReportRunService.Sort would fail every run. A procedure
+                // sorts its buffered result in memory instead (ReportRunService.IsOrderableColumn),
+                // so this restriction doesn't apply to one.
                 errors.Add($"The column '{Echo(orderBy)}' holds {orderByMatches[0].SqlType} values, which can't be sorted by.");
             }
         }
@@ -286,6 +290,9 @@ public sealed class ReportDefinitionValidator : IReportDefinitionValidator
             // conversion this report builder doesn't do; ReportSqlBuilder's runner would fail.
             ReportParameterType.Text when (op ?? ReportFilterOperator.Equals) == ReportFilterOperator.Equals =>
                 kind == ReportValueKind.Text && ReportSqlTypes.IsSearchable(column.SqlType),
+            // Contains emits LIKE (ReportSqlBuilder), which SQL Server also rejects on xml.
+            ReportParameterType.Text when op == ReportFilterOperator.Contains =>
+                kind != ReportValueKind.Text || ReportSqlTypes.IsSearchable(column.SqlType),
             _ => true,
         };
         if (!fits)
