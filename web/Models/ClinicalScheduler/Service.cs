@@ -18,6 +18,8 @@ namespace Viper.Models.ClinicalScheduler
 		public int? MinConsecutiveWeeks { get; set; }
 
         public bool? Active { get; set; }
+        public int? MinStudents { get; set; }
+        public int? MaxStudents { get; set; }
 
         // Navigation properties
         public virtual ICollection<Rotation> Rotations { get; set; } = new List<Rotation>();
