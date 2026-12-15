@@ -29,27 +29,27 @@ namespace Viper.Models.ClinicalScheduler
         /// <summary>
         /// The date when external request submissions open.
         /// </summary>
-        public DateTime ExtRequestOpen { get; set; }
+        public DateTime? ExtRequestOpen { get; set; }
 
         /// <summary>
         /// The deadline for external request submissions.
         /// </summary>
-        public DateTime ExtRequestDeadline { get; set; }
+        public DateTime? ExtRequestDeadline { get; set; }
 
         /// <summary>
         /// The date when external request submissions may reopen.
         /// </summary>
-        public DateTime ExtRequestReopen { get; set; }
+        public DateTime? ExtRequestReopen { get; set; }
 
         /// <summary>
         /// The CRN (Course Reference Number) for the SA (Stream A) stream.
         /// </summary>
-        public string SAStreamCrn { get; set; } = string.Empty;
+        public string? SAStreamCrn { get; set; }
 
         /// <summary>
         /// The CRN (Course Reference Number) for the LA (Stream B) stream.
         /// </summary>
-        public string LAStreamCrn { get; set; } = string.Empty;
+        public string? LAStreamCrn { get; set; }
 
         /// <summary>
         /// Indicates whether this graduation year is the default.

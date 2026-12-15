@@ -44,6 +44,7 @@
                 </q-card-section>
 
                 <q-card-actions align="right">
+                    <slot name="actions" />
                     <q-btn
                         flat
                         label="Cancel"

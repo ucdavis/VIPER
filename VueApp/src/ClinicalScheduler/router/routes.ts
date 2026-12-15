@@ -5,6 +5,8 @@ import { managementPages } from "./management-pages"
 // Management pages already built; the rest fall back to the placeholder
 const builtPages: Partial<Record<string, () => Promise<RouteComponent>>> = {
     AuditLog: () => import("@/ClinicalScheduler/pages/AuditLogPage.vue"),
+    ManageYearSettings: () => import("@/ClinicalScheduler/pages/YearSettingsPage.vue"),
+    ManageWeeks: () => import("@/ClinicalScheduler/pages/WeeksPage.vue"),
 }
 
 const routes = [
