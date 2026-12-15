@@ -86,6 +86,11 @@ describe("auditLogPage - Access Control", () => {
         expect(wrapper.text()).toContain("Modified By")
         expect(RotationService.getRotations).toHaveBeenCalledWith()
         expect(AuditLogService.getModifiers).toHaveBeenCalledWith()
+
+        const panel = wrapper.find("[role='tabpanel']")
+        const activeTab = wrapper.find(`#${panel.attributes("aria-labelledby")}`)
+        expect(activeTab.text()).toContain("Schedule Changes")
+        expect(activeTab.attributes("aria-controls")).toBe(panel.attributes("id"))
     })
 
     it("loads the grad year named in the URL", async () => {
