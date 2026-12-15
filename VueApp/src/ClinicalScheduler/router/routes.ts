@@ -10,6 +10,8 @@ const builtPages: Partial<Record<string, () => Promise<RouteComponent>>> = {
     ManageServices: () => import("@/ClinicalScheduler/pages/ServicesPage.vue"),
     ManageRotations: () => import("@/ClinicalScheduler/pages/RotationsPage.vue"),
     ManageWeeklyPrefs: () => import("@/ClinicalScheduler/pages/WeeklyPrefsPage.vue"),
+    ManageCoreServices: () => import("@/ClinicalScheduler/pages/CoreServicesPage.vue"),
+    ManageTemplates: () => import("@/ClinicalScheduler/pages/TemplatesPage.vue"),
 }
 
 const routes = [
