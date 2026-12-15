@@ -77,6 +77,7 @@
                     <MiniNav v-if="userStore.isLoggedIn"></MiniNav>
                 </q-btn>
                 <q-btn
+                    v-if="showLeftNav"
                     flat
                     dense
                     icon="list"
