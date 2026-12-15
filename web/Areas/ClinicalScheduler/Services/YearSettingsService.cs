@@ -14,8 +14,6 @@ namespace Viper.Areas.ClinicalScheduler.Services
     {
         /// <summary>Term code ColdFusion stores when no semester term covers a new week</summary>
         public const int UnknownTermCode = 999999;
-        private const string DefaultGradeMode = "letter";
-        private const string RotationGradeModeLevel = "rotation";
         private const string SemesterTermType = "S";
 
         private readonly ClinicalSchedulerContext _context;
@@ -201,8 +199,8 @@ namespace Viper.Areas.ClinicalScheduler.Services
                         MaxStudents = rotation.MaxStudents!.Value,
                         ModifiedBy = modifiedByMothraId,
                         ModifiedDate = now,
-                        GradeMode = DefaultGradeMode,
-                        GradeModeLevel = RotationGradeModeLevel,
+                        GradeMode = RotationManagementService.DefaultGradeMode,
+                        GradeModeLevel = RotationManagementService.RotationLevel,
                     });
                     result.WeeklyPrefsCreated++;
                 }
