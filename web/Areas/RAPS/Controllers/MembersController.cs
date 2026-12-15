@@ -36,10 +36,7 @@ namespace Viper.Areas.RAPS.Controllers
                 return Forbid();
             }
 
-            var memberQ = _context.VwAaudUser
-                    .Include(u => u.TblRoleMembers)
-                    .Include(u => u.TblMemberPermissions)
-                    .AsQueryable();
+            var memberQ = _context.VwAaudUser.AsNoTracking();
             char[] delims = { ' ', ',', '-' };
             foreach (var token in search.Split(delims))
             {
@@ -51,27 +48,23 @@ namespace Viper.Areas.RAPS.Controllers
                         || (u.MothraId == token)
                     );
             }
-            var members = await memberQ
+            // Counts project to SQL subqueries instead of loading both collections
+            return await memberQ
                     .Where(u => active == "all" || (active == "recent" && u.MostRecentTerm != null && u.MostRecentTerm >= DateTime.Now.Year * 100) || u.Current)
                     .OrderBy(u => u.DisplayLastName)
                     .ThenBy(u => u.DisplayFirstName)
+                    .Select(m => new MemberSearchResult
+                    {
+                        MemberId = m.MothraId,
+                        DisplayFirstName = m.DisplayFirstName,
+                        DisplayLastName = m.DisplayLastName,
+                        LoginId = m.LoginId,
+                        MailId = m.MailId,
+                        CountPermissions = m.TblMemberPermissions.Count,
+                        CountRoles = m.TblRoleMembers.Count,
+                        Current = m.Current
+                    })
                     .ToListAsync();
-            List<MemberSearchResult> results = new();
-            members.ForEach(m =>
-            {
-                results.Add(new MemberSearchResult
-                {
-                    MemberId = m.MothraId,
-                    DisplayFirstName = m.DisplayFirstName,
-                    DisplayLastName = m.DisplayLastName,
-                    LoginId = m.LoginId,
-                    MailId = m.MailId,
-                    CountPermissions = m.TblMemberPermissions.Count,
-                    CountRoles = m.TblRoleMembers.Count,
-                    Current = m.Current
-                });
-            });
-            return results;
         }
 
         // GET <Members>/12345678
