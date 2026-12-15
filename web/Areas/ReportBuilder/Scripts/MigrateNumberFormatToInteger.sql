@@ -5,10 +5,13 @@
 -- VPR-104 added a dedicated 'Integer' column format so whole numbers (e.g. Award Year) display
 -- without ReportCellFormatter's thousands separator and decimals, but only new columns default to
 -- it (report-admin-form.ts's FORMATS_BY_KIND). Existing report_column rows saved as 'Number' when
--- the only format was 'Number' still show "2,025" until an admin re-saves them. This switches the
--- ones whose actual source column is a whole-number SQL type - matching ReportSqlTypes.KindOf's
--- tinyint/smallint/int/bigint -> WholeNumber mapping - from 'Number' to 'Integer', for both
--- view-backed and procedure-backed reports.
+-- the only format was 'Number' still show "2,025" until an admin re-saves them.
+--
+-- A whole-number SQL type alone doesn't single out a year column - it also matches a count like
+-- Scholarship Year Summary's Total Applicants/Total Awards, which should keep its thousands
+-- separator. So this only touches columns whose name itself looks like a year (ends in "Year",
+-- e.g. AwardYear), not every int/bigint/etc. column, for both view-backed and procedure-backed
+-- reports.
 WITH ViewColumns AS (
     SELECT o.name AS ReportSource, c.name AS ColumnName, TYPE_NAME(c.system_type_id) AS SqlType
     FROM sys.objects o
@@ -35,4 +38,5 @@ FROM report.report_column rc
 JOIN report.report r ON r.id = rc.reportId
 JOIN SourceColumns sc ON sc.ReportSource = r.[source] AND sc.ColumnName = rc.[column]
 WHERE rc.datatype = 'Number'
-  AND sc.SqlType IN ('tinyint', 'smallint', 'int', 'bigint');
+  AND sc.SqlType IN ('tinyint', 'smallint', 'int', 'bigint')
+  AND sc.ColumnName LIKE '%Year';
