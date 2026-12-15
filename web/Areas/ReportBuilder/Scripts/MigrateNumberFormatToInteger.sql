@@ -18,7 +18,9 @@
 -- reports.
 BEGIN TRANSACTION;
 
-DECLARE @ChangedReports TABLE (ReportId int PRIMARY KEY);
+-- No PRIMARY KEY: a report with two matching columns (AwardYear and TermYear, say) outputs its
+-- id once per row, and the DISTINCT below already collapses that for the concurrency-stamp update.
+DECLARE @ChangedReports TABLE (ReportId int);
 
 WITH ViewColumns AS (
     SELECT o.name AS ReportSource, c.name AS ColumnName, TYPE_NAME(c.system_type_id) AS SqlType
