@@ -155,6 +155,17 @@ test("names the contenteditable region via aria-labelledby when a label id is gi
     expect(content.attributes("aria-label")).toBeUndefined()
 })
 
+test("marks the contenteditable region invalid and described by the error while one is shown", async () => {
+    const wrapper = await mountEditor({ ariaLabel: "Body", errorId: "body-error" })
+    const content = wrapper.find(".q-editor__content")
+    expect(content.attributes("aria-invalid")).toBe("true")
+    expect(content.attributes("aria-describedby")).toBe("body-error")
+
+    await wrapper.setProps({ errorId: null })
+    expect(content.attributes("aria-invalid")).toBeUndefined()
+    expect(content.attributes("aria-describedby")).toBeUndefined()
+})
+
 /**
  * The link/image/table dialogs. QEditor's `definitions` are the whole contract here: a `handler`
  * replaces its internal runCmd call, so these tests read the definitions the component feeds
