@@ -1037,8 +1037,8 @@ public class InstructorService : IInstructorService
         var recordStats = await _context.Records
             .AsNoTracking()
             .Where(r => r.TermCode == termCode && EF.Parameter(personIds).Contains(r.PersonId))
-            // Explicit join, not r.Course: a navigation inside a grouped aggregate becomes a
-            // correlated subquery that re-reads Records (it regressed at compat level 170)
+            // Join explicitly: using r.Course inside the GroupBy aggregate makes EF
+            // generate a correlated subquery that re-reads Records
             .Join(_context.Courses, r => r.CourseId, c => c.Id, (r, c) => new
             {
                 r.PersonId,
@@ -1049,7 +1049,7 @@ public class InstructorService : IInstructorService
             {
                 PersonId = g.Key,
                 Count = g.Count(),
-                HasZeroHours = g.Count(r => r.IsZeroHours) > 0
+                HasZeroHours = g.Max(r => r.IsZeroHours ? 1 : 0) == 1
             })
             .ToDictionaryAsync(x => x.PersonId, ct);
 
