@@ -42,7 +42,7 @@
         :can-sort="definition.canSort"
         :title="definition.title"
         :running="running"
-        :has-active-filter="search.trim().length > 0"
+        :has-active-filter="hasActiveFilter"
         @request="changePage"
     >
         <template
@@ -77,6 +77,7 @@ const props = defineProps<{
     showToolbar: boolean
     pagination: ReportPagination
     search: string
+    hasActiveFilter: boolean
     canExport: boolean
     exporting: ReportExportFormat | null
     nothingToExport: boolean
