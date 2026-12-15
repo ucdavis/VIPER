@@ -25,6 +25,13 @@ namespace Viper.Areas.ClinicalScheduler.Services
             _logger = logger;
         }
 
+        public AdminAudit AddAdminAudit(AdminAudit entry)
+        {
+            entry.TimeStamp = DateTime.Now;
+            _context.AdminAudits.Add(entry);
+            return entry;
+        }
+
         public async Task<ScheduleAudit> LogInstructorAddedAsync(
             string? mothraId,
             int rotationId,

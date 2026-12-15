@@ -73,6 +73,11 @@ namespace Viper.Areas.ClinicalScheduler.Services
             CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Stage a management-tool audit row (grade mode and similar). Sets the timestamp; the caller saves.
+        /// </summary>
+        AdminAudit AddAdminAudit(AdminAudit entry);
+
+        /// <summary>
         /// Get audit history for an instructor schedule entry
         /// </summary>
         /// <param name="instructorScheduleId">InstructorSchedule ID</param>
