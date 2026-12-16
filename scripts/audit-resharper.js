@@ -4,6 +4,8 @@
 // Reports to ./inspect-report/ (html + sarif).
 // Build artifacts isolated under .artifacts-resharper/ so the dev server's
 // locked Viper.exe doesn't collide with inspectcode's build step.
+// --without-tests leaves the test project out, so code only tests use is
+// reported as unused; it writes inspect-no-tests.* instead.
 // For CI regression detection see scripts/audit-resharper-regression.js.
 
 import fs from "node:fs"
@@ -16,6 +18,7 @@ const PROJECT_ROOT = path.join(import.meta.dirname, "..")
 const OUT_DIR = path.join(PROJECT_ROOT, "inspect-report")
 const ARTIFACTS_DIR = path.join(PROJECT_ROOT, ".artifacts-resharper")
 const SLN = path.join(PROJECT_ROOT, "Viper.sln")
+const NO_TESTS_SLN = path.join(PROJECT_ROOT, "Viper.NoTests.sln")
 
 // On Windows, jb inspectcode autodetects MSBuild and picks SSMS's MSBuild
 // toolset 18.0 over the .NET SDK MSBuild (verified on a machine with SSMS
@@ -46,13 +49,36 @@ function findDotnetSdkMsbuild() {
     return null
 }
 
-function runInspectCode(format, outFile) {
+// A solution copy without the test project. inspectcode reads severities from
+// the .DotSettings file named after the solution, so that is copied too.
+function createNoTestsSolution() {
+    const settings = `${NO_TESTS_SLN}.DotSettings`
+    process.on("exit", () => {
+        fs.rmSync(NO_TESTS_SLN, { force: true })
+        fs.rmSync(settings, { force: true })
+    })
+    fs.copyFileSync(SLN, NO_TESTS_SLN)
+    fs.copyFileSync(`${SLN}.DotSettings`, settings)
+    const result = spawnSync("dotnet", ["sln", NO_TESTS_SLN, "remove", path.join("test", "Viper.test.csproj")], {
+        cwd: PROJECT_ROOT,
+        stdio: "inherit",
+        windowsHide: true,
+    })
+    if (result.error || result.status !== 0) {
+        const reason = result.error?.message ?? `exit ${result.status}`
+        console.error(`❌ Could not remove the test project: ${reason}`)
+        process.exit(1)
+    }
+    return NO_TESTS_SLN
+}
+
+function runInspectCode(sln, format, outFile) {
     const args = [
         "tool",
         "run",
         "jb",
         "inspectcode",
-        SLN,
+        sln,
         `--output=${outFile}`,
         `--format=${format}`,
         "--severity=WARNING",
@@ -97,15 +123,19 @@ function parseFormat(argv) {
 }
 
 const format = parseFormat(process.argv.slice(2))
+const withoutTests = process.argv.includes("--without-tests")
+const reportName = withoutTests ? "inspect-no-tests" : "inspect"
 
 fs.mkdirSync(OUT_DIR, { recursive: true })
 
+const sln = withoutTests ? createNoTestsSolution() : SLN
+
 // SARIF for parseable CI consumption, HTML for human review.
 if (format === "sarif" || format === "both") {
-    runInspectCode("Sarif", path.join(OUT_DIR, "inspect.sarif"))
+    runInspectCode(sln, "Sarif", path.join(OUT_DIR, `${reportName}.sarif`))
 }
 if (format === "html" || format === "both") {
-    runInspectCode("Html", path.join(OUT_DIR, "inspect.html"))
+    runInspectCode(sln, "Html", path.join(OUT_DIR, `${reportName}.html`))
 }
 
 console.log(`\n✅ Reports written to ${path.relative(PROJECT_ROOT, OUT_DIR)}/`)
