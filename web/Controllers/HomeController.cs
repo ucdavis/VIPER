@@ -752,14 +752,14 @@ namespace Viper.Controllers
             _userHelper.ClearCachedRolesAndPermissions(_userHelper.GetCurrentUser());
 
             // Read the provider off the principal before signing out, while the claims still exist.
+            var authMethod = User.FindFirst(ClaimTypes.AuthenticationMethod)?.Value;
             var signedInWithEntraId = string.Equals(
-                User.FindFirst(ClaimTypes.AuthenticationMethod)?.Value,
+                authMethod,
                 EntraIdClaimMapper.AuthenticationMethod,
                 StringComparison.Ordinal);
             var logoutHint = User.FindFirst(EntraIdClaimMapper.LoginHintClaimType)?.Value;
 
-            SecurityAudit.Log(HttpContext, SecurityAudit.SignOut, User,
-                User.FindFirst(ClaimTypes.AuthenticationMethod)?.Value);
+            SecurityAudit.Log(HttpContext, SecurityAudit.SignOut, User, authMethod);
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
 
             if (signedInWithEntraId)
@@ -898,12 +898,7 @@ namespace Viper.Controllers
                 SecurityAudit.LogSignInFailed(HttpContext, null, "CAS: ProviderTimeout");
                 throw;
             }
-            catch (HttpRequestException)
-            {
-                SecurityAudit.LogSignInFailed(HttpContext, null, "CAS: ProviderError");
-                throw;
-            }
-            catch (XmlException)
+            catch (Exception ex) when (ex is HttpRequestException or XmlException)
             {
                 SecurityAudit.LogSignInFailed(HttpContext, null, "CAS: ProviderError");
                 throw;

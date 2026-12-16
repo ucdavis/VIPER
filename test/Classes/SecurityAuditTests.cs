@@ -10,17 +10,31 @@ namespace Viper.test.Classes;
 
 public class SecurityAuditTests
 {
-    [Fact]
-    public void Log_RecordsEventUserMethodPathAndIp_Sanitized()
+    // ClaimsTransformer swaps Name to the emulated login and keeps NameIdentifier.
+    private static ClaimsPrincipal Principal(string name, string nameIdentifier) =>
+        new(new ClaimsIdentity(
+            [new Claim(ClaimTypes.Name, name), new Claim(ClaimTypes.NameIdentifier, nameIdentifier)], "test"));
+
+    private static (DefaultHttpContext Context, CapturingLogger Logger) NewRequest(ClaimsPrincipal? user = null)
     {
         var logger = new CapturingLogger();
         var factory = Substitute.For<ILoggerFactory>();
         factory.CreateLogger(SecurityAudit.LoggerName).Returns(logger);
-
         var context = new DefaultHttpContext
         {
             RequestServices = new ServiceCollection().AddSingleton(factory).BuildServiceProvider()
         };
+        if (user != null)
+        {
+            context.User = user;
+        }
+        return (context, logger);
+    }
+
+    [Fact]
+    public void Log_RecordsEventUserMethodPathAndIp_Sanitized()
+    {
+        var (context, logger) = NewRequest();
         context.Request.Method = "POST";
         context.Request.PathBase = "/2";
         context.Request.Path = "/signin-entra";
@@ -41,16 +55,7 @@ public class SecurityAuditTests
     [Fact]
     public void Log_WhileEmulating_RecordsTheActorAndTheEmulatedUser()
     {
-        var logger = new CapturingLogger();
-        var factory = Substitute.For<ILoggerFactory>();
-        factory.CreateLogger(SecurityAudit.LoggerName).Returns(logger);
-        var context = new DefaultHttpContext
-        {
-            RequestServices = new ServiceCollection().AddSingleton(factory).BuildServiceProvider(),
-            // ClaimsTransformer swaps Name to the emulated login and keeps NameIdentifier.
-            User = new ClaimsPrincipal(new ClaimsIdentity(
-                [new Claim(ClaimTypes.Name, "student1"), new Claim(ClaimTypes.NameIdentifier, "admin1")], "test"))
-        };
+        var (context, logger) = NewRequest(Principal("student1", "admin1"));
 
         SecurityAudit.Log(context, SecurityAudit.AccessDenied, context.User);
 
@@ -62,17 +67,8 @@ public class SecurityAuditTests
     [Fact]
     public void Log_SignInWhileTheRequestEmulates_TakesBothFieldsFromTheNewPrincipal()
     {
-        var logger = new CapturingLogger();
-        var factory = Substitute.For<ILoggerFactory>();
-        factory.CreateLogger(SecurityAudit.LoggerName).Returns(logger);
-        var context = new DefaultHttpContext
-        {
-            RequestServices = new ServiceCollection().AddSingleton(factory).BuildServiceProvider(),
-            User = new ClaimsPrincipal(new ClaimsIdentity(
-                [new Claim(ClaimTypes.Name, "student1"), new Claim(ClaimTypes.NameIdentifier, "admin1")], "test"))
-        };
-        var signedIn = new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim(ClaimTypes.Name, "jdoe"), new Claim(ClaimTypes.NameIdentifier, "jdoe")], "test"));
+        var (context, logger) = NewRequest(Principal("student1", "admin1"));
+        var signedIn = Principal("jdoe", "jdoe");
 
         SecurityAudit.Log(context, SecurityAudit.SignIn, signedIn, "CAS");
 
