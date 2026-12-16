@@ -149,7 +149,9 @@ async function verifyVueBuild() {
 
     try {
         const vueAppDir = path.resolve(process.cwd(), "VueApp")
-        await runCommand("npm", ["run", "build-only"], {
+        // Build outside web/: rewriting wwwroot/vue overflows and can crash a running dotnet watch
+        const outDir = "../.artifacts-precommit/vue"
+        await runCommand("npm", ["run", "build-only", "--", "--outDir", outDir, "--emptyOutDir"], {
             cwd: vueAppDir,
             env: { ...env, NODE_ENV: "production" },
         })
