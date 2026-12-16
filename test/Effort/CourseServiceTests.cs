@@ -8,6 +8,7 @@ using Viper.Areas.Effort.Models.DTOs.Responses;
 using Viper.Areas.Effort.Models.Entities;
 using Viper.Areas.Effort.Services;
 using Viper.Classes.SQLContext;
+using Viper.Models.Courses;
 
 namespace Viper.test.Effort;
 
@@ -23,6 +24,7 @@ public sealed class CourseServiceTests : IDisposable
     private readonly IEffortAuditService _auditServiceMock;
     private readonly ICourseClassificationService _classificationService;
     private readonly ILogger<CourseService> _loggerMock;
+    private readonly IEffortPermissionService _permissionServiceMock;
     private readonly CourseService _courseService;
 
     public CourseServiceTests()
@@ -42,12 +44,16 @@ public sealed class CourseServiceTests : IDisposable
         _auditServiceMock = Substitute.For<IEffortAuditService>();
         _classificationService = new CourseClassificationService();
         _loggerMock = Substitute.For<ILogger<CourseService>>();
+        _permissionServiceMock = Substitute.For<IEffortPermissionService>();
+        _permissionServiceMock.IsTermEditableAsync(Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(true);
 
         // Setup synchronous audit methods used within transactions
         _auditServiceMock
             .AddCourseChangeAudit(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<object?>(), Arg.Any<object?>());
 
-        _courseService = new CourseService(_context, _coursesContext, _auditServiceMock, _classificationService, _loggerMock);
+        _courseService = new CourseService(_context, _coursesContext, _auditServiceMock, _classificationService,
+            new CrossListService(_context, _coursesContext, _auditServiceMock, Substitute.For<ILogger<CrossListService>>()),
+            _permissionServiceMock, _loggerMock);
     }
 
     public void Dispose()
@@ -138,6 +144,28 @@ public sealed class CourseServiceTests : IDisposable
 
         // Assert
         Assert.Null(course);
+    }
+
+    #endregion
+
+    #region ImportCourseForSelfAsync Tests
+
+    [Fact]
+    public async Task ImportCourseForSelfAsync_ReturnsParent_WhenExistingCourseIsCrossListChild()
+    {
+        // Arrange
+        _context.Courses.AddRange(
+            new EffortCourse { Id = 1, TermCode = 202410, Crn = "11111", SubjCode = "VME", CrseNumb = "200", SeqNumb = "001", Enrollment = 10, Units = 4, CustDept = "VME" },
+            new EffortCourse { Id = 2, TermCode = 202410, Crn = "22222", SubjCode = "PMI", CrseNumb = "200", SeqNumb = "001", Enrollment = 5, Units = 4, CustDept = "PMI" });
+        _context.CourseRelationships.Add(new CourseRelationship { Id = 1, ParentCourseId = 1, ChildCourseId = 2, RelationshipType = "CrossList" });
+        await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await _courseService.ImportCourseForSelfAsync(202410, "22222", ct: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(result.Success);
+        Assert.Equal(1, result.Course?.Id);
     }
 
     #endregion
@@ -491,6 +519,27 @@ public sealed class CourseServiceTests : IDisposable
                 Arg.Is<object?>(x => x == null));
     }
 
+    [Fact]
+    public async Task DeleteCourseAsync_RemovesCrossListLinks()
+    {
+        _context.Courses.AddRange(
+            new EffortCourse { Id = 1, TermCode = 202410, Crn = "11111", SubjCode = "APC", CrseNumb = "100", SeqNumb = "A01", Enrollment = 20, Units = 4, CustDept = "APC" },
+            new EffortCourse { Id = 2, TermCode = 202410, Crn = "22222", SubjCode = "NPB", CrseNumb = "123", SeqNumb = "A01", Enrollment = 10, Units = 4, CustDept = "APC" },
+            new EffortCourse { Id = 3, TermCode = 202410, Crn = "33333", SubjCode = "VME", CrseNumb = "200", SeqNumb = "A01", Enrollment = 10, Units = 4, CustDept = "VME" },
+            new EffortCourse { Id = 4, TermCode = 202410, Crn = "44444", SubjCode = "PHR", CrseNumb = "200", SeqNumb = "A01", Enrollment = 10, Units = 4, CustDept = "PHR" });
+        _context.CourseRelationships.AddRange(
+            new CourseRelationship { Id = 1, ParentCourseId = 1, ChildCourseId = 2, RelationshipType = "CrossList" },
+            // An unrelated link in the same term must survive
+            new CourseRelationship { Id = 2, ParentCourseId = 3, ChildCourseId = 4, RelationshipType = "CrossList" });
+        await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await _courseService.DeleteCourseAsync(2, TestContext.Current.CancellationToken);
+
+        Assert.True(result);
+        Assert.Equal(2, Assert.Single(await _context.CourseRelationships.ToListAsync(TestContext.Current.CancellationToken)).Id);
+        _auditServiceMock.Received(1).AddCourseChangeAudit(1, 202410, "DeleteCourseRelationship", Arg.Any<object>(), Arg.Is<object?>(x => x == null));
+    }
+
     #endregion
 
     #region CanDeleteCourseAsync Tests
@@ -609,6 +658,106 @@ public sealed class CourseServiceTests : IDisposable
         Assert.Equal(4, course.Units);
         // DVM is a valid SVM subject code, so it becomes the custodial department directly
         Assert.Equal("DVM", course.CustDept);
+    }
+
+    [Theory]
+    [InlineData("22222", "NPB", "123", true)]
+    [InlineData("11111", "APC", "100", false)]
+    public async Task ImportCourseFromBannerAsync_LinksCrossListPartner(string crn, string subj, string crse, bool importedIsChild)
+    {
+        // Arrange: the partner is already in the term; APC (SVM subject) is always the parent
+        var ct = TestContext.Current.CancellationToken;
+        var (partnerCrn, partnerSubj, partnerCrse) = importedIsChild ? ("11111", "APC", "100") : ("22222", "NPB", "123");
+        _context.Courses.Add(new EffortCourse { Id = 1, TermCode = 202410, Crn = partnerCrn, SubjCode = partnerSubj, CrseNumb = partnerCrse, SeqNumb = "001", Enrollment = 10, Units = 4, CustDept = "APC" });
+        foreach (var (c, s, n) in new[] { ("11111", "APC", "100"), ("22222", "NPB", "123") })
+        {
+            _coursesContext.Baseinfos.Add(new Baseinfo
+            {
+                BaseinfoPkey = c,
+                BaseinfoTermCode = "202410",
+                BaseinfoCrn = c,
+                BaseinfoSubjCode = s,
+                BaseinfoCrseNumb = n,
+                BaseinfoSeqNumb = "001",
+                BaseinfoTitle = "Course",
+                BaseinfoUnitType = "F",
+                BaseinfoUnitLow = 4,
+                BaseinfoUnitHigh = 4,
+                BaseinfoCollCode = "VM",
+                BaseinfoDeptCode = s,
+                BaseinfoXlistFlag = "Y",
+                BaseinfoXlistGroup = "A0"
+            });
+        }
+        await _context.SaveChangesAsync(ct);
+        await _coursesContext.SaveChangesAsync(ct);
+        var bannerCourse = new BannerCourseDto { Crn = crn, SubjCode = subj, CrseNumb = crse, SeqNumb = "001", Enrollment = 20, UnitType = "F", UnitLow = 4, UnitHigh = 4 };
+
+        // Act
+        var course = await _courseService.ImportCourseFromBannerAsync(new ImportCourseRequest { TermCode = 202410, Crn = crn }, bannerCourse, ct);
+
+        // Assert
+        var link = Assert.Single(_context.CourseRelationships.AsNoTracking());
+        Assert.Equal(importedIsChild ? (1, course.Id) : (course.Id, 1), (link.ParentCourseId, link.ChildCourseId));
+        Assert.Equal(importedIsChild ? 1 : null, course.ParentCourseId);
+    }
+
+    [Theory]
+    [InlineData(true, true, "LAST, FIRST: VAR effort on NPB 123-A01 differs")]
+    [InlineData(false, true, "needs staff review")]
+    // A closed term is not reconciled: no link, no warning
+    [InlineData(true, false, null)]
+    public async Task ImportCourseFromBannerAsync_HidesCrossListDetails_WithoutFullAccess(bool fullAccess, bool termOpen, string? expected)
+    {
+        // NPB 123-A01 is already linked to APC 100-A01 with differing effort; importing A02 reports it
+        var ct = TestContext.Current.CancellationToken;
+        var courses = new[] { (1, "11111", "APC", "100", "A01"), (2, "22222", "NPB", "123", "A01"), (0, "33333", "NPB", "123", "A02") };
+        foreach (var (id, crn, subj, crse, seq) in courses)
+        {
+            if (id > 0)
+            {
+                _context.Courses.Add(new EffortCourse { Id = id, TermCode = 202410, Crn = crn, SubjCode = subj, CrseNumb = crse, SeqNumb = seq, Enrollment = 10, Units = 4, CustDept = "APC" });
+            }
+            _coursesContext.Baseinfos.Add(new Baseinfo
+            {
+                BaseinfoPkey = crn,
+                BaseinfoTermCode = "202410",
+                BaseinfoCrn = crn,
+                BaseinfoSubjCode = subj,
+                BaseinfoCrseNumb = crse,
+                BaseinfoSeqNumb = seq,
+                BaseinfoTitle = "Course",
+                BaseinfoUnitType = "F",
+                BaseinfoUnitLow = 4,
+                BaseinfoUnitHigh = 4,
+                BaseinfoCollCode = "VM",
+                BaseinfoDeptCode = subj,
+                BaseinfoXlistFlag = "Y",
+                BaseinfoXlistGroup = "A0"
+            });
+        }
+        _context.CourseRelationships.Add(new CourseRelationship { ParentCourseId = 1, ChildCourseId = 2, RelationshipType = "CrossList" });
+        _context.Persons.Add(new EffortPerson { PersonId = 10, TermCode = 202410, FirstName = "FIRST", LastName = "LAST" });
+        _context.Records.AddRange(
+            new EffortRecord { Id = 1, CourseId = 1, PersonId = 10, TermCode = 202410, EffortTypeId = "VAR", RoleId = 1, Hours = 0, Crn = "11111" },
+            new EffortRecord { Id = 2, CourseId = 2, PersonId = 10, TermCode = 202410, EffortTypeId = "VAR", RoleId = 1, Hours = 12, Crn = "22222" });
+        await _context.SaveChangesAsync(ct);
+        await _coursesContext.SaveChangesAsync(ct);
+        _permissionServiceMock.HasFullAccessAsync(Arg.Any<CancellationToken>()).Returns(fullAccess);
+        _permissionServiceMock.IsTermEditableAsync(202410, Arg.Any<CancellationToken>()).Returns(termOpen);
+        var bannerCourse = new BannerCourseDto { Crn = "33333", SubjCode = "NPB", CrseNumb = "123", SeqNumb = "A02", Enrollment = 20, UnitType = "F", UnitLow = 4, UnitHigh = 4 };
+
+        var course = await _courseService.ImportCourseFromBannerAsync(new ImportCourseRequest { TermCode = 202410, Crn = "33333" }, bannerCourse, ct);
+
+        if (expected == null)
+        {
+            Assert.Empty(course.CrossListWarnings);
+            Assert.Single(await _context.CourseRelationships.ToListAsync(ct));
+            return;
+        }
+        var warning = Assert.Single(course.CrossListWarnings);
+        Assert.Contains(expected, warning);
+        Assert.Equal(fullAccess, warning.Contains("LAST, FIRST"));
     }
 
     // Note: GetBannerCourseAsync tests are skipped because the method now uses

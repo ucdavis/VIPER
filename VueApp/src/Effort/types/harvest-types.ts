@@ -41,6 +41,14 @@ type HarvestRecordPreview = {
     isNew: boolean
 }
 
+type HarvestCrossListPreview = {
+    id: number
+    parentCourse: string
+    childCourse: string
+    relationshipType: string
+    reason: string
+}
+
 type HarvestSummary = {
     totalInstructors: number
     totalCourses: number
@@ -102,6 +110,7 @@ type HarvestPreviewDto = {
     clinicalCourses: HarvestCoursePreview[]
     clinicalEffort: HarvestRecordPreview[]
     facultyInstructors: HarvestPersonPreview[]
+    crossListLinks: HarvestCrossListPreview[]
     removedInstructors: HarvestPersonPreview[]
     removedCourses: HarvestCoursePreview[]
     summary: HarvestSummary

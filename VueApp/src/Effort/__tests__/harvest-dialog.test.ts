@@ -36,6 +36,7 @@ function createMockPreview(overrides: Partial<HarvestPreviewDto> = {}): HarvestP
         clinicalCourses: [],
         clinicalEffort: [],
         facultyInstructors: [],
+        crossListLinks: [],
         removedInstructors: [],
         removedCourses: [],
         summary: {

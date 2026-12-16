@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Viper.Areas.Effort.Constants;
 using Viper.Areas.Effort.Models.DTOs.Responses;
 using Viper.Areas.Effort.Models.Entities;
 
@@ -56,13 +58,7 @@ public class DashboardService : IDashboardService
 
         var coursesQuery = GetNonRCoursesQuery(termCode, departmentCodes);
         var totalCourses = await coursesQuery.CountAsync(ct);
-        var courseIdsWithRecords = await _context.Records
-            .Where(r => r.TermCode == termCode)
-            .Select(r => r.CourseId)
-            .Distinct()
-            .ToListAsync(ct);
-        var coursesWithoutInstructors = await coursesQuery
-            .CountAsync(c => !EF.Parameter(courseIdsWithRecords).Contains(c.Id), ct);
+        var coursesWithoutInstructors = await GetCoursesWithoutInstructorsQuery(coursesQuery, termCode).CountAsync(ct);
 
         var recordsQuery = _context.Records.Where(r => r.TermCode == termCode);
         if (hasDeptFilter)
@@ -186,14 +182,7 @@ public class DashboardService : IDashboardService
         }
 
         // Get courses with no instructors
-        var courseIdsWithRecords = await _context.Records
-            .Where(r => r.TermCode == termCode)
-            .Select(r => r.CourseId)
-            .Distinct()
-            .ToListAsync(ct);
-
-        var coursesNoInstructors = await GetNonRCoursesQuery(termCode, departmentCodes)
-            .Where(c => !EF.Parameter(courseIdsWithRecords).Contains(c.Id))
+        var coursesNoInstructors = await GetCoursesWithoutInstructorsQuery(GetNonRCoursesQuery(termCode, departmentCodes), termCode)
             .Select(c => new { c.Id, c.SubjCode, c.CrseNumb, c.SeqNumb, c.CustDept })
             .ToListAsync(ct);
 
@@ -288,6 +277,8 @@ public class DashboardService : IDashboardService
             });
         }
 
+        alerts.AddRange(await GetCrossListAlertsAsync(termCode, departmentCodes, ct));
+
         // Get instructors not verified past deadline (if term is open and has an expected completion)
         var instructorsNotVerified = await instructorsQuery
             .Where(p => p.EffortVerified == null)
@@ -371,11 +362,107 @@ public class DashboardService : IDashboardService
         return true;
     }
 
+    /// <summary>
+    /// Cross-list issues for staff review: effort left on child courses, and links an instructor's
+    /// self-import made that moved or removed effort (possibly other instructors').
+    /// </summary>
+    private async Task<List<EffortChangeAlertDto>> GetCrossListAlertsAsync(int termCode, List<string>? departmentCodes, CancellationToken ct)
+    {
+        var hasDeptFilter = departmentCodes is { Count: > 0 };
+        var termCourses = _context.Courses.AsNoTracking().Where(c => c.TermCode == termCode);
+        if (hasDeptFilter)
+        {
+            termCourses = termCourses.Where(c => departmentCodes!.Contains(c.CustDept));
+        }
+
+        var childCourseIds = await _context.CourseRelationships
+            .AsNoTracking()
+            .Where(r => r.ChildCourse.TermCode == termCode)
+            .Select(r => r.ChildCourseId)
+            .ToListAsync(ct);
+        // Clinical effort stays on its own course by design, so only other effort counts
+        var childrenWithEffort = await termCourses
+            .Where(c => EF.Parameter(childCourseIds).Contains(c.Id))
+            .Select(c => new
+            {
+                c.Id,
+                c.SubjCode,
+                c.CrseNumb,
+                c.SeqNumb,
+                c.CustDept,
+                Count = _context.Records.Count(r => r.CourseId == c.Id && r.EffortTypeId != ClinicalEffortTypes.Clinical)
+            })
+            .Where(c => c.Count > 0)
+            .ToListAsync(ct);
+
+        var alerts = childrenWithEffort.Select(c => new EffortChangeAlertDto
+        {
+            AlertType = "CrossListChildEffort",
+            Title = "Effort on Cross-Listed Child Course",
+            Description = "Effort belongs on the parent course; it differed from the parent's, so it was not moved",
+            EntityType = "Course",
+            EntityId = c.Id.ToString(),
+            EntityName = $"{c.SubjCode.Trim()} {c.CrseNumb.Trim()}-{c.SeqNumb.Trim()}",
+            DepartmentCode = c.CustDept,
+            RecordCount = c.Count,
+            Severity = "High"
+        }).ToList();
+
+        var selfImportAudits = await _context.Audits
+            .AsNoTracking()
+            .Where(a => a.TableName == EffortAuditTables.Courses && a.TermCode == termCode
+                && a.Action == EffortAuditActions.CreateCourseRelationship
+                && a.Changes != null && a.Changes.Contains(CrossListService.SourceSelfImport))
+            .Select(a => new { a.RecordId, a.Changes, a.ChangedDate })
+            .ToListAsync(ct);
+        var changedByParent = selfImportAudits
+            .Select(a => (ParentId: a.RecordId, Changed: ReadEffortChanged(a.Changes), a.ChangedDate))
+            .Where(a => a.Changed > 0)
+            .GroupBy(a => a.ParentId)
+            .ToDictionary(g => g.Key, g => (Count: g.Sum(a => a.Changed), Latest: g.Max(a => a.ChangedDate)));
+        if (changedByParent.Count > 0)
+        {
+            var parentIds = changedByParent.Keys.ToList();
+            var parents = await termCourses
+                .Where(c => EF.Parameter(parentIds).Contains(c.Id))
+                .Select(c => new { c.Id, c.SubjCode, c.CrseNumb, c.SeqNumb, c.CustDept })
+                .ToListAsync(ct);
+            alerts.AddRange(parents.Select(c => new EffortChangeAlertDto
+            {
+                AlertType = "CrossListSelfImport",
+                Title = "Cross-List Linked by Self-Import",
+                Description = "An instructor's self-import linked this course and moved or removed effort; check the course's effort and the audit log",
+                EntityType = "Course",
+                EntityId = c.Id.ToString(),
+                EntityName = $"{c.SubjCode.Trim()} {c.CrseNumb.Trim()}-{c.SeqNumb.Trim()}",
+                DepartmentCode = c.CustDept,
+                RecordCount = changedByParent[c.Id].Count,
+                LatestChangeDate = changedByParent[c.Id].Latest,
+                Severity = "Medium"
+            }));
+        }
+
+        return alerts;
+    }
+
+    private static int ReadEffortChanged(string? changesJson)
+    {
+        try
+        {
+            var changes = JsonSerializer.Deserialize<Dictionary<string, ChangeDetail>>(changesJson ?? "{}");
+            return int.TryParse(changes?.GetValueOrDefault("EffortChanged")?.NewValue, out var n) ? n : 0;
+        }
+        catch (JsonException)
+        {
+            return 0;
+        }
+    }
+
     private static string GetEntityTypeForAlertType(string alertType)
     {
         return alertType switch
         {
-            "NoInstructors" => "Course",
+            "NoInstructors" or "CrossListChildEffort" or "CrossListSelfImport" => "Course",
             _ => "Instructor"
         };
     }
@@ -424,6 +511,12 @@ public class DashboardService : IDashboardService
         foreach (var alert in alerts.Where(a => stateDict.ContainsKey((a.AlertType, a.EntityId))))
         {
             var state = stateDict[(alert.AlertType, alert.EntityId)];
+            // A later self-import requires a fresh review. Keep the persisted acknowledgement for comparison.
+            if (state.Status == "Ignored" && alert.LatestChangeDate > state.IgnoredDate)
+            {
+                continue;
+            }
+
             alert.Status = state.Status;
             if (state.IgnoredDate.HasValue)
             {
@@ -436,6 +529,18 @@ public class DashboardService : IDashboardService
         }
 
         await _context.SaveChangesAsync(ct);
+    }
+
+    private IQueryable<EffortCourse> GetCoursesWithoutInstructorsQuery(IQueryable<EffortCourse> courses, int termCode)
+    {
+        var courseIdsWithRecords = _context.Records
+            .AsNoTracking()
+            .Where(r => r.TermCode == termCode)
+            .Select(r => r.CourseId);
+        var childCourseIds = _context.CourseRelationships
+            .AsNoTracking()
+            .Select(r => r.ChildCourseId);
+        return courses.Where(c => !courseIdsWithRecords.Contains(c.Id) && !childCourseIds.Contains(c.Id));
     }
 
     /// <summary>

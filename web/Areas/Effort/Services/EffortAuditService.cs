@@ -161,10 +161,11 @@ public class EffortAuditService : IEffortAuditService
         AddAuditEntry(EffortAuditTables.Courses, courseId, termCode, EffortAuditActions.HarvestCreateCourse, changes);
     }
 
-    public void AddHarvestRecordAudit(int recordId, int termCode, string mothraId, string courseCode, string effortType, int? hours, int? weeks)
+    public void AddHarvestRecordAudit(int recordId, int termCode, int personId, string mothraId, string courseCode, string effortType, int? hours, int? weeks)
     {
         var changesDict = new Dictionary<string, ChangeDetail>
         {
+            ["PersonId"] = new ChangeDetail { OldValue = null, NewValue = personId.ToString() },
             ["MothraId"] = new ChangeDetail { OldValue = null, NewValue = mothraId },
             ["Course"] = new ChangeDetail { OldValue = null, NewValue = courseCode },
             ["Type"] = new ChangeDetail { OldValue = null, NewValue = effortType }
@@ -978,6 +979,42 @@ public class EffortAuditService : IEffortAuditService
             .Where(r => EF.Parameter(recordIds).Contains(r.Id))
             .ToDictionaryAsync(r => r.Id, ct);
 
+        // Deleted records are gone, so their instructor and course come from the audit's Changes JSON,
+        // or for edits and moves (no PersonId) from the record's own delete or create audit
+        var needIdentity = items
+            .Where(i => !records.ContainsKey(i.audit.RecordId) && ExtractPersonIdFromChanges(i.audit.Changes) == null)
+            .Select(i => i.audit.RecordId)
+            .Distinct()
+            .ToList();
+        var identityChanges = needIdentity.Count == 0
+            ? []
+            : (await _context.Audits
+                .AsNoTracking()
+                .Where(a => a.TableName == EffortAuditTables.Records && EF.Parameter(needIdentity).Contains(a.RecordId)
+                    && (a.Action == EffortAuditActions.DeleteEffort || a.Action == EffortAuditActions.CreateEffort
+                        || a.Action == EffortAuditActions.HarvestCreateEffort))
+                .Select(a => new { a.RecordId, a.Action, a.Changes })
+                .ToListAsync(ct))
+                .Where(a => ExtractPersonIdFromChanges(a.Changes) != null)
+                .GroupBy(a => a.RecordId)
+                .ToDictionary(g => g.Key, g => g.OrderBy(a => a.Action == EffortAuditActions.DeleteEffort ? 0 : 1).First().Changes);
+        string? IdentitySource(Audit audit) => identityChanges.GetValueOrDefault(audit.RecordId) ?? audit.Changes;
+
+        var deletedPersonIds = items
+            .Where(i => !records.ContainsKey(i.audit.RecordId))
+            .Select(i => ExtractPersonIdFromChanges(IdentitySource(i.audit)))
+            .OfType<int>()
+            .Distinct()
+            .ToList();
+        var deletedPersons = deletedPersonIds.Count == 0
+            ? []
+            : (await _context.Persons
+                .AsNoTracking()
+                .Where(p => EF.Parameter(deletedPersonIds).Contains(p.PersonId))
+                .ToListAsync(ct))
+                .GroupBy(p => p.PersonId)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.TermCode).First());
+
         foreach (var (row, audit) in items)
         {
             if (records.TryGetValue(audit.RecordId, out var record))
@@ -991,7 +1028,20 @@ public class EffortAuditService : IEffortAuditService
                 {
                     row.CourseCode = $"{record.Course.SubjCode?.Trim()} {record.Course.CrseNumb?.Trim()}-{record.Course.SeqNumb?.Trim()}";
                 }
+                continue;
             }
+
+            var source = IdentitySource(audit);
+            var personId = ExtractPersonIdFromChanges(source);
+            if (personId.HasValue)
+            {
+                row.InstructorPersonId = personId.Value;
+                if (deletedPersons.TryGetValue(personId.Value, out var person))
+                {
+                    row.InstructorName = $"{person.LastName}, {person.FirstName}";
+                }
+            }
+            row.CourseCode ??= ExtractValueFromChanges(audit.Changes, "Course") ?? ExtractValueFromChanges(source, "Course");
         }
     }
 
@@ -1039,7 +1089,16 @@ public class EffortAuditService : IEffortAuditService
                 row.TermName = GetTermName(course.TermCode);
                 row.Crn = course.Crn;
                 row.CourseCode = $"{course.SubjCode?.Trim()} {course.CrseNumb?.Trim()}-{course.SeqNumb?.Trim()}";
+                continue;
             }
+
+            // Deleted courses are gone, so read the course from the audit's own Changes JSON
+            // (delete audits store SubjCode/CrseNumb/SeqNumb/Crn, harvest audits store Course/CRN)
+            var subj = ExtractValueFromChanges(audit.Changes, "SubjCode");
+            row.CourseCode = subj != null
+                ? $"{subj.Trim()} {ExtractValueFromChanges(audit.Changes, "CrseNumb")?.Trim()}-{ExtractValueFromChanges(audit.Changes, "SeqNumb")?.Trim()}"
+                : ExtractValueFromChanges(audit.Changes, "Course");
+            row.Crn = ExtractValueFromChanges(audit.Changes, "Crn") ?? ExtractValueFromChanges(audit.Changes, "CRN");
         }
     }
 
@@ -1106,7 +1165,10 @@ public class EffortAuditService : IEffortAuditService
     /// <summary>
     /// Extracts PersonId from the audit Changes JSON (used for deleted records).
     /// </summary>
-    private static int? ExtractPersonIdFromChanges(string? changesJson)
+    private static int? ExtractPersonIdFromChanges(string? changesJson) =>
+        int.TryParse(ExtractValueFromChanges(changesJson, "PersonId"), out var personId) ? personId : null;
+
+    private static string? ExtractValueFromChanges(string? changesJson, string key)
     {
         if (string.IsNullOrEmpty(changesJson))
         {
@@ -1116,13 +1178,9 @@ public class EffortAuditService : IEffortAuditService
         try
         {
             var changes = JsonSerializer.Deserialize<Dictionary<string, ChangeDetail>>(changesJson);
-            if (changes != null && changes.TryGetValue("PersonId", out var personIdChange))
+            if (changes != null && changes.TryGetValue(key, out var change))
             {
-                var value = personIdChange.OldValue ?? personIdChange.NewValue;
-                if (int.TryParse(value, out var personId))
-                {
-                    return personId;
-                }
+                return change.OldValue ?? change.NewValue;
             }
         }
         catch (JsonException)

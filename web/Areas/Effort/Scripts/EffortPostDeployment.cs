@@ -65,7 +65,6 @@ namespace Viper.Areas.Effort.Scripts
 
             var configuration = EffortScriptHelper.LoadConfiguration();
 
-            int overallResult = 0;
             var taskResults = new Dictionary<string, (bool Success, string Message)>();
 
             // Task 1: Units Migration
@@ -80,7 +79,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunUnitsMigrationTask(viperConnectionString, executeMode);
                 taskResults["UnitsMigration"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -97,7 +95,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunAddPermissionTask(rapsConnectionString, executeMode, forceMode);
                 taskResults["ManageEffortTypesPermission"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -114,7 +111,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunRenameTablesTask(viperConnectionString, executeMode);
                 taskResults["RenameTablesForStandardization"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -131,7 +127,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunAddEffortTypeFlagsTask(viperConnectionString, executeMode);
                 taskResults["EffortTypeFlags"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -148,7 +143,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunRenameRecordsFKColumnsTask(viperConnectionString, executeMode);
                 taskResults["RenameRecordsFKColumns"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -165,7 +159,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunRenamePercentagesEffortTypeIdTask(viperConnectionString, executeMode);
                 taskResults["RenamePercentagesEffortTypeIdColumn"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -182,7 +175,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunDuplicateRecordsCleanupTask(viperConnectionString, executeMode);
                 taskResults["DuplicateRecordsCleanup"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -199,7 +191,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunAddLastEmailedColumnsTask(viperConnectionString, executeMode);
                 taskResults["AddLastEmailedColumns"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -216,7 +207,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunSimplifyTermStatusTask(viperConnectionString, executeMode);
                 taskResults["SimplifyTermStatus"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -233,7 +223,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunFixPercentageConstraintTask(viperConnectionString, executeMode);
                 taskResults["FixPercentageConstraint"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -250,7 +239,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunAddViewDeptAuditPermissionTask(rapsConnectionString, executeMode);
                 taskResults["ViewDeptAuditPermission"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -267,7 +255,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunFixEffortTypeDescriptionsTask(viperConnectionString, executeMode);
                 taskResults["FixEffortTypeDescriptions"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -284,7 +271,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunBackfillHarvestAuditActionsTask(viperConnectionString, executeMode);
                 taskResults["BackfillHarvestAuditActions"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -301,7 +287,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunAddAlertStatesTableTask(viperConnectionString, executeMode);
                 taskResults["AddAlertStatesTable"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -318,7 +303,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunDuplicatePercentagesCleanupTask(viperConnectionString, executeMode);
                 taskResults["DuplicatePercentagesCleanup"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -335,7 +319,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunDeleteGuestPersonsAndRecordsTask(viperConnectionString, executeMode);
                 taskResults["DeleteGuestPersonsAndRecords"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -352,7 +335,6 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunAddNotesToRecordsTask(viperConnectionString, executeMode);
                 taskResults["AddNotesToRecords"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
@@ -369,10 +351,27 @@ namespace Viper.Areas.Effort.Scripts
 
                 var (success, message) = RunAddExpectedCloseDateToTermStatusTask(viperConnectionString, executeMode);
                 taskResults["AddExpectedCloseDateToTermStatus"] = (success, message);
-                if (!success) overallResult = 1;
 
                 Console.WriteLine();
             }
+
+            // Task 19: Allow the cross-list alert types in AlertStates
+            {
+                Console.WriteLine("----------------------------------------");
+                Console.WriteLine("Task 19: Allow Cross-List Alert Types");
+                Console.WriteLine("----------------------------------------");
+
+                string viperConnectionString = EffortScriptHelper.GetConnectionString(configuration, "Viper", readOnly: false);
+                Console.WriteLine($"Target server: {EffortScriptHelper.GetServerAndDatabase(viperConnectionString)}");
+                Console.WriteLine();
+
+                var (success, message) = RunAllowCrossListAlertTypesTask(viperConnectionString, executeMode);
+                taskResults["AllowCrossListAlertTypes"] = (success, message);
+
+                Console.WriteLine();
+            }
+
+            int overallResult = taskResults.Values.Any(result => !result.Success) ? 1 : 0;
 
             // Summary
             Console.WriteLine("============================================");
@@ -3116,7 +3115,7 @@ namespace Viper.Areas.Effort.Scripts
                         CONSTRAINT FK_AlertStates_IgnoredBy FOREIGN KEY (IgnoredBy) REFERENCES [users].[Person](PersonId),
                         CONSTRAINT FK_AlertStates_ModifiedBy FOREIGN KEY (ModifiedBy) REFERENCES [users].[Person](PersonId),
                         CONSTRAINT CK_AlertStates_Status CHECK (Status IN ('Active', 'Resolved', 'Ignored')),
-                        CONSTRAINT CK_AlertStates_AlertType CHECK (AlertType IN ('NoRecords', 'NoInstructors', 'NoDepartment', 'ZeroHours', 'NotVerified'))
+                        CONSTRAINT CK_AlertStates_AlertType CHECK (AlertType IN ('NoRecords', 'NoInstructors', 'NoDepartment', 'ZeroHours', 'NotVerified', 'CrossListChildEffort', 'CrossListSelfImport'))
                     );
 
                     CREATE NONCLUSTERED INDEX IX_AlertStates_TermCode ON [effort].[AlertStates](TermCode);
@@ -3457,6 +3456,65 @@ namespace Viper.Areas.Effort.Scripts
                 Console.ResetColor();
 
                 return (true, "Added ExpectedCloseDate column to TermStatus table");
+            }
+            catch (SqlException ex)
+            {
+                Console.ForegroundColor = ConsoleColor.Red;
+                Console.WriteLine($"  ✗ SQL Error: {ex.Message}");
+                Console.ResetColor();
+                return (false, $"SQL Error: {ex.Message}");
+            }
+        }
+
+        private static (bool Success, string Message) RunAllowCrossListAlertTypesTask(string connectionString, bool executeMode)
+        {
+            try
+            {
+                using var connection = new SqlConnection(connectionString);
+                connection.Open();
+
+                Console.WriteLine("Checking AlertStates alert type constraint...");
+                Console.WriteLine();
+
+                using var checkCmd = connection.CreateCommand();
+                checkCmd.CommandText = @"
+                    SELECT COUNT(*) FROM sys.check_constraints
+                    WHERE parent_object_id = OBJECT_ID(N'effort.AlertStates')
+                        AND name = 'CK_AlertStates_AlertType'
+                        AND definition LIKE '%CrossListChildEffort%'
+                        AND definition LIKE '%CrossListSelfImport%'";
+                if ((int)checkCmd.ExecuteScalar() > 0)
+                {
+                    Console.ForegroundColor = ConsoleColor.Green;
+                    Console.WriteLine("  ✓ Cross-list alert types are already allowed");
+                    Console.ResetColor();
+                    return (true, "Constraint already allows cross-list alert types");
+                }
+
+                if (!executeMode)
+                {
+                    Console.ForegroundColor = ConsoleColor.Cyan;
+                    Console.WriteLine("  ○ CK_AlertStates_AlertType would be widened for cross-list alert types");
+                    Console.ResetColor();
+                    return (true, "Would widen CK_AlertStates_AlertType");
+                }
+
+                Console.WriteLine("  Widening CK_AlertStates_AlertType...");
+                using var transaction = connection.BeginTransaction();
+                using var alterCmd = connection.CreateCommand();
+                alterCmd.Transaction = transaction;
+                alterCmd.CommandText = @"
+                    ALTER TABLE [effort].[AlertStates] DROP CONSTRAINT IF EXISTS CK_AlertStates_AlertType;
+                    ALTER TABLE [effort].[AlertStates] ADD CONSTRAINT CK_AlertStates_AlertType CHECK (AlertType IN
+                        ('NoRecords', 'NoInstructors', 'NoDepartment', 'ZeroHours', 'NotVerified', 'CrossListChildEffort', 'CrossListSelfImport'));";
+                alterCmd.ExecuteNonQuery();
+                transaction.Commit();
+
+                Console.ForegroundColor = ConsoleColor.Green;
+                Console.WriteLine("  ✓ CK_AlertStates_AlertType now allows cross-list alert types");
+                Console.ResetColor();
+
+                return (true, "Widened CK_AlertStates_AlertType");
             }
             catch (SqlException ex)
             {

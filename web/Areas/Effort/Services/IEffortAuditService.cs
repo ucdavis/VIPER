@@ -76,7 +76,7 @@ public interface IEffortAuditService
     /// Add a harvest effort record created audit entry to the context without saving.
     /// Use this within a transaction where the caller manages SaveChangesAsync.
     /// </summary>
-    void AddHarvestRecordAudit(int recordId, int termCode, string mothraId, string courseCode, string effortType, int? hours, int? weeks);
+    void AddHarvestRecordAudit(int recordId, int termCode, int personId, string mothraId, string courseCode, string effortType, int? hours, int? weeks);
 
     /// <summary>
     /// Add a person (instructor) change audit entry to the context without saving.

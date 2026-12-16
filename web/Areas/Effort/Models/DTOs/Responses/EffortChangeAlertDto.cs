@@ -6,7 +6,7 @@ namespace Viper.Areas.Effort.Models.DTOs.Responses;
 public class EffortChangeAlertDto
 {
     /// <summary>
-    /// Alert type: NoRecords, NoInstructors, NoDepartment, ZeroHours, NotVerified
+    /// Alert type: NoRecords, NoInstructors, NoDepartment, ZeroHours, NotVerified, CrossListChildEffort, CrossListSelfImport
     /// </summary>
     public string AlertType { get; set; } = string.Empty;
 
@@ -69,6 +69,8 @@ public class EffortChangeAlertDto
     /// When the alert was ignored (if applicable).
     /// </summary>
     public DateTime? ReviewedDate { get; set; }
+
+    internal DateTime? LatestChangeDate { get; set; }
 
     /// <summary>
     /// Display name of the user who ignored the alert.
