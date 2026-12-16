@@ -1063,8 +1063,12 @@ public class EffortAuditService : IEffortAuditService
         {
             if (mostRecentPersons.TryGetValue(audit.RecordId, out var person))
             {
-                row.TermCode = person.TermCode;
-                row.TermName = GetTermName(person.TermCode);
+                // Persons has a row per term, so the latest one only stands in when the entry has no term
+                if (!audit.TermCode.HasValue)
+                {
+                    row.TermCode = person.TermCode;
+                    row.TermName = GetTermName(person.TermCode);
+                }
                 row.InstructorPersonId = person.PersonId;
                 row.InstructorName = $"{person.LastName}, {person.FirstName}";
             }
