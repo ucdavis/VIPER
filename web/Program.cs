@@ -49,6 +49,7 @@ using Viper.Classes.HealthChecks;
 using Viper.Classes.Scheduler;
 using Viper.Classes.SQLContext;
 using Viper.Classes.Utilities;
+using Viper.Controllers;
 using Viper.EmailTemplates.Services;
 using Viper.Services;
 using Web;
@@ -204,6 +205,8 @@ try
                     }
                     return defaultCookieEvents.RedirectToAccessDenied(context);
                 },
+
+                OnCheckSlidingExpiration = SessionTimeoutController.DoNotSlideCookie,
 
                 // Front-channel logout cannot clear this cookie itself: Entra frames the logout URL
                 // on its own origin, and a SameSite=Lax cookie is neither sent nor accepted in that

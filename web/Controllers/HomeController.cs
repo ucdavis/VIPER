@@ -540,26 +540,12 @@ namespace Viper.Controllers
         [SearchExclude]
         public IActionResult RefreshSession()
         {
-            SessionTimeoutService.UpdateSessionTimeout(_viperContext);
-            return Ok(SessionTimeoutService.GetSessionTimeout(_viperContext));
-        }
-
-        [Route("/GetSessionTimeout")]
-        [SearchExclude]
-        public IActionResult GetSessionTimeout()
-        {
-            var timeout = SessionTimeoutService.GetSessionTimeout(_viperContext);
-            if (timeout == null)
+            if (!SessionTimeoutService.UpdateSessionTimeout(_viperContext))
             {
-                return NotFound();
+                // Nothing was extended, so the dialog must not report a renewal.
+                return StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
-            var secondsLeft = Math.Max(0, (int)(timeout.SessionTimeoutDateTime - DateTime.Now).TotalSeconds);
-            return Ok(new
-            {
-                sessionTimeoutDateTime = timeout.SessionTimeoutDateTime,
-                secondsUntilTimeout = secondsLeft,
-                loginId = timeout.LoginId
-            });
+            return Ok(SessionTimeoutService.GetStatus(_viperContext));
         }
 
         /// <summary>
