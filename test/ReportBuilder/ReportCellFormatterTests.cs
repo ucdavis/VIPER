@@ -26,6 +26,14 @@ public sealed class ReportCellFormatterTests
     }
 
     [Fact]
+    public void Integer_HasNoThousandsSeparatorOrDecimals()
+    {
+        // A whole number like a year (2025) shouldn't be grouped into "2,025".
+        Assert.Equal("2025", ReportCellFormatter.Text(2025, ReportColumnFormat.Integer));
+        Assert.Equal("1235", ReportCellFormatter.Text(1234.5m, ReportColumnFormat.Integer));
+    }
+
+    [Fact]
     public void Percent_IsAFraction()
     {
         Assert.Equal("25.5%", ReportCellFormatter.Text(0.255, ReportColumnFormat.Percent));

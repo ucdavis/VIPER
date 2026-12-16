@@ -123,9 +123,9 @@ const { targets, isView, views } = defineProps<{
 const model = defineModel<FormParameter>({ required: true })
 
 const BINDINGS: { value: ReportParameterBinding; label: string }[] = [
-    { value: "UserInput", label: "The user" },
-    { value: "CurrentUserLoginId", label: "The user's login ID" },
-    { value: "CurrentUserMothraId", label: "The user's Mothra ID" },
+    { value: "UserInput", label: "Entered by the viewer" },
+    { value: "CurrentUserLoginId", label: "Signed-in user's login ID" },
+    { value: "CurrentUserMothraId", label: "Signed-in user's Mothra ID" },
 ]
 
 const TYPES: { value: ReportParameterType; label: string }[] = [

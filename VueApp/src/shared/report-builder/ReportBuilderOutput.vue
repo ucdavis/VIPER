@@ -14,20 +14,19 @@
     </StatusBanner>
 
     <!--
-        Kept mounted across a failed run (result null, errors not empty), not only a successful
-        one, so a run that fails doesn't take the search box down with it and strand the user with
-        no way to change what they searched for.
+        One instance for every state (loading, a failed run, an empty result, a populated one), so
+        a run settling never remounts it mid-search and drops the user's cursor or an unsubmitted,
+        still-debouncing keystroke along with it. ReportBuilderResults no longer hosts its own copy.
     -->
-    <ExportToolbar
+    <div
         v-if="showToolbar"
-        class="q-mb-sm"
-        :filter="search"
-        :show-search="definition.canSearch"
-        :excel-export="excelExport"
-        :pdf-export="pdfExport"
-        :busy="exporting !== null"
-        @update:filter="changeSearch"
-    />
+        class="row items-center justify-end q-mb-sm"
+    >
+        <ExportToolbar
+            v-bind="toolbarProps"
+            @update:filter="changeSearch"
+        />
+    </div>
     <StatusBanner
         v-if="nothingToExport"
         type="info"
@@ -44,6 +43,7 @@
         :can-sort="definition.canSort"
         :title="definition.title"
         :running="running"
+        :has-active-filter="hasActiveFilter"
         @request="changePage"
     />
 </template>
@@ -68,6 +68,7 @@ const props = defineProps<{
     showToolbar: boolean
     pagination: ReportPagination
     search: string
+    hasActiveFilter: boolean
     canExport: boolean
     exporting: ReportExportFormat | null
     nothingToExport: boolean
@@ -82,4 +83,12 @@ const excelExport = computed(() =>
 const pdfExport = computed(() =>
     props.definition.allowPdf && props.canExport ? () => props.exportAs("pdf") : undefined,
 )
+
+const toolbarProps = computed(() => ({
+    filter: props.search,
+    showSearch: props.definition.canSearch,
+    excelExport: excelExport.value,
+    pdfExport: pdfExport.value,
+    busy: props.exporting !== null,
+}))
 </script>

@@ -162,4 +162,15 @@ public sealed class ReportProcedureDefaultsTests
 
         Assert.Equal(["@Region"], result);
     }
+
+    [Fact]
+    public void TheWholeParameterListWrappedInParens_IsStillRead()
+    {
+        // Valid but unusual T-SQL: the outer parens put every top-level ',' and '=' one level
+        // deep, so without unwrapping them first, no default would ever be found.
+        IReadOnlySet<string> result = ReportProcedureDefaults.ParameterNamesWithDefaults(
+            "CREATE PROCEDURE dbo.Foo (@Dept varchar(20) = NULL, @Count int) AS BEGIN SELECT 1 END");
+
+        Assert.Equal(["@Dept"], result);
+    }
 }

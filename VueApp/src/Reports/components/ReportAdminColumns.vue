@@ -55,7 +55,6 @@
                             :model-value="item.visible"
                             label="Shown"
                             :aria-label="`Shown for ${rowName(item, index)}`"
-                            dense
                             class="q-mr-md"
                             @update:model-value="update(index, { visible: $event })"
                         />
@@ -63,7 +62,6 @@
                             :model-value="item.sortable"
                             label="Sortable"
                             :aria-label="`Sortable for ${rowName(item, index)}`"
-                            dense
                             @update:model-value="update(index, { sortable: $event })"
                         />
                     </div>
@@ -125,6 +123,7 @@ const columns = defineModel<FormColumn[]>({ required: true })
 
 const FORMATS: { value: ReportColumnFormat; label: string }[] = [
     { value: "Text", label: "Text" },
+    { value: "Integer", label: "Whole number" },
     { value: "Number", label: "Number" },
     { value: "Currency", label: "Currency" },
     { value: "Percent", label: "Percent" },

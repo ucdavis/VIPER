@@ -15,7 +15,11 @@
         dense
         class="sticky-header-table"
         @request="onRequest"
-    />
+    >
+        <template #top-right>
+            <slot name="top-right" />
+        </template>
+    </q-table>
 </template>
 
 <script setup lang="ts">

@@ -3,7 +3,7 @@
  * C# names.
  */
 
-type ReportColumnFormat = "Text" | "Number" | "Currency" | "Percent" | "Date" | "DateTime" | "YesNo"
+type ReportColumnFormat = "Text" | "Number" | "Integer" | "Currency" | "Percent" | "Date" | "DateTime" | "YesNo"
 type ReportParameterType = "Text" | "Number" | "Date" | "Boolean" | "Choice" | "MultiChoice"
 type ReportExportFormat = "xlsx" | "pdf"
 

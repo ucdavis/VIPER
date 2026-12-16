@@ -37,6 +37,9 @@ public enum ReportColumnFormat
 {
     Text,
     Number,
+
+    /// <summary>A whole number with no decimals and no thousands separator, e.g. a year.</summary>
+    Integer,
     Currency,
     Percent,
     Date,

@@ -207,6 +207,7 @@ public sealed class ReportAdminServiceTests : IDisposable
                 {
                     Name = "Kind",
                     Type = ReportParameterType.Choice,
+                    Required = true,
                     Operator = ReportFilterOperator.Equals,
                     ChoicesSource = " DeptChoices ",
                     Binding = ReportParameterBinding.UserInput,

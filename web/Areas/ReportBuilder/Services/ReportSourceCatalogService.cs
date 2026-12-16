@@ -26,6 +26,13 @@ public sealed class ReportSourceCatalogService : IReportSourceCatalogService
 
     private readonly IReportSourceMetadataReader _reader;
 
+    // Scoped - one instance per request (Program.cs's Scrutor scan) - so caching here is a
+    // per-request cache: ReportProblemService.CheckAsync validates every report in a loop, and
+    // many share a source, so without this every report re-reads the whole [report] catalog
+    // (GetObjectsAsync) plus, for a shared source, its columns or parameters all over again.
+    private Task<IReadOnlyList<ReportSourceObjectRow>>? _objects;
+    private readonly Dictionary<string, Task<ReportSourceDetail?>> _sources = new(StringComparer.OrdinalIgnoreCase);
+
     public ReportSourceCatalogService(IReportSourceMetadataReader reader)
     {
         _reader = reader;
@@ -33,14 +40,30 @@ public sealed class ReportSourceCatalogService : IReportSourceCatalogService
 
     public async Task<IReadOnlyList<ReportSourceSummary>> GetSourcesAsync(CancellationToken ct)
     {
-        IReadOnlyList<ReportSourceObjectRow> objects = await _reader.GetObjectsAsync(ct);
+        IReadOnlyList<ReportSourceObjectRow> objects = await GetObjectsAsync(ct);
         return [.. objects.Select(ToSummary)];
     }
 
-    public async Task<ReportSourceDetail?> GetSourceAsync(string name, CancellationToken ct)
+    public Task<ReportSourceDetail?> GetSourceAsync(string name, CancellationToken ct)
+    {
+        if (!_sources.TryGetValue(name, out Task<ReportSourceDetail?>? task))
+        {
+            task = DescribeSourceAsync(name, ct);
+            _sources[name] = task;
+        }
+
+        return task;
+    }
+
+    private Task<IReadOnlyList<ReportSourceObjectRow>> GetObjectsAsync(CancellationToken ct)
+    {
+        return _objects ??= _reader.GetObjectsAsync(ct);
+    }
+
+    private async Task<ReportSourceDetail?> DescribeSourceAsync(string name, CancellationToken ct)
     {
         // Only names the catalog lists are looked up, so a caller can't probe other objects.
-        IReadOnlyList<ReportSourceObjectRow> objects = await _reader.GetObjectsAsync(ct);
+        IReadOnlyList<ReportSourceObjectRow> objects = await GetObjectsAsync(ct);
         ReportSourceObjectRow? source = objects.FirstOrDefault(row =>
             string.Equals(row.Name, name, StringComparison.OrdinalIgnoreCase));
         if (source is null)

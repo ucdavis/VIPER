@@ -144,6 +144,8 @@ public sealed class ReportExcelWriterTests
     [Theory]
     [InlineData(ReportColumnFormat.Number, true, "#,##0")]
     [InlineData(ReportColumnFormat.Number, false, "#,##0.00")]
+    [InlineData(ReportColumnFormat.Integer, true, "0")]
+    [InlineData(ReportColumnFormat.Integer, false, "0")]
     [InlineData(ReportColumnFormat.Currency, true, "$#,##0.00")]
     [InlineData(ReportColumnFormat.Percent, false, "0.00%")]
     [InlineData(ReportColumnFormat.Text, true, null)]

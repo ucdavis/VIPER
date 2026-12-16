@@ -10,13 +10,15 @@ const LOCALE = "en-US"
 const MAX_DECIMALS = 2
 const CURRENCY_DECIMALS = 2
 const ISO_DATE_TIME = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})(?:T(?<hour>\d{2}):(?<minute>\d{2}))?/u
-const NUMERIC_FORMATS: ReadonlySet<ReportColumnFormat> = new Set(["Number", "Currency", "Percent"])
+const NUMERIC_FORMATS: ReadonlySet<ReportColumnFormat> = new Set(["Number", "Integer", "Currency", "Percent"])
 const YES_WORDS = new Set(["y", "yes", "true", "1"])
 const NO_WORDS = new Set(["n", "no", "false", "0"])
 const NOON = 12
 
-const NUMBER_FORMATS: Record<"Number" | "Currency" | "Percent", Intl.NumberFormat> = {
+const NUMBER_FORMATS: Record<"Number" | "Integer" | "Currency" | "Percent", Intl.NumberFormat> = {
     Number: new Intl.NumberFormat(LOCALE, { maximumFractionDigits: MAX_DECIMALS }),
+    // No thousands separator: a whole number like a year (2025) shouldn't read as "2,025".
+    Integer: new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0, useGrouping: false }),
     Currency: new Intl.NumberFormat(LOCALE, {
         style: "currency",
         currency: "USD",
@@ -32,7 +34,7 @@ function isNumericFormat(format: ReportColumnFormat): boolean {
 }
 
 function formatNumber(value: number, format: ReportColumnFormat): string {
-    const style = format === "Currency" || format === "Percent" ? format : "Number"
+    const style = format === "Currency" || format === "Percent" || format === "Integer" ? format : "Number"
     return NUMBER_FORMATS[style].format(value)
 }
 

@@ -39,9 +39,18 @@ describe("report results", () => {
         )
     })
 
-    it("says when there are no rows instead of showing an empty table", () => {
+    it("says no rows were found when no filter narrowed the run", () => {
         expect.hasAssertions()
         const wrapper = mountResults(resultOf([]))
+
+        expect(wrapper.text()).toContain("No rows found.")
+        expect(wrapper.text()).not.toContain("No rows match these filters.")
+        expect(wrapper.findComponent(ReportBuilderTable).exists()).toBeFalsy()
+    })
+
+    it("says no rows match the filters when a search or parameter narrowed the run", () => {
+        expect.hasAssertions()
+        const wrapper = mountResults(resultOf([]), { hasActiveFilter: true })
 
         expect(wrapper.text()).toContain("No rows match these filters.")
         expect(wrapper.findComponent(ReportBuilderTable).exists()).toBeFalsy()

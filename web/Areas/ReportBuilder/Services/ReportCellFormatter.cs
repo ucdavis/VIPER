@@ -53,7 +53,7 @@ public static class ReportCellFormatter
     /// <summary>Whether the format lines its values up on the right.</summary>
     public static bool IsNumeric(ReportColumnFormat format)
     {
-        return format is ReportColumnFormat.Number or ReportColumnFormat.Currency or ReportColumnFormat.Percent;
+        return format is ReportColumnFormat.Number or ReportColumnFormat.Integer or ReportColumnFormat.Currency or ReportColumnFormat.Percent;
     }
 
     /// <summary>Whether a date shows its time: always for DateTime columns, and for text columns when it has one.</summary>
@@ -108,6 +108,7 @@ public static class ReportCellFormatter
         {
             ReportColumnFormat.Currency => number.ToString("C2", UsEnglish),
             ReportColumnFormat.Percent => number.ToString("#,##0.##%", UsEnglish),
+            ReportColumnFormat.Integer => number.ToString("0", UsEnglish),
             _ => number.ToString("#,##0.##", UsEnglish),
         };
     }

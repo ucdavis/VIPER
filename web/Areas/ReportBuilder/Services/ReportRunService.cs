@@ -173,7 +173,8 @@ public sealed class ReportRunService : IReportRunService
             return ReportRunOutcome.Fail(ReportRunStatus.Unavailable, "This report's data source is no longer available.");
         }
 
-        IReadOnlyDictionary<string, IReadOnlyList<ReportChoice>> choices = await _choices.GetChoicesAsync(report.Parameters, ct);
+        IReadOnlyDictionary<string, IReadOnlyList<ReportChoice>> choices =
+            await _choices.GetChoicesAsync(ParametersNeedingChoices(report.Parameters, request.Parameters), ct);
         ReportBindResult bound = ReportParameterBinder.Bind(report.Parameters, request.Parameters, user, choices);
         if (bound.Errors.Count > 0)
         {
@@ -201,6 +202,21 @@ public sealed class ReportRunService : IReportRunService
                 Filters = DescribeFilters(report, bound.Parameters, choices),
             },
         };
+    }
+
+    /// <summary>
+    /// The choice parameters a run actually needs the list for: one the request sent a value for,
+    /// or - since <c>ReportParameterBinder.BindInput</c> falls back to it when the key is omitted
+    /// - one with a configured default. An optional choice field the viewer left blank is skipped,
+    /// so its view (up to <see cref="ReportLimits.MaxChoices"/> rows) isn't re-read on every page
+    /// turn, sort or search.
+    /// </summary>
+    private static IEnumerable<ReportParameter> ParametersNeedingChoices(
+        IEnumerable<ReportParameter> parameters, IReadOnlyDictionary<string, IReadOnlyList<string>> input)
+    {
+        var given = new HashSet<string>(input.Keys, StringComparer.OrdinalIgnoreCase);
+        return parameters.Where(p => !string.IsNullOrWhiteSpace(p.Name)
+            && (given.Contains(p.Name) || !string.IsNullOrWhiteSpace(p.DefaultValue)));
     }
 
     private static bool AllowsMode(ReportDefinition report, ReportRunMode mode)

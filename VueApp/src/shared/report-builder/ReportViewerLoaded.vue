@@ -42,6 +42,7 @@
         :show-toolbar="showToolbar"
         :pagination="pagination"
         :search="search"
+        :has-active-filter="hasActiveFilter"
         :can-export="canExport"
         :exporting="exporting"
         :nothing-to-export="nothingToExport"
@@ -70,6 +71,7 @@ import { inflect } from "inflection"
 import StatusBanner from "@/components/StatusBanner.vue"
 import ReportBuilderForm from "./ReportBuilderForm.vue"
 import ReportBuilderOutput from "./ReportBuilderOutput.vue"
+import { isEmptyValue } from "./report-builder-query"
 import type { ReportPagination } from "./use-report-builder"
 import type {
     ReportExportFormat,
@@ -100,6 +102,13 @@ const props = defineProps<{
 }>()
 
 const values = defineModel<ReportParameterValues>({ required: true })
+
+/** True once the search box or any parameter has narrowed the run, for "no rows match these
+ *  filters" vs. the plain "no rows found". */
+const hasActiveFilter = computed(
+    () =>
+        props.search.trim().length > 0 || props.definition.parameters.some((p) => !isEmptyValue(values.value[p.name])),
+)
 
 /**
  * Once a run has settled (succeeded or failed), the toolbar stays up through a later retry too:

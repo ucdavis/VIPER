@@ -94,6 +94,7 @@ public static class ReportExcelWriter
         return format switch
         {
             ReportColumnFormat.Number => "#,##0" + fraction,
+            ReportColumnFormat.Integer => "0",
             ReportColumnFormat.Currency => "$#,##0.00",
             ReportColumnFormat.Percent => "0" + fraction + "%",
             _ => null,

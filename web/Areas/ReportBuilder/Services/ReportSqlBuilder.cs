@@ -91,7 +91,14 @@ public static partial class ReportSqlBuilder
         string orderBy;
         if (query.SortColumn is not null)
         {
-            orderBy = $"ORDER BY {Quote(query.SortColumn)} {direction}";
+            // The chosen column alone may not be unique, which would let OFFSET/FETCH repeat or
+            // skip rows across pages when SQL Server breaks a tie differently each time; the
+            // other orderable columns make the order - and so the paging - deterministic, same
+            // as the no-sort branch below already relies on.
+            IEnumerable<string> tieBreakers = query.OrderableColumns
+                .Where(c => !string.Equals(c, query.SortColumn, StringComparison.OrdinalIgnoreCase))
+                .Select(Quote);
+            orderBy = $"ORDER BY {string.Join(", ", [$"{Quote(query.SortColumn)} {direction}", .. tieBreakers])}";
         }
         else if (query.OrderableColumns.Count > 0)
         {
