@@ -77,6 +77,7 @@
                     <MiniNav v-if="userStore.isLoggedIn"></MiniNav>
                 </q-btn>
                 <q-btn
+                    v-if="showLeftNav"
                     flat
                     dense
                     icon="list"
@@ -132,6 +133,7 @@
         </q-header>
 
         <slot
+            v-if="showLeftNav"
             name="left-nav"
             :drawer-open="mainLeftDrawer"
             :on-drawer-change="handleDrawerChange"
@@ -217,16 +219,30 @@ type BreadCrumb = {
     name: string
 }
 
-defineProps<{
-    nav?: string
-    navarea?: boolean
-    highlightedTopNav?: string
-    // App.vue binds breadcrumbs to whichever layout the route picks; only
-    // ViperLayoutSimple renders them, declaring it here stops attr fallthrough.
-    // fallow-ignore-next-line unused-component-prop
-    breadcrumbs?: BreadCrumb[]
-    showViewWhenNotLoggedIn?: boolean
-}>()
+withDefaults(
+    defineProps<{
+        nav?: string
+        navarea?: boolean
+        highlightedTopNav?: string
+        // App.vue binds breadcrumbs to whichever layout the route picks; only
+        // ViperLayoutSimple renders them, declaring it here stops attr fallthrough.
+        // fallow-ignore-next-line unused-component-prop
+        breadcrumbs?: BreadCrumb[]
+        showViewWhenNotLoggedIn?: boolean
+        /** Off for an app with no section menu of its own (Reports): an empty #left-nav override
+         *  doesn't suppress LeftNav's own fallback, since Vue treats a slot with no actual content
+         *  the same as none provided. */
+        showLeftNav?: boolean
+    }>(),
+    {
+        nav: undefined,
+        navarea: undefined,
+        highlightedTopNav: undefined,
+        breadcrumbs: undefined,
+        showViewWhenNotLoggedIn: undefined,
+        showLeftNav: true,
+    },
+)
 
 const userStore = useUserStore()
 const mainLeftDrawer = ref(false)
