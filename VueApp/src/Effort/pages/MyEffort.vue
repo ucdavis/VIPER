@@ -215,7 +215,6 @@
             v-model="showAddDialog"
             :person-id="myEffort?.instructor?.personId ?? 0"
             :term-code="termCodeNum"
-            :is-verified="myEffort?.instructor?.isVerified ?? false"
             :pre-selected-course-id="preSelectedCourseId"
             :existing-records="myEffort?.effortRecords ?? []"
             @created="onRecordCreated"
