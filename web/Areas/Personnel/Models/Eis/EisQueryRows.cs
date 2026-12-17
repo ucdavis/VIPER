@@ -264,12 +264,6 @@ public sealed class EisJobRow
     public string? Description { get; set; }
 }
 
-/// <summary>A compensation rate code on one of the employee's active jobs (UCOFF1, UCABVE...).</summary>
-public sealed class EisRateCodeRow
-{
-    public string? RateCode { get; set; }
-}
-
 /// <summary>A manual category set for the employee in the flags table.</summary>
 public sealed class EisFlagRow
 {
