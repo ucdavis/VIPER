@@ -18,10 +18,8 @@ namespace Viper.Areas.ClinicalScheduler.Models
     public static class ErrorCodes
     {
         public const string ValidationError = "VALIDATION_ERROR";
-        public const string PermissionDenied = "PERMISSION_DENIED";
         public const string ResourceNotFound = "RESOURCE_NOT_FOUND";
         public const string DuplicateSchedule = "DUPLICATE_SCHEDULE";
-        public const string SchedulingConflict = "SCHEDULING_CONFLICT";
         public const string InvalidOperation = "INVALID_OPERATION";
         public const string SystemError = "SYSTEM_ERROR";
     }
@@ -29,8 +27,6 @@ namespace Viper.Areas.ClinicalScheduler.Models
     public static class UserMessages
     {
         public const string GenericError = "An error occurred while processing your request. Please try again later.";
-        public const string PermissionDenied = "You do not have permission to perform this action.";
-        public const string ResourceNotFound = "The requested resource was not found.";
         public const string DuplicateSchedule = "This schedule assignment already exists. Please refresh the page and try again.";
         public const string InvalidWeeks = "One or more specified weeks are invalid or not available.";
         public const string InvalidPerson = "The specified person was not found in the system.";

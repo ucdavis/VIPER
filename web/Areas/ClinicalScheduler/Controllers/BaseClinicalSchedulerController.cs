@@ -1,5 +1,4 @@
 using Viper.Areas.ClinicalScheduler.Services;
-using Viper.Areas.Curriculum.Services;
 using Viper.Classes;
 
 namespace Viper.Areas.ClinicalScheduler.Controllers
@@ -66,17 +65,6 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
         protected void SetExceptionContext(string key, object value)
         {
             SetExceptionContext(new Dictionary<string, object> { [key] = value });
-        }
-
-        /// <summary>
-        /// Helper method to normalize semester names from TermCodeService
-        /// </summary>
-        /// <param name="termCode">The term code to convert</param>
-        /// <returns>Normalized semester name</returns>
-        protected static string GetNormalizedSemesterName(int termCode)
-        {
-            var semesterName = TermCodeService.GetTermCodeDescription(termCode);
-            return semesterName.StartsWith("Unknown Term") ? "Unknown Semester" : semesterName;
         }
 
     }
