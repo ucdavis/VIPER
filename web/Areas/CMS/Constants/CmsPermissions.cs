@@ -5,7 +5,6 @@ namespace Viper.Areas.CMS.Constants
     /// </summary>
     public static class CmsPermissions
     {
-        public const string Base = "SVMSecure.CMS";
         public const string AllFiles = "SVMSecure.CMS.AllFiles";
         public const string ManageContentBlocks = "SVMSecure.CMS.ManageContentBlocks";
         public const string CreateContentBlock = "SVMSecure.CMS.CreateContentBlock";
