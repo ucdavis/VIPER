@@ -19,9 +19,6 @@ public static partial class EffortMapper
     [MapperIgnoreTarget(nameof(TermDto.CanImportClinical))]
     public static partial TermDto ToTermDto(EffortTerm source);
 
-    public static List<TermDto> ToTermDtos(IEnumerable<EffortTerm> sources)
-        => sources.Select(ToTermDto).ToList();
-
     // ── EffortPerson → PersonDto ────────────────────────────────────────────
     // VolunteerWos: byte? → bool; LastEmailedDate ← LastEmailed; LastEmailedBy/MailId set by service
     public static PersonDto ToPersonDto(EffortPerson source)
@@ -44,16 +41,10 @@ public static partial class EffortMapper
     // ── EffortCourse → CourseDto ────────────────────────────────────────────
     public static partial CourseDto ToCourseDto(EffortCourse source);
 
-    public static List<CourseDto> ToCourseDtos(IEnumerable<EffortCourse> sources)
-        => sources.Select(ToCourseDto).ToList();
-
     // ── PercentAssignType → PercentAssignTypeDto ────────────────────────────
     // InstructorCount set by service
     [MapperIgnoreTarget(nameof(PercentAssignTypeDto.InstructorCount))]
     public static partial PercentAssignTypeDto ToPercentAssignTypeDto(PercentAssignType source);
-
-    public static List<PercentAssignTypeDto> ToPercentAssignTypeDtos(IEnumerable<PercentAssignType> sources)
-        => sources.Select(ToPercentAssignTypeDto).ToList();
 
     // ── Unit → UnitDto ──────────────────────────────────────────────────────
     // UsageCount and CanDelete set by service
@@ -61,17 +52,11 @@ public static partial class EffortMapper
     [MapperIgnoreTarget(nameof(UnitDto.CanDelete))]
     public static partial UnitDto ToUnitDto(Unit source);
 
-    public static List<UnitDto> ToUnitDtos(IEnumerable<Unit> sources)
-        => sources.Select(ToUnitDto).ToList();
-
     // ── EffortType → EffortTypeDto ──────────────────────────────────────────
     // UsageCount and CanDelete set by service
     [MapperIgnoreTarget(nameof(EffortTypeDto.UsageCount))]
     [MapperIgnoreTarget(nameof(EffortTypeDto.CanDelete))]
     public static partial EffortTypeDto ToEffortTypeDto(EffortType source);
-
-    public static List<EffortTypeDto> ToEffortTypeDtos(IEnumerable<EffortType> sources)
-        => sources.Select(ToEffortTypeDto).ToList();
 
     // ── EffortRecord → InstructorEffortRecordDto ────────────────────────────
     // EffortType←EffortTypeId, Role←RoleId, RoleDescription←RoleNavigation.Description
@@ -92,7 +77,4 @@ public static partial class EffortMapper
     [MapperIgnoreTarget(nameof(PercentageDto.UnitName))]
     [MapperIgnoreTarget(nameof(PercentageDto.IsActive))]
     public static partial PercentageDto ToPercentageDto(Percentage source);
-
-    public static List<PercentageDto> ToPercentageDtos(IEnumerable<Percentage> sources)
-        => sources.Select(ToPercentageDto).ToList();
 }

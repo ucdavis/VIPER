@@ -122,14 +122,6 @@ public class TermService : ITermService
         return termName.StartsWith("Unknown Term") ? $"Term {termCode}" : termName;
     }
 
-    public async Task<string?> GetTermTypeAsync(int termCode, CancellationToken ct = default)
-    {
-        var viperTerm = await _viperContext.Terms
-            .AsNoTracking()
-            .FirstOrDefaultAsync(t => t.TermCode == termCode, ct);
-        return viperTerm?.TermType;
-    }
-
     /// <summary>
     /// Validates that an expected close date falls within a reasonable range
     /// relative to the term's end date: must be after term end and within 1 year of it.
