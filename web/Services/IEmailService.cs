@@ -52,12 +52,6 @@ namespace Viper.Services
         Task SendMultipartEmailAsync(IEnumerable<string> to, string subject, string? htmlBody, string? textBody = null, string? from = null);
 
         /// <summary>
-        /// Checks if the email service is available and properly configured
-        /// </summary>
-        /// <returns>True if the service is available, false otherwise</returns>
-        Task<bool> IsServiceAvailableAsync();
-
-        /// <summary>
         /// Gets the current email configuration status
         /// </summary>
         /// <returns>String describing the current email configuration</returns>

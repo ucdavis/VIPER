@@ -14,19 +14,4 @@ public abstract class EmailViewModelBase
     /// Current year for copyright notices in footer.
     /// </summary>
     public int CurrentYear { get; } = DateTime.Now.Year;
-
-    /// <summary>
-    /// Helper to generate absolute URLs from relative paths.
-    /// </summary>
-    /// <param name="relativePath">Relative path starting with /</param>
-    /// <returns>Absolute URL combining BaseUrl and relativePath</returns>
-    public string GetAbsoluteUrl(string relativePath)
-    {
-        if (string.IsNullOrEmpty(BaseUrl))
-        {
-            return relativePath;
-        }
-
-        return $"{BaseUrl.TrimEnd('/')}/{relativePath.TrimStart('/')}";
-    }
 }
