@@ -212,10 +212,10 @@ Heavier whole-project scanners that surface dead code, duplication, and C# inspe
 **Diff-scoped gates** — fail only on *new* findings at touched lines, so pre-existing issues never block:
 
 - `npm run audit:resharper:pr` - C# inspection gate vs `origin/main`. Same gate the `Code Quality` GitHub Actions workflow runs on PRs.
-- `npm run audit:resharper:test-only` - Same gate, but scans without the test project to catch new C# code that only tests use. Also runs on PRs.
+- `npm run audit:dead-code` - Fails on C# types and members that production code no longer uses but did on `main`, including code only tests use. Scans both versions, so it takes twice as long. Also runs on PRs.
 - `npm run audit:resharper-staged` - C# inspection gate vs the git index (`git diff --cached`). Useful as a manual pre-commit check. For fast iteration after one full scan, append `-- --skip-scan` to reuse the existing SARIF: `npm run audit:resharper-staged -- --skip-scan`.
 
-**CI integration** — `.github/workflows/code-quality.yml` runs five gates on PRs, skipping those for a stack the PR does not touch: `fallow-regression` (Vue), `jscpd-regression-csharp`, `jscpd-regression-vue`, `resharper-pr-gate` (C# inspections), and `resharper-test-only-gate` (C# code only tests use). All five are diff-scoped so existing technical debt doesn't block merges.
+**CI integration** — `.github/workflows/code-quality.yml` runs five gates on PRs, skipping those for a stack the PR does not touch: `fallow-regression` (Vue), `jscpd-regression-csharp`, `jscpd-regression-vue`, `resharper-pr-gate` (C# inspections), and `resharper-dead-code-gate` (newly unused C# code). All five are diff-scoped so existing technical debt doesn't block merges.
 
 ### Build Cache
 

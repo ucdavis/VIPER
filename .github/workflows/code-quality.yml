@@ -9,8 +9,10 @@ on:
 # - resharper-pr-gate covers C# inspections (dead-conditional, NRT-contract, and
 #   redundancy findings the Roslyn build doesn't catch); PR-scoped so pre-existing
 #   issues are not blocking — only NEW findings at lines this PR added/modified fail.
-# - resharper-test-only-gate is the same gate without the test project, to catch
-#   new C# code that only tests use
+# - resharper-dead-code-gate compares unused C# code with main, so it also catches
+#   existing code whose last production use a PR removes
+# The ReSharper scans are cached by the files they read. A push that leaves those
+# alone reuses the scan but still runs the gate, so a failure can't turn green.
 # Passes if counts are equal to or lower than main.
 
 jobs:
@@ -30,7 +32,7 @@ jobs:
       - id: stacks
         uses: ./.github/actions/changed-stacks
         with:
-          own-paths: .github/workflows/code-quality.yml
+          own-paths: .github/workflows/code-quality.yml .github/actions/resharper-scan/
 
   fallow-regression:
     name: Fallow regression (VueApp)
@@ -170,26 +172,16 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: package-lock.json
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Scan the solution
+        uses: ./.github/actions/resharper-scan
         with:
-          global-json-file: global.json
+          report: inspect
+          code-paths: web test
 
-      - name: Install dependencies (root)
-        run: npm ci
-
-      - name: Restore dotnet local tools (jb / dotnet-ef)
-        run: dotnet tool restore
-
-      - name: Restore NuGet
-        run: dotnet restore Viper.sln
-
-      - name: Run inspectcode + PR-diff gate
-        # The script runs the full inspectcode scan, parses the SARIF, and only
-        # fails on findings located at lines this PR added/modified vs base ref.
-        run: node scripts/audit-resharper-regression.js --base origin/${{ github.base_ref }}
+      - name: Check the lines this PR changed
+        # Only fails on findings located at lines this PR added/modified vs base ref.
+        run: node scripts/audit-resharper-regression.js --skip-scan --base origin/${{ github.base_ref }}
 
       - name: Upload SARIF report
         if: always()
@@ -199,8 +191,8 @@ jobs:
           path: inspect-report/inspect.sarif
           retention-days: 3
 
-  resharper-test-only-gate:
-    name: ReSharper test-only code gate (C#)
+  resharper-dead-code-gate:
+    name: ReSharper dead code gate (C#)
     needs: changes
     if: needs.changes.outputs.csharp == 'true'
     runs-on: ubuntu-latest
@@ -213,31 +205,35 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: package-lock.json
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Find the commit this PR is based on
+        id: base
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: echo "commit=$(git merge-base "origin/$BASE_REF" HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Scan this PR without the test project
+        uses: ./.github/actions/resharper-scan
         with:
-          global-json-file: global.json
+          report: inspect-no-tests
+          code-paths: web
+          args: --without-tests
 
-      - name: Install dependencies (root)
-        run: npm ci
+      - name: Scan main without the test project
+        uses: ./.github/actions/resharper-scan
+        with:
+          report: inspect-no-tests-base
+          code-paths: web
+          args: --without-tests --commit=${{ steps.base.outputs.commit }}
+          commit: ${{ steps.base.outputs.commit }}
 
-      - name: Restore dotnet local tools (jb / dotnet-ef)
-        run: dotnet tool restore
-
-      - name: Restore NuGet
-        run: dotnet restore Viper.sln
-
-      - name: Run inspectcode + PR-diff gate
-        # Scans without the test project, so production code that only tests use
-        # shows up as unused. Same PR-touched-lines rule as the gate above.
-        run: node scripts/audit-resharper-regression.js --test-only --base origin/${{ github.base_ref }}
+      - name: Compare unused code with main
+        run: node scripts/audit-dead-code.js --skip-scan --base origin/${{ github.base_ref }}
 
       - name: Upload SARIF report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: resharper-no-tests-sarif
-          path: inspect-report/inspect-no-tests.sarif
+          name: resharper-dead-code-sarif
+          path: inspect-report/inspect-no-tests*.sarif
           retention-days: 3

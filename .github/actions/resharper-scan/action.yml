@@ -1,0 +1,62 @@
+name: ReSharper scan
+description: >
+  Run a ReSharper scan, or reuse a cached one if none of the files it reads have
+  changed. Writes SARIF to inspect-report/. Saves the scan before any gate runs,
+  so a failing gate doesn't lose it. Needs a checkout with fetch-depth 0 and Node.
+
+inputs:
+  report:
+    description: Report name that scripts/audit-resharper.js gives these args, without the extension.
+    required: true
+  code-paths:
+    description: The C# folders the scan reads, space-separated.
+    required: true
+  args:
+    description: Extra arguments for scripts/audit-resharper.js.
+    default: ""
+  commit:
+    description: The commit whose code is scanned.
+    default: HEAD
+
+runs:
+  using: composite
+  steps:
+    - id: inputs
+      shell: bash
+      env:
+        CODE_PATHS: ${{ inputs.code-paths }}
+        COMMIT: ${{ inputs.commit }}
+      run: |
+        # Severities and tools always come from this checkout, even for another commit
+        {
+          git ls-tree "$COMMIT" $CODE_PATHS Viper.sln Directory.Build.props .editorconfig .globalconfig
+          git ls-tree HEAD Viper.sln.DotSettings global.json .config scripts/audit-resharper.js scripts/lib/run-or-exit.js
+        } > "$RUNNER_TEMP/scan-inputs"
+        cat "$RUNNER_TEMP/scan-inputs"
+        echo "hash=$(sha256sum < "$RUNNER_TEMP/scan-inputs" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+    - id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: inspect-report/${{ inputs.report }}.sarif
+        key: resharper-${{ inputs.report }}-${{ steps.inputs.outputs.hash }}
+
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: global.json
+
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        SCAN_ARGS: ${{ inputs.args }}
+      run: |
+        dotnet tool restore
+        dotnet restore Viper.sln
+        node scripts/audit-resharper.js --format=sarif $SCAN_ARGS
+
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: inspect-report/${{ inputs.report }}.sarif
+        key: resharper-${{ inputs.report }}-${{ steps.inputs.outputs.hash }}
