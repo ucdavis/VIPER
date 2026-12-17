@@ -12,7 +12,6 @@
 //                                              [--sarif inspect-report/inspect.sarif]
 //                                              [--skip-scan]
 //                                              [--staged]
-//                                              [--test-only]
 //                                              [--exclude-rule <id> ...]
 //
 // --skip-scan reuses the SARIF from a prior `audit:resharper` run, useful in
@@ -23,9 +22,6 @@
 // PR-diff lines. Pair with --skip-scan for fast iterative pre-commit checks
 // against an existing SARIF report.
 //
-// --test-only scans without the test project and reports only unused types and
-// members, which catches production code that nothing but tests uses.
-//
 // --exclude-rule adds a ReSharper rule id to skip (repeatable). The default
 // list covers rules known to misfire on ASP.NET Core / EF DTO patterns where
 // public surface looks unused to static analysis but is wired up at runtime
@@ -34,23 +30,22 @@
 import fs from "node:fs"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
+import { normalizeUri, printFindings, readFindings } from "./lib/resharper-findings.js"
 
 const PROJECT_ROOT = path.join(import.meta.dirname, "..")
 const DEFAULT_SARIF = path.join(PROJECT_ROOT, "inspect-report", "inspect.sarif")
-const NO_TESTS_SARIF = path.join(PROJECT_ROOT, "inspect-report", "inspect-no-tests.sarif")
-const UNUSED_CODE_RULES = new Set(["UnusedType.Global", "UnusedMember.Global"])
 
 // `git diff` output for a large solution can exceed Node's 1 MB default.
 const MAX_BUFFER_BYTES = 268_435_456
-
-// Cap how many findings we print per rule before summarising the rest.
-const MAX_FINDINGS_PER_RULE = 5
 
 // Rules excluded by default because they fire false positives on the kinds of
 // public surface ASP.NET Core / EF wires up at runtime (DTO/binding/EF
 // projection types) or where ReSharper's NRT contract analysis disagrees
 // with Roslyn's flow analysis (EF nav-property dereferences after `?.`).
 const DEFAULT_EXCLUDED_RULES = new Set([
+    // Unused types and members belong to audit-dead-code.js
+    "UnusedType.Global",
+    "UnusedMember.Global",
     "UnusedAutoPropertyAccessor.Global",
     "UnusedAutoPropertyAccessor.Local",
     "NotAccessedPositionalProperty.Local",
@@ -62,53 +57,12 @@ const DEFAULT_EXCLUDED_RULES = new Set([
     "ConditionalAccessQualifierIsNonNullableAccordingToAPIContract",
 ])
 
-// Unused-code findings on code that is only used at runtime. ReSharper reports
-// every kind of member under one rule id, so these match on the message:
-// - properties and constructors: JSON serialization, model binding, EF mapping
-// - *Service/*Validator classes: registered by the Scrutor scan in Program.cs,
-//   so they count as used only if other production code names them
-const RUNTIME_USED_MEMBER = /^(?:Property|Accessor|Constructor) /u
-const SCANNED_CLASS = /^Class '(?<name>\w+(?:Service|Validator))' /u
-
-// The scan registers Foo as both IFoo and Foo, so either name counts. The files
-// declaring them don't: a service nobody injects is dead even though registered.
-function isNamedElsewhere(className, declaringFile) {
-    const name = ["-e", `I?${className}`]
-    const notCommentLine = ["--and", "--not", "-e", "^[[:space:]]*//.*"]
-    const result = spawnSync(
-        "git",
-        ["grep", "--untracked", "-lwE", ...name, ...notCommentLine, "--", "web/*.cs", "web/*.cshtml"],
-        { cwd: PROJECT_ROOT, encoding: "utf8", windowsHide: true },
-    )
-    // Exit code 1 from git grep means nothing matched.
-    if (result.error || result.status > 1) {
-        const reason = result.error?.message ?? `exit ${result.status}`
-        console.error(`❌ git grep failed: ${reason}`)
-        process.exit(1)
-    }
-    return result.stdout
-        .split("\n")
-        .filter(Boolean)
-        .some(
-            (file) => normalizeUri(file) !== normalizeUri(declaringFile) && path.basename(file) !== `I${className}.cs`,
-        )
-}
-
-function isUsedAtRuntime({ ruleId, message, file }) {
-    if (ruleId === "UnusedMember.Global") {
-        return RUNTIME_USED_MEMBER.test(message)
-    }
-    const className = ruleId === "UnusedType.Global" && message.match(SCANNED_CLASS)?.groups?.name
-    return Boolean(className) && isNamedElsewhere(className, file)
-}
-
 function parseArgs(argv) {
     const args = {
         base: "origin/main",
-        sarif: null,
+        sarif: DEFAULT_SARIF,
         skipScan: false,
         staged: false,
-        testOnly: false,
         excludedRules: new Set(DEFAULT_EXCLUDED_RULES),
     }
     const remaining = [...argv]
@@ -122,8 +76,6 @@ function parseArgs(argv) {
             args.skipScan = true
         } else if (flag === "--staged") {
             args.staged = true
-        } else if (flag === "--test-only") {
-            args.testOnly = true
         } else if (flag === "--exclude-rule") {
             args.excludedRules.add(remaining.shift())
         } else {
@@ -131,7 +83,6 @@ function parseArgs(argv) {
             process.exit(2)
         }
     }
-    args.sarif ??= args.testOnly ? NO_TESTS_SARIF : DEFAULT_SARIF
     return args
 }
 
@@ -181,16 +132,12 @@ function getChangedLines(diffSelector) {
     return map
 }
 
-function runScan(testOnly) {
+function runScan() {
     console.log("Running inspectcode (this takes a few minutes on a full solution)...")
     // Skip HTML; the gate only consumes SARIF, and inspectcode runs are expensive.
     const result = spawnSync(
         process.execPath,
-        [
-            path.join(import.meta.dirname, "audit-resharper.js"),
-            "--format=sarif",
-            ...(testOnly ? ["--without-tests"] : []),
-        ],
+        [path.join(import.meta.dirname, "audit-resharper.js"), "--format=sarif"],
         {
             cwd: PROJECT_ROOT,
             stdio: "inherit",
@@ -204,58 +151,21 @@ function runScan(testOnly) {
     }
 }
 
-// SARIF artifactLocation URIs use forward slashes and are repo-relative; git
-// diff emits forward slashes too, so a direct case-sensitive compare suffices
-// on Linux/macOS. On Windows match case-insensitively.
-function normalizeUri(uri) {
-    let s = uri.replaceAll("\\", "/")
-    if (s.startsWith("./")) {
-        s = s.slice(2)
-    }
-    if (process.platform === "win32") {
-        s = s.toLowerCase()
-    }
-    return s
-}
-
 function findRegressions(sarifPath, changedLines, excludedRules) {
-    const sarif = JSON.parse(fs.readFileSync(sarifPath, "utf8"))
-    const results = sarif.runs?.[0]?.results ?? []
-
     const changedNorm = new Map()
     for (const [file, lines] of changedLines) {
         changedNorm.set(normalizeUri(file), lines)
     }
-
-    const regressions = []
-    for (const r of results) {
-        const ruleId = r.ruleId ?? "?"
-        if (excludedRules.has(ruleId)) {
-            continue
-        }
-        for (const loc of r.locations ?? []) {
-            const uri = loc.physicalLocation?.artifactLocation?.uri
-            const line = loc.physicalLocation?.region?.startLine
-            if (uri && line) {
-                const lines = changedNorm.get(normalizeUri(uri))
-                if (lines?.has(line)) {
-                    regressions.push({
-                        file: uri,
-                        line,
-                        ruleId,
-                        message: r.message?.text ?? "",
-                    })
-                }
-            }
-        }
-    }
-    return regressions.filter((finding) => !isUsedAtRuntime(finding))
+    return readFindings(sarifPath).filter(
+        (finding) =>
+            !excludedRules.has(finding.ruleId) && changedNorm.get(normalizeUri(finding.file))?.has(finding.line),
+    )
 }
 
 const args = parseArgs(process.argv.slice(2))
 
 if (!args.skipScan) {
-    runScan(args.testOnly)
+    runScan()
 }
 
 if (!fs.existsSync(args.sarif)) {
@@ -281,32 +191,12 @@ if (args.excludedRules.size > 0) {
     const sortedRules = [...args.excludedRules].toSorted()
     console.log(`Excluding ${sortedRules.length} rule(s) from gate: ${sortedRules.join(", ")}`)
 }
-const regressions = findRegressions(args.sarif, changed, args.excludedRules).filter(
-    ({ ruleId }) => !args.testOnly || UNUSED_CODE_RULES.has(ruleId),
-)
+const regressions = findRegressions(args.sarif, changed, args.excludedRules)
 if (regressions.length === 0) {
     console.log(`✅ No new ReSharper warnings at ${touchedLabel} lines.`)
     process.exit(0)
 }
 
 console.error(`\n❌ ${regressions.length} new ReSharper warning(s) at ${touchedLabel} lines:\n`)
-if (args.testOnly) {
-    console.error("  Production code below is used only by tests, or not at all.\n")
-}
-const byRule = new Map()
-for (const r of regressions) {
-    if (!byRule.has(r.ruleId)) {
-        byRule.set(r.ruleId, [])
-    }
-    byRule.get(r.ruleId).push(r)
-}
-for (const [ruleId, items] of byRule) {
-    console.error(`  ${ruleId} (${items.length})`)
-    for (const it of items.slice(0, MAX_FINDINGS_PER_RULE)) {
-        console.error(`    ${it.file}:${it.line}  ${it.message}`)
-    }
-    if (items.length > MAX_FINDINGS_PER_RULE) {
-        console.error(`    ... and ${items.length - MAX_FINDINGS_PER_RULE} more`)
-    }
-}
+printFindings(regressions)
 process.exit(1)
