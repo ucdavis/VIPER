@@ -1422,15 +1422,6 @@ namespace Viper.Areas.Directory.Services
             }
         }
 
-        /// <summary>
-        /// Get user photo data
-        /// </summary>
-        public static async Task<byte[]?> GetUserPhotoAsync(string mailId, bool useAltPhoto = false)
-        {
-            // stubbed
-            return null;
-        }
-
 
 
 
@@ -1935,13 +1926,6 @@ namespace Viper.Areas.Directory.Services
     public class ConfidentialScopeResult
     {
         public string? ZtvconfDesc { get; set; }
-    }
-
-    public class AuthDbRecord
-    {
-        public string Credential { get; set; } = string.Empty;
-        public string Username { get; set; } = string.Empty;
-        public string EncryptedString { get; set; } = string.Empty;
     }
 }
 
