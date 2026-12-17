@@ -17,27 +17,11 @@ namespace Viper.Areas.RAPS.Services
             _RAPSAuditService.AuditRoleChange(role, actionType);
 
         }
-
-        public void AuditPermissionChange(TblPermission permission, AuditActionType actionType)
-        {
-            _RAPSAuditService.AuditPermissionChange(permission, actionType);
-
-        }
-
-        public void AuditRoleMemberChange(TblRoleMember roleMember, AuditActionType actionType, string? comment)
-        {
-            _RAPSAuditService.AuditRoleMemberChange(roleMember, actionType, comment);
-
-        }
     }
 
     public interface IRAPSAuditServiceWrapper
     {
         void AuditRoleChange(TblRole role, AuditActionType actionType);
-
-        void AuditPermissionChange(TblPermission permission, AuditActionType actionType);
-
-        void AuditRoleMemberChange(TblRoleMember roleMember, AuditActionType actionType, string? comment);
     }
 
 }

@@ -19,25 +19,6 @@ namespace Viper.Areas.RAPS.Services
         }
 
         /// <summary>
-        /// Check that the instance is valid
-        /// </summary>
-        /// <param name="Instance">The instance</param>
-        /// <returns>true if the instance is valid, false otherwise</returns>
-        static public bool IsValidInstance(string Instance)
-        {
-            switch (Instance)
-            {
-                // VIPER,VIPERForms,VMACS.VMTH,VMACS.VMLF,VMACS.UCVMCSD
-                case "VIPER": return true;
-                case "VIPERForms": return true;
-                case "VMACS.VMTH": return true;
-                case "VMACS.VMLF": return true;
-                case "VMACS.UCVMCSD": return true;
-            }
-            return false;
-        }
-
-        /// <summary>
         /// Check to see if the instance is a VMACS instance
         /// </summary>
         /// <param name="instance">The instance</param>
@@ -146,7 +127,6 @@ namespace Viper.Areas.RAPS.Services
         /// <returns>true if they have access, false otherwise</returns>
         public bool IsAllowedTo(string action, string? instance = null)
         {
-
             //Check RAPS.Admin first. Many permission checks will require RAPS.Admin, or multiple factors, for example RAPS.ViewRoles only gives
             //access to view roles for VMACS instances
             if (_userHelper.HasPermission(_context, _userHelper.GetCurrentUser(), "RAPS.Admin"))
