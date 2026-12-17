@@ -69,11 +69,6 @@ internal static class TestSchema
         };
     }
 
-    public static SchemaIndex Index() => new(Summary(), new HashSet<string>());
-
-    public static ColumnRef ColumnOf(string table, string column) =>
-        Index().FindTableOrView(table)!.FindColumn(column)!;
-
     /// <summary>
     /// analysis.json read and bound as a run does it, to this schema or another.
     /// </summary>

@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
 using NLog;
 using Viper.Classes;
@@ -104,45 +103,6 @@ namespace Viper
             }
 
             return oldViperURL;
-        }
-
-        /// <summary>
-        /// Respond with a 500 error in JSON fromat
-        /// </summary>
-        /// <param name="ex">The exception to respond with</param>
-        /// <returns>A JsonResult with the supplied error message and status code</returns>
-        public static JsonResult JsonError(Exception ex)
-        {
-
-#if DEBUG
-            return JsonErrorWithStatus(ex.Message, details: ex.StackTrace);
-#else
-			return JsonErrorWithStatus(ex.Message);
-#endif
-        }
-
-        /// <summary>
-        /// Respond with a 500 error in JSON fromat
-        /// </summary>
-        /// <param name="message">The error message</param>
-        /// <returns>A JsonResult with the supplied error message and status code</returns>
-        public static JsonResult JsonError(string message)
-        {
-            return JsonErrorWithStatus(message);
-        }
-
-        /// <summary>
-        /// Respond with a error in JSON fromat and the specified status code
-        /// </summary>
-        /// <param name="message">The error message to send</param>
-        /// <param name="statusCode">The HTTP status code to use in the response (defaults to 500)</param>
-        /// <returns>A JsonResult with the supplied error message and status code</returns>
-        public static JsonResult JsonErrorWithStatus(string message, int statusCode = StatusCodes.Status500InternalServerError, string? details = null)
-        {
-            return new JsonResult(new { message, details })
-            {
-                StatusCode = statusCode
-            };
         }
 
         /// <summary>
