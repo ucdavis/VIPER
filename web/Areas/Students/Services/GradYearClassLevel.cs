@@ -81,46 +81,6 @@ namespace Viper.Areas.Students.Services
         }
 
         /// <summary>
-        /// Get the DVM class level (V1-V4) for the given grad year and the current term code
-        /// </summary>
-        /// <param name="gradYear"></param>
-        /// <param name="termCode"></param>
-        /// <returns></returns>
-        static public string GetDvmClassLevel(int gradYear, int termCode)
-        {
-            var classLevel = "";
-            int term = termCode % 100;
-            int currentYear = DateTime.Now.Year;
-
-            //Spring Semester - if they graduate this year, class level is V4, if they graduate next year, V3, etc.
-            //if they graduate before this year, return empty string
-            if (term == 2)
-            {
-                switch (gradYear - currentYear)
-                {
-                    case 0: classLevel = "V4"; break;
-                    case 1: classLevel = "V3"; break;
-                    case 2: classLevel = "V2"; break;
-                    case 3: classLevel = "V1"; break;
-                }
-            }
-            //Summer and Fall - if they graduate next year, V4, if they graduate two years from now, V3, etc.}
-            else
-            {
-                switch (gradYear - currentYear)
-                {
-
-                    case 1: classLevel = "V4"; break;
-                    case 2: classLevel = "V3"; break;
-                    case 3: classLevel = "V2"; break;
-                    case 4: classLevel = "V1"; break;
-                }
-            }
-
-            return classLevel;
-        }
-
-        /// <summary>
         /// Take V1, V2, V3, V4 and return 1, 2, 3, or 4. Any other input return null.
         /// </summary>
         /// <param name="classLevel"></param>
