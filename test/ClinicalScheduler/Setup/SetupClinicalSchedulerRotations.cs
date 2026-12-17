@@ -123,36 +123,11 @@ namespace Viper.test.ClinicalScheduler.Setup
         }
 
         /// <summary>
-        /// Gets test rotations as queryable for mocking
-        /// </summary>
-        public static IQueryable<Rotation> GetTestRotations()
-        {
-            return TestRotations.AsQueryable();
-        }
-
-        /// <summary>
-        /// Gets test week grad years as queryable for mocking
-        /// </summary>
-        public static IQueryable<WeekGradYear> GetTestWeekGradYears()
-        {
-            return TestWeekGradYears.AsQueryable();
-        }
-
-        /// <summary>
         /// Sets up the Rotations DbSet mock with test data
         /// </summary>
         public static void SetupRotationsTable(ClinicalSchedulerContext mockContext)
         {
             var mockDbSet = TestRotations.BuildMockDbSet();
-            mockContext.Rotations.Returns(mockDbSet);
-        }
-
-        /// <summary>
-        /// Sets up the Rotations DbSet mock with custom test data
-        /// </summary>
-        public static void SetupRotationsTable(ClinicalSchedulerContext mockContext, List<Rotation> customRotations)
-        {
-            var mockDbSet = customRotations.BuildMockDbSet();
             mockContext.Rotations.Returns(mockDbSet);
         }
 
@@ -163,20 +138,6 @@ namespace Viper.test.ClinicalScheduler.Setup
         {
             var mockDbSet = TestWeekGradYears.BuildMockDbSet();
             mockContext.WeekGradYears.Returns(mockDbSet);
-        }
-
-        /// <summary>
-        /// Creates a test rotation with specified ID
-        /// </summary>
-        public static Rotation CreateTestRotation(int rotId, int serviceId = 1, string name = "Test Rotation", string abbreviation = "TEST")
-        {
-            return new Rotation
-            {
-                RotId = rotId,
-                ServiceId = serviceId,
-                Name = name,
-                Abbreviation = abbreviation
-            };
         }
     }
 }

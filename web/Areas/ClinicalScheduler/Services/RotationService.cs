@@ -222,55 +222,5 @@ namespace Viper.Areas.ClinicalScheduler.Services
                 throw new InvalidOperationException($"Failed to retrieve service with ID {serviceId}", ex);
             }
         }
-
-        /// <summary>
-        /// Gets instructor schedules for a specific rotation
-        /// Useful for understanding rotation utilization
-        /// </summary>
-        /// <param name="rotationId">Rotation ID to get schedules for</param>
-        /// <param name="startDate">Optional start date filter</param>
-        /// <param name="endDate">Optional end date filter</param>
-        /// <param name="cancellationToken">Cancellation token</param>
-        /// <returns>List of instructor schedules for the rotation</returns>
-        public async Task<List<InstructorSchedule>> GetInstructorSchedulesByRotationAsync(int rotationId,
-            DateTime? startDate = null, DateTime? endDate = null, CancellationToken cancellationToken = default)
-        {
-            try
-            {
-                _logger.LogInformation("Getting instructor schedules for rotation ID: {RotationId} (DateRange: {StartDate} - {EndDate})",
-                    rotationId, startDate?.ToString("yyyy-MM-dd") ?? "any", endDate?.ToString("yyyy-MM-dd") ?? "any");
-
-                var query = _context.InstructorSchedules
-                    .AsNoTracking()
-                    .Include(i => i.Rotation)
-                    .Include(i => i.Week)
-                    .Where(i => i.RotationId == rotationId);
-
-                if (startDate.HasValue)
-                {
-                    query = query.Where(i => i.Week.DateStart >= startDate.Value);
-                }
-
-                if (endDate.HasValue)
-                {
-                    query = query.Where(i => i.Week.DateEnd <= endDate.Value);
-                }
-
-                var schedules = await query
-                    .OrderBy(i => i.Week.DateStart)
-                    .ThenBy(i => i.MothraId) // Order by MothraId instead of person name for now
-                    .ToListAsync(cancellationToken);
-
-                _logger.LogInformation("Retrieved {Count} instructor schedules for rotation ID: {RotationId}",
-                    schedules.Count, rotationId);
-
-                return schedules;
-            }
-            catch (Exception ex) when (ex is DbUpdateException or SqlException or InvalidOperationException)
-            {
-                _logger.LogError(ex, "Error retrieving instructor schedules for rotation ID: {RotationId}", rotationId);
-                throw new InvalidOperationException($"Failed to retrieve instructor schedules for rotation ID {rotationId}", ex);
-            }
-        }
     }
 }

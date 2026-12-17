@@ -55,44 +55,12 @@ namespace Viper.test.ClinicalScheduler.Setup
         };
 
         /// <summary>
-        /// Gets test people as queryable for mocking
-        /// </summary>
-        public static IQueryable<Person> GetTestPeople()
-        {
-            return TestPeople.AsQueryable();
-        }
-
-        /// <summary>
         /// Sets up the Persons DbSet mock with test data
         /// </summary>
         public static void SetupPersonsTable(ClinicalSchedulerContext mockContext)
         {
             var mockDbSet = TestPeople.BuildMockDbSet();
             mockContext.Persons.Returns(mockDbSet);
-        }
-
-        /// <summary>
-        /// Sets up the Persons DbSet mock with custom test data
-        /// </summary>
-        public static void SetupPersonsTable(ClinicalSchedulerContext mockContext, List<Person> customPeople)
-        {
-            var mockDbSet = customPeople.BuildMockDbSet();
-            mockContext.Persons.Returns(mockDbSet);
-        }
-
-        /// <summary>
-        /// Creates a test person with specified MothraId
-        /// </summary>
-        public static Person CreateTestPerson(string mothraId, string firstName = "Test", string lastName = "User")
-        {
-            return new Person
-            {
-                IdsMothraId = mothraId,
-                PersonDisplayFirstName = firstName,
-                PersonDisplayLastName = lastName,
-                PersonDisplayFullName = $"{lastName}, {firstName}",
-                IdsMailId = $"{mothraId}@example.com"
-            };
         }
     }
 }

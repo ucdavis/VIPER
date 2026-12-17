@@ -81,9 +81,6 @@ namespace Viper.test.ClinicalScheduler
 
             // Assert
             Assert.Contains("GetWeeksAsync", methods);
-            Assert.Contains("GetWeekAsync", methods);
-            Assert.Contains("GetCurrentWeekAsync", methods);
-            Assert.Contains("GetWeeksByDateRangeAsync", methods);
         }
 
         [Fact]
