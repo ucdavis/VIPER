@@ -224,7 +224,7 @@ jobs:
         with:
           report: inspect-no-tests-base
           code-paths: web
-          args: --without-tests --commit=${{ steps.base.outputs.commit }}
+          args: --without-tests
           commit: ${{ steps.base.outputs.commit }}
 
       - name: Compare unused code with main

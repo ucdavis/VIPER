@@ -15,8 +15,8 @@ inputs:
     description: Extra arguments for scripts/audit-resharper.js.
     default: ""
   commit:
-    description: The commit whose code is scanned.
-    default: HEAD
+    description: Scan this commit instead of the checkout.
+    default: ""
 
 runs:
   using: composite
@@ -25,12 +25,14 @@ runs:
       shell: bash
       env:
         CODE_PATHS: ${{ inputs.code-paths }}
+        SCAN_ARGS: ${{ inputs.args }}
         COMMIT: ${{ inputs.commit }}
       run: |
         # Severities and tools always come from this checkout, even for another commit
         {
-          git ls-tree "$COMMIT" $CODE_PATHS Viper.sln Directory.Build.props .editorconfig .globalconfig
-          git ls-tree HEAD Viper.sln.DotSettings global.json .config scripts/audit-resharper.js scripts/lib/run-or-exit.js
+          echo "$SCAN_ARGS"
+          git ls-tree "${COMMIT:-HEAD}" $CODE_PATHS Viper.sln Directory.Build.props .editorconfig .globalconfig
+          git ls-tree HEAD Viper.sln.DotSettings global.json .config scripts/audit-resharper.js scripts/lib/run-or-exit.js .github/actions/resharper-scan
         } > "$RUNNER_TEMP/scan-inputs"
         cat "$RUNNER_TEMP/scan-inputs"
         echo "hash=$(sha256sum < "$RUNNER_TEMP/scan-inputs" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
@@ -50,10 +52,11 @@ runs:
       shell: bash
       env:
         SCAN_ARGS: ${{ inputs.args }}
+        COMMIT: ${{ inputs.commit }}
       run: |
         dotnet tool restore
         dotnet restore Viper.sln
-        node scripts/audit-resharper.js --format=sarif $SCAN_ARGS
+        node scripts/audit-resharper.js --format=sarif $SCAN_ARGS ${COMMIT:+"--commit=$COMMIT"}
 
     - if: steps.cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
