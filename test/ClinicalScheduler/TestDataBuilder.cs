@@ -70,26 +70,6 @@ namespace Viper.test.ClinicalScheduler
                 (ClinicalSchedulerTestBase.InternalMedicineServiceId, false),
                 (ClinicalSchedulerTestBase.EmergencyMedicineServiceId, false)
             );
-
-            /// <summary>
-            /// User has manage permission - can edit all services
-            /// </summary>
-            public static Dictionary<int, bool> ManagePermission => CreateServicePermissions(
-                (ClinicalSchedulerTestBase.CardiologyServiceId, true),
-                (ClinicalSchedulerTestBase.SurgeryServiceId, true),
-                (ClinicalSchedulerTestBase.InternalMedicineServiceId, true),
-                (ClinicalSchedulerTestBase.EmergencyMedicineServiceId, true)
-            );
-
-            /// <summary>
-            /// User has no permissions for any service
-            /// </summary>
-            public static Dictionary<int, bool> NoPermissions => CreateServicePermissions(
-                (ClinicalSchedulerTestBase.CardiologyServiceId, false),
-                (ClinicalSchedulerTestBase.SurgeryServiceId, false),
-                (ClinicalSchedulerTestBase.InternalMedicineServiceId, false),
-                (ClinicalSchedulerTestBase.EmergencyMedicineServiceId, false)
-            );
         }
 
         /// <summary>
@@ -357,53 +337,6 @@ namespace Viper.test.ClinicalScheduler
                     }
                 };
                 aaudContext.AaudUsers.AddRange(aaudUsers);
-            }
-
-            /// <summary>
-            /// Creates a complete schedule setup scenario with weeks, rotations, and schedules
-            /// </summary>
-            /// <param name="context">The Clinical Scheduler context to seed</param>
-            /// <param name="baseYear">Base year for test data. If not provided, uses current year for convenience.</param>
-            public static void CreateCompleteScheduleScenario(ClinicalSchedulerContext context, int? baseYear = null)
-            {
-                var currentYear = baseYear ?? DateTime.Now.Year;
-
-                // Create weeks and grad years
-                var weeks = new[]
-                {
-                    CreateWeek(10, new DateTime(currentYear, 1, 1, 0, 0, 0, DateTimeKind.Local)),
-                    CreateWeek(11, new DateTime(currentYear, 1, 8, 0, 0, 0, DateTimeKind.Local))
-                };
-                context.Weeks.AddRange(weeks);
-
-                var weekGradYears = new[]
-                {
-                    CreateWeekGradYear(10, currentYear + 3),
-                    CreateWeekGradYear(11, currentYear + 3)
-                };
-                context.WeekGradYears.AddRange(weekGradYears);
-
-                // Create instructor schedules
-                var instructorSchedules = new[]
-                {
-                    new InstructorSchedule
-                    {
-                        InstructorScheduleId = 100,
-                        MothraId = "12345",
-                        RotationId = ClinicalSchedulerTestBase.CardiologyRotationId,
-                        WeekId = 10,
-                        Evaluator = false
-                    },
-                    new InstructorSchedule
-                    {
-                        InstructorScheduleId = 101,
-                        MothraId = "67890",
-                        RotationId = ClinicalSchedulerTestBase.SurgeryRotationId,
-                        WeekId = 11,
-                        Evaluator = true
-                    }
-                };
-                context.InstructorSchedules.AddRange(instructorSchedules);
             }
         }
     }
