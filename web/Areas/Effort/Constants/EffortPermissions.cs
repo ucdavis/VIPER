@@ -70,11 +70,6 @@ public static class EffortPermissions
     public const string EditWhenClosed = "SVMSecure.Effort.EditWhenClosed";
 
     /// <summary>
-    /// Able to initiate a harvest for a single course.
-    /// </summary>
-    public const string HarvestCourse = "SVMSecure.Effort.HarvestCourse";
-
-    /// <summary>
     /// Able to initiate a full term harvest.
     /// </summary>
     public const string HarvestTerm = "SVMSecure.Effort.HarvestTerm";
@@ -93,11 +88,6 @@ public static class EffortPermissions
     /// Create relationships for cross-listed and sectioned courses.
     /// </summary>
     public const string LinkCourses = "SVMSecure.Effort.LinkCourses";
-
-    /// <summary>
-    /// Ability to assign which units people have access to.
-    /// </summary>
-    public const string ManageAccess = "SVMSecure.Effort.ManageAccess";
 
     /// <summary>
     /// Manage R course enrollment.

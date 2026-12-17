@@ -395,16 +395,6 @@ public abstract class HarvestPhaseBase : IHarvestPhase
     #region Key Building Helpers
 
     /// <summary>
-    /// Builds a unique key for a course preview, used for deduplication and tracking.
-    /// </summary>
-    protected static string BuildCourseKey(HarvestCoursePreview course)
-    {
-        return string.IsNullOrWhiteSpace(course.Crn)
-            ? $"{course.SubjCode}-{course.CrseNumb}-{course.SeqNumb}-{course.Units}"
-            : $"CRN:{course.Crn}-{course.Units}";
-    }
-
-    /// <summary>
     /// Builds a course lookup key for the CourseIdLookup dictionary. Units are
     /// part of the key so variable-unit CRNs can map each unit variant to its
     /// own CourseId.
@@ -478,18 +468,6 @@ public abstract class HarvestPhaseBase : IHarvestPhase
 
         var trimmed = deptCode.Trim();
         return lookup.TryGetValue(trimmed, out var simpleName) ? simpleName : null;
-    }
-
-    /// <summary>
-    /// Resolve the effort department for an instructor using the instructor service.
-    /// </summary>
-    protected static async Task<string> ResolveDepartmentAsync(
-        int personId,
-        HarvestContext ctx,
-        CancellationToken ct)
-    {
-        var dept = await ctx.InstructorService.ResolveInstructorDepartmentAsync(personId, ctx.TermCode, ct);
-        return dept ?? "UNK";
     }
 
     #endregion

@@ -59,13 +59,6 @@ public class EffortAuditService : IEffortAuditService
             SerializeChanges(oldValues, newValues), ct);
     }
 
-    public async Task LogCourseChangeAsync(int courseId, int termCode, string action,
-        object? oldValues, object? newValues, CancellationToken ct = default)
-    {
-        await CreateAuditEntryAsync(EffortAuditTables.Courses, courseId, termCode, action,
-            SerializeChanges(oldValues, newValues), ct);
-    }
-
     public async Task LogTermChangeAsync(int termCode, string action,
         object? oldValues, object? newValues, CancellationToken ct = default)
     {
