@@ -35,11 +35,6 @@ public interface IEffortPermissionService
     Task<bool> CanEditDepartmentAsync(string departmentCode, CancellationToken ct = default);
 
     /// <summary>
-    /// Check if current user can verify/approve effort for a specific department.
-    /// </summary>
-    Task<bool> CanVerifyDepartmentAsync(string departmentCode, CancellationToken ct = default);
-
-    /// <summary>
     /// Get list of department codes the current user is authorized to access.
     /// Returns empty list for full-access users (meaning all departments).
     /// </summary>
@@ -69,12 +64,6 @@ public interface IEffortPermissionService
     bool IsCurrentUser(int personId);
 
     /// <summary>
-    /// Check if current user has any view-level access permission
-    /// (ViewAllDepartments, ViewDept, or VerifyEffort).
-    /// </summary>
-    Task<bool> HasAnyViewAccessAsync(CancellationToken ct = default);
-
-    /// <summary>
     /// Get the current user's email address (mailId@ucdavis.edu).
     /// Returns null if not authenticated or no email address found.
     /// </summary>
@@ -101,20 +90,7 @@ public interface IEffortPermissionService
     Task<bool> IsTermEditableAsync(int termCode, CancellationToken ct = default);
 
     /// <summary>
-    /// Check if the current user can edit their OWN effort only.
-    /// This is a SELF-EDIT check - requires VerifyEffort permission AND being the record owner.
-    /// </summary>
-    Task<bool> CanEditOwnEffortAsync(int personId, int termCode, CancellationToken ct = default);
-
-    /// <summary>
     /// Check if the current user has a specific RAPS permission.
     /// </summary>
     Task<bool> HasPermissionAsync(string permission, CancellationToken ct = default);
-
-    /// <summary>
-    /// Get the current user's department code for audit filtering.
-    /// Users with ViewDeptAudit can only see audit entries for their own department.
-    /// Returns the EffortDept from the most recent term record for the current user.
-    /// </summary>
-    Task<string?> GetUserDepartmentAsync(CancellationToken ct = default);
 }
