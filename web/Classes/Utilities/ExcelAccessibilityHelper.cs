@@ -15,8 +15,6 @@ namespace Viper.Classes.Utilities;
 public static partial class ExcelAccessibilityHelper
 {
     public const string DefaultAuthor = "UC Davis School of Veterinary Medicine";
-    public const string DefaultLanguage = "en-US";
-
     [GeneratedRegex(@"[^A-Za-z0-9_]")]
     private static partial Regex InvalidTableNameCharsRegex();
 
