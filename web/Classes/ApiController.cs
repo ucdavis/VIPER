@@ -1,6 +1,4 @@
-using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
 using Viper.Classes.Utilities;
 using Viper.Models;
@@ -16,28 +14,6 @@ namespace Viper.Classes
     [ApiSessionUpdateFilter]
     public class ApiController : ControllerBase
     {
-        public static IOrderedQueryable<T> Sort<T>(IQueryable<T> query, string sortOrder)
-        {
-            bool sortDescending = false;
-            if (sortOrder.EndsWith("desc"))
-            {
-                sortDescending = true;
-                sortOrder = sortOrder[..^4].Trim();
-            }
-            return sortDescending
-                ? query.OrderByDescending(q => !Equals(q, default(T)) ? EF.Property<object>(q!, sortOrder) : null)
-                : query.OrderBy(q => !Equals(q, default(T)) ? EF.Property<object>(q!, sortOrder) : null);
-        }
-
-        public static IOrderedQueryable<T> Sort<T>(IQueryable<T> query, string sortColumn, bool descending)
-        {
-            TextInfo textInfo = new CultureInfo("en-US", false).TextInfo;
-            sortColumn = textInfo.ToTitleCase(sortColumn);
-            return descending
-                ? query.OrderByDescending(q => !Equals(q, default(T)) ? EF.Property<object>(q!, sortColumn) : null)
-                : query.OrderBy(q => !Equals(q, default(T)) ? EF.Property<object>(q!, sortColumn) : null);
-        }
-
         public static IQueryable<T> GetPage<T>(IQueryable<T> query, ApiPagination? pagination)
         {
             if (pagination != null && pagination.PerPage > 0)

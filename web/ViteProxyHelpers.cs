@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.StaticFiles;
 
 namespace Web;
 
@@ -330,104 +329,5 @@ internal static class ViteProxyHelpers
             // through to the static-file branch, which would both log the wrong cause and
             // write to a response that has already started.
         }
-    }
-
-    /// <summary>
-    /// Handles proxy errors with fallback to static files
-    /// </summary>
-    public static async Task HandleProxyError(HttpContext context, Exception ex, ILogger logger, string[] vueAppNames)
-    {
-        // Log the proxy failure with structured logging
-        var targetUrl = BuildViteUrl(context.Request.Path, context.Request.QueryString, vueAppNames);
-        var safeMethod = WebUtility.HtmlEncode(context.Request.Method);
-        var safeRequestPath = WebUtility.HtmlEncode((context.Request.Path + context.Request.QueryString));
-        var safeTargetUrl = WebUtility.HtmlEncode(targetUrl);
-        logger.LogWarning(ex, "Vite proxy failed for {Method} {RequestPath} -> {TargetUrl}",
-            safeMethod,
-            safeRequestPath,
-            safeTargetUrl);
-
-        if (!context.Response.HasStarted)
-        {
-            // If Vite server is not running, try to serve static files as fallback
-            try
-            {
-                // Determine the static file path
-                string? staticPath = null;
-                if (context.Request.Path.StartsWithSegments("/vue") || context.Request.Path.StartsWithSegments("/2/vue"))
-                {
-                    staticPath = context.Request.Path.Value?.Replace("/2/vue", "/vue") ?? "/vue";
-                }
-                else
-                {
-                    // Check if it's a Vue app route that should map to index.html
-                    var pathValue = context.Request.Path.Value;
-                    foreach (var appName in vueAppNames)
-                    {
-                        if (string.Equals(pathValue, $"/{appName}", StringComparison.OrdinalIgnoreCase) ||
-                            pathValue?.StartsWith($"/{appName}/", StringComparison.OrdinalIgnoreCase) == true)
-                        {
-                            staticPath = $"/vue/src/{appName}/index.html";
-                            break;
-                        }
-                    }
-
-                    // If no app match, map as asset file
-                    if (staticPath == null)
-                    {
-                        staticPath = "/vue/src" + context.Request.Path;
-                    }
-                }
-
-                var physicalPath = Path.Join(context.RequestServices.GetRequiredService<IWebHostEnvironment>().WebRootPath,
-                    staticPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
-
-                // Prevent directory traversal: resolved path must sit inside WebRootPath. The trailing separator
-                // makes StartsWith respect the boundary so a sibling like "wwwroot-secret" can't match "wwwroot".
-                var webRoot = context.RequestServices.GetRequiredService<IWebHostEnvironment>().WebRootPath;
-                var resolvedPhysical = Path.GetFullPath(physicalPath);
-                var resolvedWebRoot = Path.GetFullPath(webRoot);
-                if (!Path.EndsInDirectorySeparator(resolvedWebRoot))
-                {
-                    resolvedWebRoot += Path.DirectorySeparatorChar;
-                }
-
-                if (!resolvedPhysical.StartsWith(resolvedWebRoot, StringComparison.OrdinalIgnoreCase))
-                {
-                    // Do not serve files outside the web root
-                    logger.LogWarning("Attempt to access file outside web root: {Path}", resolvedPhysical);
-                }
-                else if (File.Exists(resolvedPhysical))
-                {
-                    var contentType = GetContentType(Path.GetExtension(resolvedPhysical));
-                    // Set content type if not already started
-                    context.Response.ContentType = contentType ?? "application/octet-stream";
-                    await context.Response.SendFileAsync(resolvedPhysical, context.RequestAborted);
-                    return;
-                }
-            }
-            catch (Exception fileEx) when (fileEx is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException)
-            {
-                var safePath = context.Request.Path.ToString().Replace("\r", "").Replace("\n", "");
-                logger.LogWarning(fileEx, "Failed to serve static file fallback for {Path}", safePath);
-            }
-
-            context.Response.StatusCode = 502;
-            await context.Response.WriteAsync("Vite dev server not running. Please start the frontend development server or build static files as appropriate.", context.RequestAborted);
-        }
-    }
-
-    /// <summary>
-    /// Gets the appropriate content type for a file extension using ASP.NET
-    /// Core's FileExtensionContentTypeProvider
-    /// </summary>
-    public static string GetContentType(string extension)
-    {
-        var provider = new FileExtensionContentTypeProvider();
-        if (provider.TryGetContentType("file" + extension, out var contentType))
-        {
-            return contentType;
-        }
-        return "application/octet-stream";
     }
 }

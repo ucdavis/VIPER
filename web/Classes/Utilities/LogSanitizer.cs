@@ -35,16 +35,6 @@ public static class LogSanitizer
     }
 
     /// <summary>
-    /// Sanitizes multiple alphanumeric identifiers for safe logging.
-    /// </summary>
-    /// <param name="values">The values to sanitize.</param>
-    /// <returns>An array of sanitized strings.</returns>
-    public static string?[] SanitizeId(params string?[] values)
-    {
-        return [.. values.Select(SanitizeId)];
-    }
-
-    /// <summary>
     /// Sanitizes and validates a graduation year for safe logging.
     /// Ensures the year is a valid 4-digit year within acceptable range (2009 to current year + 5).
     /// Returns a sanitized representation suitable for logging that indicates invalid years.
