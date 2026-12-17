@@ -112,12 +112,6 @@ public class EffortPermissionService : IEffortPermissionService
     }
 
     /// <inheritdoc />
-    public Task<bool> CanVerifyDepartmentAsync(string departmentCode, CancellationToken ct = default)
-    {
-        return CanViewDepartmentAsync(departmentCode, ct);
-    }
-
-    /// <inheritdoc />
     public async Task<List<string>> GetAuthorizedDepartmentsAsync(CancellationToken ct = default)
     {
         if (await HasFullAccessAsync(ct))
@@ -240,22 +234,6 @@ public class EffortPermissionService : IEffortPermissionService
     }
 
     /// <inheritdoc />
-    public Task<bool> HasAnyViewAccessAsync(CancellationToken ct = default)
-    {
-        var user = _userHelper.GetCurrentUser();
-        if (user == null)
-        {
-            return Task.FromResult(false);
-        }
-
-        var hasFullAccess = _userHelper.HasPermission(_rapsContext, user, EffortPermissions.ViewAllDepartments);
-        var hasDeptAccess = _userHelper.HasPermission(_rapsContext, user, EffortPermissions.ViewDept);
-        var hasSelfService = _userHelper.HasPermission(_rapsContext, user, EffortPermissions.VerifyEffort);
-
-        return Task.FromResult(hasFullAccess || hasDeptAccess || hasSelfService);
-    }
-
-    /// <inheritdoc />
     public string? GetCurrentUserEmail()
     {
         var user = _userHelper.GetCurrentUser();
@@ -354,30 +332,6 @@ public class EffortPermissionService : IEffortPermissionService
     }
 
     /// <inheritdoc />
-    public async Task<bool> CanEditOwnEffortAsync(int personId, int termCode, CancellationToken ct = default)
-    {
-        // Check if user has self-service access (VerifyEffort permission)
-        if (!await HasSelfServiceAccessAsync(ct))
-        {
-            return false;
-        }
-
-        // Check if the user is editing their own record
-        if (!IsCurrentUser(personId))
-        {
-            return false;
-        }
-
-        // Check if the term is editable
-        if (!await IsTermEditableAsync(termCode, ct))
-        {
-            return false;
-        }
-
-        return true;
-    }
-
-    /// <inheritdoc />
     public Task<bool> HasPermissionAsync(string permission, CancellationToken ct = default)
     {
         var user = _userHelper.GetCurrentUser();
@@ -388,24 +342,5 @@ public class EffortPermissionService : IEffortPermissionService
 
         var hasPermission = _userHelper.HasPermission(_rapsContext, user, permission);
         return Task.FromResult(hasPermission);
-    }
-
-    /// <inheritdoc />
-    public async Task<string?> GetUserDepartmentAsync(CancellationToken ct = default)
-    {
-        var personId = GetCurrentPersonId();
-        if (personId == 0)
-        {
-            return null;
-        }
-
-        // Get from EffortPerson for the current/most recent term
-        var person = await _context.Persons
-            .AsNoTracking()
-            .Where(p => p.PersonId == personId)
-            .OrderByDescending(p => p.TermCode)
-            .FirstOrDefaultAsync(ct);
-
-        return person?.EffortDept;
     }
 }

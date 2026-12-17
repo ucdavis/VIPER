@@ -17,9 +17,6 @@ public interface IEffortAuditService
     Task LogPersonChangeAsync(int personId, int termCode, string action,
         object? oldValues, object? newValues, CancellationToken ct = default);
 
-    Task LogCourseChangeAsync(int courseId, int termCode, string action,
-        object? oldValues, object? newValues, CancellationToken ct = default);
-
     Task LogTermChangeAsync(int termCode, string action,
         object? oldValues, object? newValues, CancellationToken ct = default);
 
