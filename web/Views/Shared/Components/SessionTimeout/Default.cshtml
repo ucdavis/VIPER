@@ -97,6 +97,7 @@
                     .then(r => {
                         this.sessionPollId++
                         clearTimeout(this.sessionTimeoutCheckEventId)
+                        this.sessionDeadline = Date.now() + r.secondsUntilTimeout * 1000
                         this.sessionExpireTime = this.formatTime(r.sessionTimeoutDateTime)
                         // A poll that landed mid-renewal may have marked it expired; the renewal wins.
                         this.sessionExpired = false
