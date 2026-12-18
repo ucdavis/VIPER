@@ -4,6 +4,7 @@ import { createPinia } from "pinia"
 import type { Router } from "vue-router"
 import { initializeQuasar } from "@/composables/QuasarConfig"
 import { applicationBase } from "./application-base"
+import { installClientErrorReporting } from "./client-error-reporting"
 import { reloadOnStaleChunk } from "./reload-on-stale-chunk"
 
 /* oxlint-disable import/no-unassigned-import -- CSS imports for side effects */
@@ -36,6 +37,8 @@ export function bootstrapSpa({ areaPath, appComponent, router, provides }: Boots
     }
 
     app.use(pinia)
+    // After Pinia: reporting goes through useFetch, which reads the user store.
+    installClientErrorReporting(app)
     app.use(router)
     initializeQuasar(app)
     app.mount("#myApp")

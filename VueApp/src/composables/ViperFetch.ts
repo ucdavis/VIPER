@@ -120,6 +120,8 @@ async function handleViperFetchError(response: any) {
 }
 
 async function fetchWrapper(url: string, options: any = {}) {
+    // Silent: report failures only in the returned result, never in the global error UI.
+    const silent = options.silent === true
     if (options.headers === undefined) {
         options.headers = {}
     }
@@ -136,7 +138,11 @@ async function fetchWrapper(url: string, options: any = {}) {
         .then((r) => {
             let intialResult = r
             if (r.success !== undefined) {
-                if (!r.success || r.result === undefined) {
+                if (silent) {
+                    if (!r.success) {
+                        errors = [r.errorMessage || "Request failed"]
+                    }
+                } else if (!r.success || r.result === undefined) {
                     errorHandler.handleError(r)
                 }
                 intialResult = r.result
@@ -155,9 +161,13 @@ async function fetchWrapper(url: string, options: any = {}) {
                 errors = validationErrors.length > 0 ? validationErrors : [error.message]
                 httpStatus = error.status ?? null
             } else if (error instanceof AuthError) {
-                errorHandler.handleAuthError(error?.message, error.status)
+                if (!silent) {
+                    errorHandler.handleAuthError(error?.message, error.status)
+                }
                 errors = [error?.message || "Authentication error"]
                 httpStatus = error.status ?? null
+            } else if (silent) {
+                errors = [String(error)]
             } else {
                 // String() matches what handleError's join() did with a non-string value.
                 errorHandler.handleError(String(error))
