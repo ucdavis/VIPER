@@ -12,6 +12,10 @@ namespace Viper.test.Effort;
 
 public sealed class EffortAuditServiceTests : IDisposable
 {
+    private const int PersonId = 100;
+    private const int OlderTerm = 202603;
+    private const int LatestTerm = 202610;
+
     private readonly EffortDbContext _context;
     private readonly EffortAuditService _service;
 
@@ -102,5 +106,31 @@ public sealed class EffortAuditServiceTests : IDisposable
 
         Assert.Equal("38591", row.Crn);
         Assert.Equal("NPB 123", row.CourseCode);
+    }
+
+    [Theory]
+    [InlineData(OlderTerm, OlderTerm)]
+    [InlineData(null, LatestTerm)]
+    public async Task GetAuditEntriesAsync_PersonEntry_ShowsOwnTermOrLatestWhenMissing(int? auditTerm, int expectedTerm)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _context.Persons.AddRange(
+            new EffortPerson { PersonId = PersonId, TermCode = OlderTerm, FirstName = "Pat", LastName = "Doe" },
+            new EffortPerson { PersonId = PersonId, TermCode = LatestTerm, FirstName = "Pat", LastName = "Doe" });
+        _context.Audits.Add(new Audit
+        {
+            TableName = EffortAuditTables.Persons,
+            RecordId = PersonId,
+            TermCode = auditTerm,
+            Action = EffortAuditActions.VerifyEmail,
+            ChangedDate = DateTime.Now
+        });
+        await _context.SaveChangesAsync(ct);
+
+        var rows = await _service.GetAuditEntriesAsync(new EffortAuditFilter(), 1, 25, null, true, ct);
+
+        var row = Assert.Single(rows);
+        Assert.Equal(expectedTerm, row.TermCode);
+        Assert.Equal("Doe, Pat", row.InstructorName);
     }
 }
