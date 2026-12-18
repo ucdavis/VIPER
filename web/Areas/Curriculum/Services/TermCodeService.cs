@@ -7,12 +7,10 @@ namespace Viper.Areas.Curriculum.Services
     public class TermCodeService
     {
         private readonly VIPERContext _context;
-        private readonly CoursesContext? _coursesContext;
 
-        public TermCodeService(VIPERContext context, CoursesContext? coursesContext = null)
+        public TermCodeService(VIPERContext context)
         {
             _context = context;
-            _coursesContext = coursesContext;
         }
 
         static public string GetTermCodeDescription(int termCode)
@@ -87,43 +85,6 @@ namespace Viper.Areas.Curriculum.Services
             }
 
             return classYears;
-        }
-
-        /// <summary>
-        /// Gets the term range for course queries spanning the current academic year.
-        /// Determines the academic year by querying courses.dbo.terminfo for the current_term flag,
-        /// which is manually set when ready to transition to the next term (e.g., Fall extends into January).
-        /// Returns the earliest and latest term codes for that academic year.
-        /// </summary>
-        /// <returns>Tuple of (StartTerm, EndTerm) in YYYYMM format</returns>
-        /// <exception cref="InvalidOperationException">Thrown when CoursesContext is not provided or when no current term is set in the database</exception>
-        public async Task<(string StartTerm, string EndTerm)> GetAcademicYearTermRangeAsync()
-        {
-            if (_coursesContext == null)
-            {
-                throw new InvalidOperationException("CoursesContext is required for GetAcademicYearTermRangeAsync. Please provide CoursesContext in the constructor.");
-            }
-
-            // Get the current term's academic year from courses.dbo.terminfo where current_term = true
-            var currentTerm = await _coursesContext.Terminfos
-                .Where(t => t.TermCollCode == "VM" && t.TermCurrentTerm)
-                .Select(t => new { t.TermAcademicYear })
-                .FirstOrDefaultAsync()
-                ?? throw new InvalidOperationException("No current term is set in courses.dbo.terminfo. Please ensure term_current_term is set to true for the active term.");
-
-            // Get all terms for the same academic year, sorted by term code
-            var academicYearTerms = await _coursesContext.Terminfos
-                .Where(t => t.TermCollCode == "VM" && t.TermAcademicYear == currentTerm.TermAcademicYear)
-                .OrderBy(t => t.TermCode)
-                .Select(t => t.TermCode)
-                .ToListAsync();
-
-            if (academicYearTerms.Count == 0)
-            {
-                throw new InvalidOperationException($"No terms found for academic year {currentTerm.TermAcademicYear} in courses.dbo.terminfo.");
-            }
-
-            return (academicYearTerms[0], academicYearTerms[^1]);
         }
     }
 }

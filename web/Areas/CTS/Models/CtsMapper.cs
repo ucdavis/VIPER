@@ -59,9 +59,6 @@ public static partial class CtsMapper
     // Reverse: BundleDto → Bundle
     public static partial Bundle ToBundle(BundleDto source);
 
-    // ── BundleRole → BundleRoleDto ──────────────────────────────────────────
-    public static partial BundleRoleDto ToBundleRoleDto(BundleRole source);
-
     // ── Competency → CompetencyHierarchyDto ─────────────────────────────────
     // DomainName/DomainOrder auto-flatten via Domain navigation
     public static partial CompetencyHierarchyDto ToCompetencyHierarchyDto(Competency source);
@@ -76,17 +73,8 @@ public static partial class CtsMapper
     public static List<RoleDto> ToRoleDtos(IEnumerable<Role> sources)
         => sources.Select(ToRoleDto).ToList();
 
-    // ── Service → ServiceDto ────────────────────────────────────────────────
-    public static partial ServiceDto ToServiceDto(Service source);
-
-    public static List<ServiceDto> ToServiceDtos(IEnumerable<Service> sources)
-        => sources.Select(ToServiceDto).ToList();
-
     // ── Level → LevelDto ────────────────────────────────────────────────────
     public static partial LevelDto ToLevelDto(Level source);
-
-    public static List<LevelDto> ToLevelDtos(IEnumerable<Level> sources)
-        => sources.Select(ToLevelDto).ToList();
 
     // ── Bundle → MilestoneDto ───────────────────────────────────────────────
     // Fully custom: MilestoneId from BundleId, competency from first BundleCompetency

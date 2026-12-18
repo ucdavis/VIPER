@@ -36,35 +36,6 @@ namespace Viper.Classes.Utilities
         /*
          * IAM Ids
          */
-        /// <summary>
-        /// Get Ids from IAM
-        /// </summary>
-        public async Task<Response<Ids>> GetIamIds(string iamId)
-        {
-            return await Send<Ids>("iam/people/ids/search", new NameValueCollection { { "iamId", iamId } });
-        }
-
-        /// <summary>
-        /// Get kerberos for a single user
-        /// </summary>
-        public async Task<Response<Kerberos>> GetKerberos(string iamId)
-        {
-            return await Send<Kerberos>("iam/people/prikerbacct/" + iamId);
-        }
-
-        /// <summary>
-        /// Get kerberos info for one or more iam ids
-        /// </summary>
-        public async Task<Response<Kerberos>> GetKerberos(List<string> iamIds)
-        {
-            var callList = new List<Tuple<string, NameValueCollection?>>();
-            foreach (var iamId in iamIds)
-            {
-                callList.Add(new Tuple<string, NameValueCollection?>("iam/people/prikerbacct/" + iamId, null));
-            }
-            return await SendMultiple<Kerberos>(callList, true);
-        }
-
         /*
          * Get People / contact info
          */
@@ -116,21 +87,6 @@ namespace Viper.Classes.Utilities
         }
 
         /// <summary>
-        /// Given a name, search for people with either first or last matching the name
-        /// </summary>
-        public async Task<Response<CorePerson>> SearchForPersonByName(string name)
-        {
-            var callList = new List<Tuple<string, NameValueCollection?>>
-            {
-                new("iam/people/search", new NameValueCollection { { "dFirstName", name } }),
-                new("iam/people/search", new NameValueCollection { { "dLastName", name } }),
-                new("iam/people/search", new NameValueCollection { { "oFirstName", name } }),
-                new("iam/people/search", new NameValueCollection { { "oLastName", name } })
-            };
-            return await SendMultiple<CorePerson>(callList, true);
-        }
-
-        /// <summary>
         /// Get contact info by email address
         /// </summary>
         public async Task<Response<ContactInfo>> GetContactInfoByEmail(string email)
@@ -140,27 +96,6 @@ namespace Viper.Classes.Utilities
                 email += "@ucdavis.edu";
             }
             return await Send<ContactInfo>("iam/people/contactinfo/search", new NameValueCollection { { "email", email } });
-        }
-
-        /// <summary>
-        /// Get contact info by iam id
-        /// </summary>
-        public async Task<Response<ContactInfo>> GetContactInfo(string iamId)
-        {
-            return await Send<ContactInfo>("iam/people/contactinfo/" + iamId);
-        }
-
-        /// <summary>
-        /// Get contact info by iam id list
-        /// </summary>
-        public async Task<Response<ContactInfo>> GetContactInfo(List<string> iamIds)
-        {
-            var callList = new List<Tuple<string, NameValueCollection?>>();
-            foreach (var iamId in iamIds)
-            {
-                callList.Add(new Tuple<string, NameValueCollection?>("iam/people/contactinfo/" + iamId, null));
-            }
-            return await SendMultiple<ContactInfo>(callList);
         }
 
         /*
@@ -175,87 +110,11 @@ namespace Viper.Classes.Utilities
         }
 
         /// <summary>
-        /// Get all employee associations for a department
-        /// </summary>
-        public async Task<Response<EmployeeAssociation>> GetEmployeeAssociationsByDept(string deptCode)
-        {
-            return await Send<EmployeeAssociation>("iam/associations/pps/search", new NameValueCollection { { "apptDeptCode", deptCode } });
-        }
-
-        /// <summary>
-        /// Get employee associations for multiple dept codes
-        /// </summary>
-        public async Task<Response<EmployeeAssociation>> GetEmployeeAssociationsByDept(List<string> deptCodes)
-        {
-            var callList = new List<Tuple<string, NameValueCollection?>>();
-            foreach (var deptCode in deptCodes)
-            {
-                callList.Add(new Tuple<string, NameValueCollection?>("iam/associations/pps/search", new NameValueCollection { { "apptDeptCode", deptCode } }));
-            }
-            return await SendMultiple<EmployeeAssociation>(callList);
-        }
-
-        /// <summary>
         /// Get SIS associations by iamid
         /// </summary>
         public async Task<Response<SisAssociation>> GetSisAssociations(string iamId)
         {
             return await Send<SisAssociation>("iam/associations/sis/" + iamId);
-        }
-
-        /// <summary>
-        /// Search SIS associations by level, class, college, major
-        /// </summary>
-        public async Task<Response<SisAssociation>> SearchSisAssociations(string? levelCode = null, string? levelName = null, string? classCode = null,
-            string? className = null, string? collegeCode = null, string? collegeName = null,
-            string? assocRank = null, string? majorCode = null, string? majorName = null)
-        {
-            var requestParams = new NameValueCollection();
-            if (!string.IsNullOrEmpty(levelCode))
-            {
-                requestParams.Add("levelCode", levelCode);
-            }
-            if (!string.IsNullOrEmpty(levelName))
-            {
-                requestParams.Add("levelName", levelName);
-            }
-            if (!string.IsNullOrEmpty(classCode))
-            {
-                requestParams.Add("classCode", classCode);
-            }
-            if (!string.IsNullOrEmpty(className))
-            {
-                requestParams.Add("className", className);
-            }
-            if (!string.IsNullOrEmpty(collegeCode))
-            {
-                requestParams.Add("collegeCode", collegeCode);
-            }
-            if (!string.IsNullOrEmpty(collegeName))
-            {
-                requestParams.Add("collegeName", collegeName);
-            }
-            if (!string.IsNullOrEmpty(assocRank))
-            {
-                requestParams.Add("assocRank", assocRank);
-            }
-            if (!string.IsNullOrEmpty(majorCode))
-            {
-                requestParams.Add("majorCode", majorCode);
-            }
-            if (!string.IsNullOrEmpty(majorName))
-            {
-                requestParams.Add("majorName", majorName);
-            }
-            return await Send<SisAssociation>("iam/associations/sis/search", requestParams);
-        }
-
-        /// <summary>
-        /// Get directory associations for a person
-        /// </summary>
-        public async Task<Response<DirectoryAssociation>> GetDirectoryAssociations(string iamId)
-        {
-            return await Send<DirectoryAssociation>("iam/associations/odr/" + iamId);
         }
 
         /*

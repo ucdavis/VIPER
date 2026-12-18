@@ -78,48 +78,6 @@ namespace Viper.Classes.Utilities
             return SortUsersContact(users);
         }
 
-        /// <summary>
-        /// Get users for display, optionally searching ou.ad3, searching by name, cn, or samAccountName
-        /// </summary>
-        /// <param name="search">Searches all fields (phone number, SN, given name, UID, CN, mail) for this value</param>
-        /// <returns>Dictionary of Users, indexed by mothraID</returns>
-        public static Dictionary<string, LdapUserContact> GetUsersContactDictionary(string search)
-        {
-            Dictionary<string, LdapUserContact> users = new();
-            string? filter = BuildUsersContactFilter(search);
-            if (filter == null) return users;
-            var results = SearchLdap(filter);
-            if (results == null) return users;
-            foreach (SearchResultEntry entry in results.Entries)
-            {
-                var user = new LdapUserContact(entry);
-                if (user.MothraId != null)
-                {
-                    users.Add(user.MothraId, user);
-                }
-            }
-            return users;
-        }
-
-        /// <summary>
-        /// Look up User by search string
-        /// </summary>
-        /// <param name="search">Search string for looking up user</param>
-        /// <returns>LdapUserContact</returns>
-        public static LdapUserContact? GetUserContact(string search)
-        {
-            string? filter = BuildUsersContactFilter(search);
-            if (filter == null) return null;
-            var results = SearchLdap(filter);
-            if (results == null) return null;
-
-            if (results.Entries.Count > 0)
-            {
-                return new LdapUserContact(results.Entries[0]);
-            }
-            return null;
-        }
-
 
         /// <summary>
         /// Look up User by its iamID
@@ -129,65 +87,6 @@ namespace Viper.Classes.Utilities
         public static LdapUserContact? GetUserByID(string? id)
         {
             string? filter = BuildUserByIDFilter(id);
-            if (filter == null) return null;
-            var results = SearchLdap(filter);
-            if (results == null) return null;
-            if (results.Entries.Count > 0)
-            {
-                return new LdapUserContact(results.Entries[0]);
-            }
-            return null;
-        }
-
-        /// <summary>
-        /// Look up User by its MothraID
-        /// </summary>
-        /// <param name="id">iamID for looking up user</param>
-        /// <returns>LdapUserContact</returns>
-        public static LdapUserContact? GetUserByMothraID(string? id)
-        {
-            if (string.IsNullOrEmpty(id)) return null;
-            var escaped = LdapFilter.Escape(id);
-            var results = SearchLdap($"(ucdpersonuuid = {escaped})");
-            if (results == null) return null;
-            if (results.Entries.Count > 0)
-            {
-                return new LdapUserContact(results.Entries[0]);
-            }
-            return null;
-        }
-
-
-        /// <summary>
-        /// Get dictionary of Users from a list of MothraIDs
-        /// </summary>
-        /// <param name="ids">List of MothraIDs for looking up users</param>
-        /// <returns>Dictionary of Users, indexed by mothraID</returns>
-        public static Dictionary<string, LdapUserContact> GetUsersByIDs(List<string> ids)
-        {
-            string? filter = BuildUsersByIDsFilter(ids);
-            if (filter == null) return new Dictionary<string, LdapUserContact>();
-            var results = SearchLdap(filter);
-            var users = new Dictionary<string, LdapUserContact>();
-            if (results == null) return users;
-            foreach (SearchResultEntry entry in results.Entries)
-            {
-                var user = new LdapUserContact(entry);
-                if (user.MothraId != null)
-                {
-                    users.Add(user.MothraId, user);
-                }
-            }
-            return users;
-        }
-
-        /// <summary>
-        /// Gets a single user from ou or ad3
-        /// </summary>
-        /// <param name="samAccountName">samAccountName of user</param>
-        public static LdapUserContact? GetUserBySamAccountName(string? samAccountName)
-        {
-            string? filter = BuildUserBySamAccountNameFilter(samAccountName);
             if (filter == null) return null;
             var results = SearchLdap(filter);
             if (results == null) return null;
@@ -210,23 +109,6 @@ namespace Viper.Classes.Utilities
             if (string.IsNullOrEmpty(id)) return null;
             var escaped = LdapFilter.Escape(id);
             return string.Format("(ucdpersoniamid = {0})", escaped);
-        }
-
-        internal static string? BuildUsersByIDsFilter(List<string>? ids)
-        {
-            if (ids == null) return null;
-            var clauses = ids
-                .Where(i => !string.IsNullOrEmpty(i))
-                .Select(i => $"(ucdpersonuuid = {LdapFilter.Escape(i)})")
-                .ToList();
-            return clauses.Count == 0 ? null : $"(|{string.Concat(clauses)})";
-        }
-
-        internal static string? BuildUserBySamAccountNameFilter(string? samAccountName)
-        {
-            if (string.IsNullOrEmpty(samAccountName)) return null;
-            var escaped = LdapFilter.Escape(samAccountName);
-            return string.Format("(&(objectClass=user)(samAccountName={0}))", escaped);
         }
 
         //Sort users by description first, or sam account name

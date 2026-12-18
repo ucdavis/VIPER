@@ -226,16 +226,6 @@ namespace Viper.test.ClinicalScheduler
         }
 
         /// <summary>
-        /// Creates a complete schedule scenario for integration tests
-        /// </summary>
-        /// <param name="baseYear">Base year for test data. If not provided, uses current year for convenience.</param>
-        protected void SeedCompleteScheduleScenario(int? baseYear = null)
-        {
-            TestDataBuilder.IntegrationHelpers.CreateCompleteScheduleScenario(Context, baseYear);
-            Context.SaveChanges();
-        }
-
-        /// <summary>
         /// Sets up UserHelper mock to return null user
         /// </summary>
         protected void SetupNullUser()

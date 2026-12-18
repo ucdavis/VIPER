@@ -72,9 +72,7 @@ public static class VerificationErrorCodes
 {
     public const string ZeroEffort = "ZERO_EFFORT";
     public const string AlreadyVerified = "ALREADY_VERIFIED";
-    public const string TermNotFound = "TERM_NOT_FOUND";
     public const string PersonNotFound = "PERSON_NOT_FOUND";
-    public const string NoEffortRecords = "NO_EFFORT_RECORDS";
 }
 
 /// <summary>

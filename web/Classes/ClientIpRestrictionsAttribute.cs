@@ -5,19 +5,6 @@ using Viper;
 
 namespace Web.Authorization
 {
-    /// <summary>
-    /// Use for classes or methods to require that the requestor is in one of the pre-defined list of IPs in the allow lists located in appSettings
-    /// Usage: [ClientIpRestrictions("InternalAllowlist")]
-    /// </summary>
-    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
-    public class ClientIpRestrictionsAttribute : TypeFilterAttribute
-    {
-        public ClientIpRestrictionsAttribute(params string[] safeListName) : base(typeof(ClientIpFilterAttribute))
-        {
-            Arguments = new object[] { safeListName };
-        }
-    }
-
     // Taken from https://docs.microsoft.com/en-us/aspnet/core/security/ip-safelist?view=aspnetcore-2.2
     // and https://stackoverflow.com/questions/9622967/how-to-see-if-an-ip-address-belongs-inside-of-a-range-of-ips-using-cidr-notation
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
