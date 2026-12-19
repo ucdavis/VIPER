@@ -30,6 +30,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
+import { normalizeUri, printFindings, readFindings } from "./lib/resharper-findings.js"
 
 const PROJECT_ROOT = path.join(import.meta.dirname, "..")
 const DEFAULT_SARIF = path.join(PROJECT_ROOT, "inspect-report", "inspect.sarif")
@@ -37,14 +38,14 @@ const DEFAULT_SARIF = path.join(PROJECT_ROOT, "inspect-report", "inspect.sarif")
 // `git diff` output for a large solution can exceed Node's 1 MB default.
 const MAX_BUFFER_BYTES = 268_435_456
 
-// Cap how many findings we print per rule before summarising the rest.
-const MAX_FINDINGS_PER_RULE = 5
-
 // Rules excluded by default because they fire false positives on the kinds of
 // public surface ASP.NET Core / EF wires up at runtime (DTO/binding/EF
 // projection types) or where ReSharper's NRT contract analysis disagrees
 // with Roslyn's flow analysis (EF nav-property dereferences after `?.`).
 const DEFAULT_EXCLUDED_RULES = new Set([
+    // Unused types and members belong to audit-dead-code.js
+    "UnusedType.Global",
+    "UnusedMember.Global",
     "UnusedAutoPropertyAccessor.Global",
     "UnusedAutoPropertyAccessor.Local",
     "NotAccessedPositionalProperty.Local",
@@ -150,52 +151,15 @@ function runScan() {
     }
 }
 
-// SARIF artifactLocation URIs use forward slashes and are repo-relative; git
-// diff emits forward slashes too, so a direct case-sensitive compare suffices
-// on Linux/macOS. On Windows match case-insensitively.
-function normalizeUri(uri) {
-    let s = uri.replaceAll("\\", "/")
-    if (s.startsWith("./")) {
-        s = s.slice(2)
-    }
-    if (process.platform === "win32") {
-        s = s.toLowerCase()
-    }
-    return s
-}
-
 function findRegressions(sarifPath, changedLines, excludedRules) {
-    const sarif = JSON.parse(fs.readFileSync(sarifPath, "utf8"))
-    const results = sarif.runs?.[0]?.results ?? []
-
     const changedNorm = new Map()
     for (const [file, lines] of changedLines) {
         changedNorm.set(normalizeUri(file), lines)
     }
-
-    const regressions = []
-    for (const r of results) {
-        const ruleId = r.ruleId ?? "?"
-        if (excludedRules.has(ruleId)) {
-            continue
-        }
-        for (const loc of r.locations ?? []) {
-            const uri = loc.physicalLocation?.artifactLocation?.uri
-            const line = loc.physicalLocation?.region?.startLine
-            if (uri && line) {
-                const lines = changedNorm.get(normalizeUri(uri))
-                if (lines?.has(line)) {
-                    regressions.push({
-                        file: uri,
-                        line,
-                        ruleId,
-                        message: r.message?.text ?? "",
-                    })
-                }
-            }
-        }
-    }
-    return regressions
+    return readFindings(sarifPath).filter(
+        (finding) =>
+            !excludedRules.has(finding.ruleId) && changedNorm.get(normalizeUri(finding.file))?.has(finding.line),
+    )
 }
 
 const args = parseArgs(process.argv.slice(2))
@@ -234,20 +198,5 @@ if (regressions.length === 0) {
 }
 
 console.error(`\n❌ ${regressions.length} new ReSharper warning(s) at ${touchedLabel} lines:\n`)
-const byRule = new Map()
-for (const r of regressions) {
-    if (!byRule.has(r.ruleId)) {
-        byRule.set(r.ruleId, [])
-    }
-    byRule.get(r.ruleId).push(r)
-}
-for (const [ruleId, items] of byRule) {
-    console.error(`  ${ruleId} (${items.length})`)
-    for (const it of items.slice(0, MAX_FINDINGS_PER_RULE)) {
-        console.error(`    ${it.file}:${it.line}  ${it.message}`)
-    }
-    if (items.length > MAX_FINDINGS_PER_RULE) {
-        console.error(`    ... and ${items.length - MAX_FINDINGS_PER_RULE} more`)
-    }
-}
+printFindings(regressions)
 process.exit(1)
