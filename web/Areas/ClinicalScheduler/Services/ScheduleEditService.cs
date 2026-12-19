@@ -575,33 +575,6 @@ namespace Viper.Areas.ClinicalScheduler.Services
             }
         }
 
-        /// <summary>
-        /// Get all instructors currently scheduled for a rotation during specific weeks.
-        /// Reserved for future bulk operations and conflict detection features per project plan.
-        /// </summary>
-        /// <param name="rotationId">Rotation ID</param>
-        /// <param name="weekIds">Array of week IDs</param>
-        /// <param name="cancellationToken">Cancellation token</param>
-        /// <returns>List of instructor schedules for the specified rotation and weeks</returns>
-        public async Task<List<InstructorSchedule>> GetScheduledInstructorsAsync(
-            int rotationId,
-            int[] weekIds,
-            CancellationToken cancellationToken = default)
-        {
-            try
-            {
-                return await _context.InstructorSchedules
-                    .AsNoTracking()
-                    .Where(s => s.RotationId == rotationId && weekIds.Contains(s.WeekId))
-                    .ToListAsync(cancellationToken);
-            }
-            catch (Exception ex) when (ex is DbUpdateException or SqlException or InvalidOperationException)
-            {
-                _logger.LogError(ex, "Error getting scheduled instructors for rotation {RotationId} on weeks {WeekIds}", rotationId, LogSanitizer.SanitizeString(string.Join(",", weekIds)));
-                throw new InvalidOperationException("Failed to retrieve scheduled instructors. Please try again or contact support if the problem persists.", ex);
-            }
-        }
-
 
         /// <summary>
         /// Clear the primary evaluator flag for all instructors on a specific rotation/week
