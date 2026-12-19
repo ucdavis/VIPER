@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -57,7 +58,7 @@ namespace Viper.test.Classes.Utilities
         {
             Configure(null);
 
-            SessionTimeoutService.UpdateSessionTimeout(_context);
+            Assert.False(SessionTimeoutService.UpdateSessionTimeout(_context));
 
             Assert.Empty(_context.SessionTimeouts.AsNoTracking());
         }
@@ -68,7 +69,7 @@ namespace Viper.test.Classes.Utilities
             Configure(LoginId);
             var before = DateTime.Now;
 
-            SessionTimeoutService.UpdateSessionTimeout(_context);
+            Assert.True(SessionTimeoutService.UpdateSessionTimeout(_context));
 
             var record = Assert.Single(_context.SessionTimeouts.AsNoTracking());
             Assert.Equal(LoginId, record.LoginId);
@@ -105,21 +106,67 @@ namespace Viper.test.Classes.Utilities
         }
 
         [Fact]
-        public void GetSessionTimeout_ReturnsOnlyTheSignedInUsersRecord()
+        public void GetStatus_ReadsOnlyTheSignedInUsersRecord()
         {
-            _context.SessionTimeouts.Add(new SessionTimeout { LoginId = LoginId, Service = "Viper2", SessionTimeoutDateTime = DateTime.Now });
+            _context.SessionTimeouts.Add(new SessionTimeout { LoginId = LoginId, Service = "Viper2", SessionTimeoutDateTime = DateTime.Now.AddMinutes(10) });
             _context.SaveChanges();
 
             Configure(LoginId);
-            var record = SessionTimeoutService.GetSessionTimeout(_context);
-            Assert.NotNull(record);
-            Assert.Equal(LoginId, record.LoginId);
+            Assert.InRange(SessionTimeoutService.GetStatus(_context).SecondsUntilTimeout, 590, 600);
 
             Configure("asmith");
-            Assert.Null(SessionTimeoutService.GetSessionTimeout(_context));
+            Assert.InRange(SessionTimeoutService.GetStatus(_context).SecondsUntilTimeout, TimeoutSeconds - 10, TimeoutSeconds);
 
             Configure(null);
-            Assert.Null(SessionTimeoutService.GetSessionTimeout(_context));
+            Assert.Equal(0, SessionTimeoutService.GetStatus(_context).SecondsUntilTimeout);
+        }
+
+        [Fact]
+        public void ToStatus_StoredRow_ReportsThatExpiryWithLocalOffset()
+        {
+            DateTime expiry = DateTime.Now.AddMinutes(10);
+
+            var status = SessionTimeoutService.ToStatus(new SessionTimeout { SessionTimeoutDateTime = expiry }, authenticated: true);
+
+            Assert.InRange(status.SecondsUntilTimeout, 590, 600);
+            var parsed = DateTimeOffset.ParseExact(status.SessionTimeoutDateTime, "yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
+            Assert.Equal(expiry.ToString("s"), parsed.DateTime.ToString("s"));
+            Assert.Equal(TimeZoneInfo.Local.GetUtcOffset(expiry), parsed.Offset);
+        }
+
+        [Fact]
+        public void ToStatus_AuthenticatedWithoutRow_GrantsFullWindow()
+        {
+            var status = SessionTimeoutService.ToStatus(null, authenticated: true);
+
+            Assert.Equal(SessionTimeoutService.SessionTimeoutSeconds, status.SecondsUntilTimeout);
+        }
+
+        [Fact]
+        public void ToStatus_AuthenticatedWithoutRow_IsCappedByCookieExpiry()
+        {
+            var status = SessionTimeoutService.ToStatus(null, authenticated: true, cookieExpiry: DateTimeOffset.UtcNow.AddMinutes(2));
+
+            Assert.InRange(status.SecondsUntilTimeout, 110, 120);
+        }
+
+        [Fact]
+        public void ToStatus_StoredRow_IsCappedByCookieExpiry()
+        {
+            DateTimeOffset cookieExpiry = DateTimeOffset.UtcNow.AddMinutes(2);
+
+            var status = SessionTimeoutService.ToStatus(
+                new SessionTimeout { SessionTimeoutDateTime = DateTime.Now.AddMinutes(20) }, authenticated: true, cookieExpiry);
+
+            Assert.InRange(status.SecondsUntilTimeout, 110, 120);
+            var parsed = DateTimeOffset.ParseExact(status.SessionTimeoutDateTime, "yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
+            Assert.Equal(cookieExpiry.ToUnixTimeSeconds(), parsed.ToUnixTimeSeconds());
+        }
+
+        [Fact]
+        public void ToStatus_Anonymous_ReportsExpired()
+        {
+            Assert.Equal(0, SessionTimeoutService.ToStatus(null, authenticated: false).SecondsUntilTimeout);
         }
     }
 }
