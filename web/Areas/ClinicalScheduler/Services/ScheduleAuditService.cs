@@ -25,6 +25,35 @@ namespace Viper.Areas.ClinicalScheduler.Services
             _logger = logger;
         }
 
+        public RequestAudit AddRequestAudit(string studentMothraId, string section, string action, string detail, string modifiedByMothraId)
+        {
+            var entry = new RequestAudit
+            {
+                StudentMothraId = studentMothraId,
+                Section = section,
+                Action = action,
+                Detail = detail,
+                ModifiedBy = modifiedByMothraId,
+                ModifiedTime = DateTime.Now,
+            };
+            _context.RequestAudits.Add(entry);
+            return entry;
+        }
+
+        public AdminAudit AddAdminAudit(AdminAudit entry)
+        {
+            entry.TimeStamp = DateTime.Now;
+            _context.AdminAudits.Add(entry);
+            return entry;
+        }
+
+        public ExternalRequestAudit AddExternalRequestAudit(ExternalRequestAudit entry)
+        {
+            entry.TimeStamp = DateTime.Now;
+            _context.ExternalRequestAudits.Add(entry);
+            return entry;
+        }
+
         public async Task<ScheduleAudit> LogInstructorAddedAsync(
             string? mothraId,
             int rotationId,

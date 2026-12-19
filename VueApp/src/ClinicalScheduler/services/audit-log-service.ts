@@ -126,7 +126,41 @@ class AuditLogService {
             }
         }
     }
+
+    /**
+     * Get one of the request, admin or externship request logs, filtered by query parameters.
+     */
+    static async getLog(log: string, params: QueryParams): Promise<ApiResult<Record<string, unknown>[]>> {
+        try {
+            const { get } = useFetch()
+            return await get(AuditLogService.buildUrl(`${AuditLogService.BASE_URL}/${log}`, params))
+        } catch (error) {
+            return {
+                result: [],
+                success: false,
+                errors: [error instanceof Error ? error.message : "Unknown error occurred"],
+            }
+        }
+    }
+
+    /**
+     * Get the filter options of one of the request, admin or externship request logs.
+     */
+    static async getLogOptions(log: string, params: QueryParams = {}): Promise<ApiResult<Record<string, unknown>>> {
+        try {
+            const { get } = useFetch()
+            return await get(AuditLogService.buildUrl(`${AuditLogService.BASE_URL}/${log}/options`, params))
+        } catch (error) {
+            return {
+                result: {},
+                success: false,
+                errors: [error instanceof Error ? error.message : "Unknown error occurred"],
+            }
+        }
+    }
 }
+
+type QueryParams = Record<string, string | number | null | undefined>
 
 export { AuditLogService }
 export type { AuditLogFilters }
