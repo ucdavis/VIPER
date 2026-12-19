@@ -4,13 +4,14 @@
 //
 // Scans this checkout and the commit it branched from, both without the test
 // project, and fails on unused types and members that only this checkout has.
+// Scans both again with the test project to do the same for code under test/.
 // Unlike audit-resharper-regression.js it does not look at changed lines, so it
 // also catches existing code whose last production use was removed.
 //
 // Usage:
 //   node scripts/audit-dead-code.js [--base origin/main] [--skip-scan]
 //
-// --skip-scan reuses both SARIF files in inspect-report/ from an earlier run.
+// --skip-scan reuses the four SARIF files in inspect-report/ from an earlier run.
 
 import path from "node:path"
 import { spawnSync } from "node:child_process"
@@ -41,7 +42,7 @@ function isNamedElsewhere(className, declaringFile, ref) {
         { cwd: PROJECT_ROOT, encoding: "utf8", windowsHide: true },
     )
     // Exit code 1 from git grep means nothing matched.
-    if (result.error || result.status > 1) {
+    if (result.error || (result.status !== 0 && result.status !== 1)) {
         const reason = result.error?.message ?? `exit ${result.status}`
         console.error(`❌ git grep failed: ${reason}`)
         process.exit(1)
@@ -70,7 +71,7 @@ function isUsedAtRuntime({ ruleId, message, file }, ref = null) {
 
 function scan(...extraArgs) {
     const script = path.join(import.meta.dirname, "audit-resharper.js")
-    runOrExit(process.execPath, [script, "--format=sarif", "--without-tests", ...extraArgs], { stdio: "inherit" })
+    runOrExit(process.execPath, [script, "--format=sarif", ...extraArgs], { stdio: "inherit" })
 }
 
 // Map<new path, old path> for files this checkout renamed.
@@ -101,15 +102,16 @@ function keyOf({ file, message }, renames = new Map()) {
     return `${renames.get(uri) ?? uri}|${message.replace(" (except inside its declaration)", "")}`
 }
 
-function findNewUnusedCode(baseCommit) {
-    const renames = getRenames(baseCommit)
+// Findings in report that its -base report doesn't have, among those that
+// isDead(finding, ref) accepts.
+function findNewUnusedCode(report, baseCommit, renames, isDead) {
     const current = Map.groupBy(
-        readUnusedCode("inspect-no-tests.sarif").filter((finding) => !isUsedAtRuntime(finding)),
+        readUnusedCode(`${report}.sarif`).filter((finding) => isDead(finding)),
         (finding) => keyOf(finding, renames),
     )
     const base = Map.groupBy(
-        readUnusedCode("inspect-no-tests-base.sarif").filter(
-            (finding) => current.has(keyOf(finding)) && !isUsedAtRuntime(finding, baseCommit),
+        readUnusedCode(`${report}-base.sarif`).filter(
+            (finding) => current.has(keyOf(finding)) && isDead(finding, baseCommit),
         ),
         (finding) => keyOf(finding),
     )
@@ -126,11 +128,22 @@ const { values } = parseArgs({
 
 const baseCommit = runOrExit("git", ["merge-base", values.base, "HEAD"], { cwd: PROJECT_ROOT }).trim()
 if (!values["skip-scan"]) {
+    scan("--without-tests")
+    scan("--without-tests", `--commit=${baseCommit}`)
     scan()
     scan(`--commit=${baseCommit}`)
 }
 
-const added = findNewUnusedCode(baseCommit)
+const renames = getRenames(baseCommit)
+const isUnusedInProduction = (finding, ref) => !isUsedAtRuntime(finding, ref)
+// The full scan counts uses from tests, so it only decides for code under test/.
+// Nothing binds test properties at runtime, so only constructors are skipped there.
+const isUnusedTestCode = ({ file, message }) =>
+    normalizeUri(file).startsWith("test/") && !message.startsWith("Constructor ")
+const added = [
+    ...findNewUnusedCode("inspect-no-tests", baseCommit, renames, isUnusedInProduction),
+    ...findNewUnusedCode("inspect", baseCommit, renames, isUnusedTestCode),
+]
 if (added.length === 0) {
     console.log(`✅ No unused C# code that ${values.base} doesn't already have.`)
     process.exit(0)
@@ -138,6 +151,8 @@ if (added.length === 0) {
 
 console.error(`\n❌ ${added.length} newly unused C# type(s) or member(s):\n`)
 printFindings(added, Infinity)
-console.error("\nNothing in production uses these (tests don't count). Remove them, or if they are used at runtime")
+console.error(
+    "\nNothing uses these (outside test/, uses from tests don't count). Remove them, or if they are used at runtime",
+)
 console.error("in a way ReSharper can't see, mark them with [UsedImplicitly] and say how.")
 process.exit(1)

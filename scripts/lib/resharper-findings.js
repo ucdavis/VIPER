@@ -19,12 +19,21 @@ function normalizeUri(uri) {
     return s
 }
 
+// SARIF URIs are percent-encoded (a space is %20); git paths are not.
+function decodeUri(uri) {
+    try {
+        return decodeURIComponent(uri)
+    } catch {
+        return uri
+    }
+}
+
 function readFindings(sarifPath) {
     const sarif = JSON.parse(fs.readFileSync(sarifPath, "utf8"))
     return (sarif.runs?.[0]?.results ?? []).flatMap((result) =>
         (result.locations ?? [])
             .map(({ physicalLocation }) => ({
-                file: physicalLocation?.artifactLocation?.uri,
+                file: physicalLocation?.artifactLocation?.uri && decodeUri(physicalLocation.artifactLocation.uri),
                 line: physicalLocation?.region?.startLine,
                 ruleId: result.ruleId ?? "?",
                 message: result.message?.text ?? "",

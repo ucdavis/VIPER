@@ -13,6 +13,7 @@
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { spawnSync } from "node:child_process"
 import { parseArgs } from "node:util"
 import { runOrExit } from "./lib/run-or-exit.js"
 
@@ -53,10 +54,16 @@ function findDotnetSdkMsbuild() {
 // Check out a commit into a temporary worktree that is removed on exit.
 function checkOut(commit) {
     const checkout = fs.mkdtempSync(path.join(os.tmpdir(), "viper-base-"))
+    let added = false
+    // Best effort, without runOrExit: exiting again inside an exit handler would skip later cleanup
     process.on("exit", () => {
-        runOrExit("git", ["worktree", "remove", "--force", checkout], { cwd: PROJECT_ROOT })
+        if (added) {
+            spawnSync("git", ["worktree", "remove", "--force", checkout], { cwd: PROJECT_ROOT, windowsHide: true })
+        }
+        fs.rmSync(checkout, { recursive: true, force: true })
     })
     runOrExit("git", ["worktree", "add", "--detach", checkout, commit], { cwd: PROJECT_ROOT })
+    added = true
     // Same severities on both sides, or a settings change would look like new findings
     fs.copyFileSync(path.join(PROJECT_ROOT, "Viper.sln.DotSettings"), path.join(checkout, "Viper.sln.DotSettings"))
     runOrExit("dotnet", ["restore", path.join(checkout, "Viper.sln")], { cwd: PROJECT_ROOT, stdio: "inherit" })
