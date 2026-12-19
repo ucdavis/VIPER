@@ -99,6 +99,21 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
         }
 
         /// <summary>
+        /// As OkOrNotFoundAsync, for a delete: true is 204, false is 404
+        /// </summary>
+        protected async Task<IActionResult> NoContentOrNotFoundAsync(Func<Task<bool>> action)
+        {
+            try
+            {
+                return await action() ? NoContent() : NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+        }
+
+        /// <summary>
         /// As OkOrNotFoundAsync, passing the signed-in user's Mothra ID; 401 when nobody is signed in
         /// </summary>
         protected Task<IActionResult> OkOrNotFoundAsUserAsync<T>(IUserHelper userHelper, Func<string, Task<T?>> action) where T : class
