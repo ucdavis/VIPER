@@ -111,5 +111,14 @@ namespace Viper.Areas.ClinicalScheduler.Services
             return availableYears;
         }
 
+        /// <summary>
+        /// True when the year is configured in the Status table. Years without weeks yet still count,
+        /// so year settings and weeks can be set up for a new year.
+        /// </summary>
+        public Task<bool> IsValidGradYearAsync(int year, CancellationToken cancellationToken = default)
+        {
+            return _context.Statuses.AsNoTracking().AnyAsync(s => s.GradYear == year, cancellationToken);
+        }
+
     }
 }

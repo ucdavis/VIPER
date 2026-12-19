@@ -73,6 +73,10 @@ namespace Viper.test.ClinicalScheduler
             SetupInstructorSchedules();
             SetupServices();
             SetupScheduleAudits();
+            var serviceChiefs = new List<ServiceChief>().BuildMockDbSet();
+            MockContext.ServiceChiefs.Returns(serviceChiefs);
+            var statuses = new List<Viper.Models.ClinicalScheduler.Status>().BuildMockDbSet();
+            MockContext.Statuses.Returns(statuses);
         }
 
         private void SetupWeeks()

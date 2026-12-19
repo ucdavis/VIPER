@@ -20,6 +20,7 @@ public class ClinicalSchedulerContext : DbContext
     public virtual DbSet<ScheduleAudit> ScheduleAudits { get; set; }
     public virtual DbSet<VWeek> VWeeks { get; set; }
     public virtual DbSet<RotationWeeklyPref> RotationWeeklyPrefs { get; set; }
+    public virtual DbSet<ServiceChief> ServiceChiefs { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -53,6 +54,17 @@ public class ClinicalSchedulerContext : DbContext
             entity.Property(e => e.ShortName).HasColumnName("ShortName");
             entity.Property(e => e.ScheduleEditPermission).HasColumnName("ScheduleEditPermission").IsRequired(false);
             entity.Property(e => e.MinConsecutiveWeeks).HasColumnName("MinConsecutiveWeeks").IsRequired(false);
+            entity.Property(e => e.Active).HasColumnName("Active").IsRequired(false);
+        });
+
+        modelBuilder.Entity<ServiceChief>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.ToTable("ServiceChief", schema: "dbo");
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.MothraId).HasColumnName("MothraID");
+            entity.Property(e => e.ServiceId).HasColumnName("serviceID");
         });
 
         modelBuilder.Entity<InstructorSchedule>(entity =>

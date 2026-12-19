@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Viper.Areas.ClinicalScheduler.Services;
 using Viper.Classes.SQLContext;
+using Viper.Models.ClinicalScheduler;
 
 namespace Viper.test.ClinicalScheduler
 {
@@ -52,16 +53,22 @@ namespace Viper.test.ClinicalScheduler
         }
 
         [Theory]
-        [InlineData(2026)]
-        [InlineData(2025)]
-        [InlineData(2024)]
-        public void GradYearService_ValidYears_ShouldBeAccepted(int year)
+        [InlineData(2026, true)]
+        [InlineData(2027, true)]
+        [InlineData(2025, false)]
+        [InlineData(0, false)]
+        public async Task IsValidGradYearAsync_AcceptsOnlyYearsInStatus(int year, bool expected)
         {
-            // Arrange
-            _ = new GradYearService(_mockLogger, _context);
+            // Arrange: 2027 has no weeks yet but is still a valid year to set up
+            _context.Statuses.AddRange(new Status { GradYear = 2026 }, new Status { GradYear = 2027 });
+            await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
+            var service = new GradYearService(_mockLogger, _context);
 
-            // Act & Assert
-            Assert.True(year >= 2010 && year <= 2030); // Reasonable year range
+            // Act
+            var result = await service.IsValidGradYearAsync(year, TestContext.Current.CancellationToken);
+
+            // Assert
+            Assert.Equal(expected, result);
         }
     }
 }
