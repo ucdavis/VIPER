@@ -70,26 +70,6 @@ namespace Viper.test.ClinicalScheduler
                 (ClinicalSchedulerTestBase.InternalMedicineServiceId, false),
                 (ClinicalSchedulerTestBase.EmergencyMedicineServiceId, false)
             );
-
-            /// <summary>
-            /// User has manage permission - can edit all services
-            /// </summary>
-            public static Dictionary<int, bool> ManagePermission => CreateServicePermissions(
-                (ClinicalSchedulerTestBase.CardiologyServiceId, true),
-                (ClinicalSchedulerTestBase.SurgeryServiceId, true),
-                (ClinicalSchedulerTestBase.InternalMedicineServiceId, true),
-                (ClinicalSchedulerTestBase.EmergencyMedicineServiceId, true)
-            );
-
-            /// <summary>
-            /// User has no permissions for any service
-            /// </summary>
-            public static Dictionary<int, bool> NoPermissions => CreateServicePermissions(
-                (ClinicalSchedulerTestBase.CardiologyServiceId, false),
-                (ClinicalSchedulerTestBase.SurgeryServiceId, false),
-                (ClinicalSchedulerTestBase.InternalMedicineServiceId, false),
-                (ClinicalSchedulerTestBase.EmergencyMedicineServiceId, false)
-            );
         }
 
         /// <summary>
