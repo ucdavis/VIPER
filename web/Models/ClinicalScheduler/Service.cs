@@ -20,6 +20,28 @@ namespace Viper.Models.ClinicalScheduler
         public bool? Active { get; set; }
         public int? MinStudents { get; set; }
         public int? MaxStudents { get; set; }
+        public int? HardMin { get; set; }
+        public int? HardMax { get; set; }
+        public int? MinWeeks { get; set; }
+        public int? MaxWeeks { get; set; }
+        public bool? Intensive { get; set; }
+        public bool? Approval { get; set; }
+        public int? Externship { get; set; }
+        public string? Description { get; set; }
+        public string? Equipment { get; set; }
+        public bool? SummerUnderclass { get; set; }
+        public bool? SummerVisiting { get; set; }
+        public bool? EligForECWeekend { get; set; }
+        public bool? Requestable { get; set; }
+        public bool? RateCrowding { get; set; }
+        public bool? CountsForVMTHWeeks { get; set; }
+        public bool? SAService { get; set; }
+        public bool? LAService { get; set; }
+        public string? CereCode { get; set; }
+        public string? VmacsService { get; set; }
+        public int? CanvasCourseId { get; set; }
+        public DateTime? LastModified { get; set; }
+        public string? ModifiedBy { get; set; }
 
         // Navigation properties
         public virtual ICollection<Rotation> Rotations { get; set; } = new List<Rotation>();

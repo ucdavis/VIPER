@@ -77,4 +77,17 @@ describe("management dialog", () => {
 
         expect(inert()).toBeNull()
     })
+
+    it("moves focus to the fallback when the button that opened it is gone", async () => {
+        const fallback = document.createElement("button")
+        document.body.append(fallback)
+        const wrapper = await open()
+        await wrapper.setProps({ returnFocus: { $el: fallback } })
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+
+        wrapper.findComponent({ name: "QDialog" }).vm.$emit("hide")
+
+        expect(document.activeElement).toBe(fallback)
+        fallback.remove()
+    })
 })
