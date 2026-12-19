@@ -188,54 +188,6 @@ public abstract class EffortIntegrationTestBase : IDisposable
     }
 
     /// <summary>
-    /// Sets up user with course edit permission
-    /// </summary>
-    protected void SetupUserWithEditCoursePermission()
-    {
-        AddMemberPermissions(TestUserMothraId,
-            EffortPermissions.Base,
-            EffortPermissions.EditCourse);
-
-        SetupUserWithPermissionsForIntegration(TestUserMothraId, new[]
-        {
-            EffortPermissions.Base,
-            EffortPermissions.EditCourse
-        });
-    }
-
-    /// <summary>
-    /// Sets up user with course import permission
-    /// </summary>
-    protected void SetupUserWithImportCoursePermission()
-    {
-        AddMemberPermissions(TestUserMothraId,
-            EffortPermissions.Base,
-            EffortPermissions.ImportCourse);
-
-        SetupUserWithPermissionsForIntegration(TestUserMothraId, new[]
-        {
-            EffortPermissions.Base,
-            EffortPermissions.ImportCourse
-        });
-    }
-
-    /// <summary>
-    /// Sets up user with course delete permission
-    /// </summary>
-    protected void SetupUserWithDeleteCoursePermission()
-    {
-        AddMemberPermissions(TestUserMothraId,
-            EffortPermissions.Base,
-            EffortPermissions.DeleteCourse);
-
-        SetupUserWithPermissionsForIntegration(TestUserMothraId, new[]
-        {
-            EffortPermissions.Base,
-            EffortPermissions.DeleteCourse
-        });
-    }
-
-    /// <summary>
     /// Sets up user with effort edit permission for a department
     /// </summary>
     protected void SetupUserWithEditEffortPermission(params string[] departments)
@@ -291,22 +243,6 @@ public abstract class EffortIntegrationTestBase : IDisposable
         SetupUserWithPermissionsForIntegration(TestUserMothraId, new[]
         {
             EffortPermissions.Base
-        });
-    }
-
-    /// <summary>
-    /// Sets up user with ManageUnits permission
-    /// </summary>
-    protected void SetupUserWithManageUnitsPermission()
-    {
-        AddMemberPermissions(TestUserMothraId,
-            EffortPermissions.Base,
-            EffortPermissions.ManageUnits);
-
-        SetupUserWithPermissionsForIntegration(TestUserMothraId, new[]
-        {
-            EffortPermissions.Base,
-            EffortPermissions.ManageUnits
         });
     }
 

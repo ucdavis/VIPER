@@ -48,38 +48,6 @@ public class HarvestProgressEvent
         Message = "Clearing existing data..."
     };
 
-    public static HarvestProgressEvent ImportingInstructors(int current, int total) => new()
-    {
-        Phase = "instructors",
-        Progress = 0.1 + (0.2 * current / Math.Max(total, 1)),
-        Message = "Importing instructors...",
-        Detail = $"{current} of {total} instructors"
-    };
-
-    public static HarvestProgressEvent ImportingCourses(int current, int total) => new()
-    {
-        Phase = "courses",
-        Progress = 0.3 + (0.2 * current / Math.Max(total, 1)),
-        Message = "Importing courses...",
-        Detail = $"{current} of {total} courses"
-    };
-
-    public static HarvestProgressEvent ImportingRecords(int current, int total) => new()
-    {
-        Phase = "records",
-        Progress = 0.5 + (0.25 * current / Math.Max(total, 1)),
-        Message = "Importing effort records...",
-        Detail = $"{current} of {total} records"
-    };
-
-    public static HarvestProgressEvent ImportingClinical(int current, int total) => new()
-    {
-        Phase = "clinical",
-        Progress = 0.75 + (0.15 * current / Math.Max(total, 1)),
-        Message = "Importing clinical data...",
-        Detail = $"{current} of {total} clinical records"
-    };
-
     public static HarvestProgressEvent Finalizing() => new()
     {
         Phase = "finalizing",

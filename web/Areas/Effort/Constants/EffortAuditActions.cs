@@ -10,12 +10,6 @@ public static class EffortAuditActions
     public const string CreateEffort = "CreateEffort";
     public const string UpdateEffort = "UpdateEffort";
     public const string DeleteEffort = "DeleteEffort";
-
-    // Evaluation Actions
-    public const string CreateEval = "CreateEval";
-    public const string UpdateEval = "UpdateEval";
-    public const string DeleteEval = "DeleteEval";
-
     // Person/Instructor Actions
     public const string CreatePerson = "CreatePerson";
     public const string UpdatePerson = "UpdatePerson";
