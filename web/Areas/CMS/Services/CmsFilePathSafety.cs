@@ -4,12 +4,6 @@ namespace Viper.Areas.CMS.Services
 {
     /// <summary>
     /// Path-safety primitives for CMS file download flows (VPR-138).
-    ///
-    /// Two surfaces: the static class is used by the legacy
-    /// <c>CMS.DownloadZip</c> call site (no DI plumbing); the
-    /// <see cref="ICmsFilePathSafetyService"/> interface is the contract the
-    /// PLAN-CMS migration's <c>IFileStorageService</c> / new download
-    /// controller depends on. See PLAN-CMS.md §11.7.
     /// </summary>
     public static class CmsFilePathSafety
     {
@@ -170,38 +164,5 @@ namespace Viper.Areas.CMS.Services
         // leaks through unchanged on Linux runners. Normalize first.
         private static string StripPathComponents(string input)
             => Path.GetFileName(input.Replace('\\', '/'));
-    }
-
-    /// <summary>
-    /// DI-injectable contract for <see cref="CmsFilePathSafety"/>. New code
-    /// (see PLAN-CMS.md §11.7) depends on this interface so the underlying
-    /// implementation can evolve without touching call sites.
-    /// </summary>
-    public interface ICmsFilePathSafetyService
-    {
-        string SanitizeDownloadName(string? userInput);
-        bool LooksLikeTraversalAttempt(string? userInput);
-        string BuildTempArchivePath(string tempRoot);
-        string GetZipTempFolder();
-        string SanitizeZipEntryName(string? friendlyName, string fallback);
-    }
-
-    /// <inheritdoc cref="ICmsFilePathSafetyService"/>
-    public sealed class CmsFilePathSafetyService : ICmsFilePathSafetyService
-    {
-        public string SanitizeDownloadName(string? userInput) =>
-            CmsFilePathSafety.SanitizeDownloadName(userInput);
-
-        public bool LooksLikeTraversalAttempt(string? userInput) =>
-            CmsFilePathSafety.LooksLikeTraversalAttempt(userInput);
-
-        public string BuildTempArchivePath(string tempRoot) =>
-            CmsFilePathSafety.BuildTempArchivePath(tempRoot);
-
-        public string GetZipTempFolder() =>
-            CmsFilePathSafety.GetZipTempFolder();
-
-        public string SanitizeZipEntryName(string? friendlyName, string fallback) =>
-            CmsFilePathSafety.SanitizeZipEntryName(friendlyName, fallback);
     }
 }
