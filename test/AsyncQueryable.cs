@@ -18,7 +18,6 @@ namespace Viper.test
     {
         public AsyncQueryable(IEnumerable<TEntity> enumerable) : base(enumerable) { }
         public AsyncQueryable(Expression expression) : base(expression) { }
-        public IAsyncEnumerator<TEntity> GetEnumerator() => new AsyncEnumerator(this.AsEnumerable().GetEnumerator());
         public IAsyncEnumerator<TEntity> GetAsyncEnumerator(CancellationToken cancellationToken = default) => new AsyncEnumerator(this.AsEnumerable().GetEnumerator());
         IQueryProvider IQueryable.Provider => new AsyncQueryProvider(this);
 
