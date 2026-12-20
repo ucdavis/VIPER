@@ -82,5 +82,29 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
             return semesterName.StartsWith("Unknown Term") ? "Unknown Semester" : semesterName;
         }
 
+        /// <summary>
+        /// Runs a management action: null is 404, a rule violation (InvalidOperationException) is 400 with its message
+        /// </summary>
+        protected async Task<IActionResult> OkOrNotFoundAsync<T>(Func<Task<T?>> action) where T : class
+        {
+            try
+            {
+                var result = await action();
+                return result == null ? NotFound() : Ok(result);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// As OkOrNotFoundAsync, passing the signed-in user's Mothra ID; 401 when nobody is signed in
+        /// </summary>
+        protected Task<IActionResult> OkOrNotFoundAsUserAsync<T>(IUserHelper userHelper, Func<string, Task<T?>> action) where T : class
+        {
+            var user = userHelper.GetCurrentUser();
+            return user == null ? Task.FromResult<IActionResult>(Unauthorized()) : OkOrNotFoundAsync(() => action(user.MothraId));
+        }
     }
 }
