@@ -140,7 +140,7 @@
                     :is-loading="loadingSchedule"
                     :error="scheduleError"
                     :can-edit="!isPastYear"
-                    :can-view-history="permissionsStore.hasManagePermission"
+                    :can-view-history="permissionsStore.can('manage')"
                     :history-context-id="selectedClinician?.mothraId ?? null"
                     :history-context-label="selectedClinician?.fullName ?? ''"
                     :show-legend="true"
@@ -786,40 +786,10 @@ const scheduleBulkRotationsToWeeks = async () => {
         for (const { week, rotations } of schedulingPlan) {
             loadingWeekId.value = week.weekId
 
-            // Schedule rotations for this week
-            const schedulePromises: Promise<void>[] = []
-
-            for (const rotation of rotations) {
-                const promise = new Promise<void>((resolve) => {
-                    addScheduleWithRollback(
-                        {
-                            scheduleData: clinicianSchedule.value!,
-                            weekId: week.weekId,
-                            assignmentData: {
-                                rotationId: rotation.rotId,
-                                rotationName: rotation.name,
-                                rotationAbbreviation: rotation.abbreviation,
-                                serviceId: rotation.service?.serviceId,
-                                serviceName: rotation.service?.serviceName,
-                                gradYear: currentYear.value || currentGradYear.value,
-                            },
-                        },
-                        {
-                            onSuccess: () => {
-                                totalSuccess++
-                                resolve()
-                            },
-                            onError: () => {
-                                totalErrors++
-                                resolve()
-                            },
-                        },
-                    )
-                })
-                schedulePromises.push(promise)
-            }
-
-            await Promise.all(schedulePromises)
+            const results = await Promise.all(rotations.map((rotation) => addRotationToWeek(rotation, week.weekId)))
+            const succeeded = results.filter(Boolean).length
+            totalSuccess += succeeded
+            totalErrors += results.length - succeeded
         }
 
         // Show results
@@ -891,6 +861,27 @@ const deleteBulkAssignments = async () => {
     } finally {
         isRemovingRotation.value = false
     }
+}
+
+/** Resolves to whether the rotation was added */
+function addRotationToWeek(rotation: RotationWithService, weekId: number): Promise<boolean> {
+    return new Promise((resolve) => {
+        void addScheduleWithRollback(
+            {
+                scheduleData: clinicianSchedule.value!,
+                weekId,
+                assignmentData: {
+                    rotationId: rotation.rotId,
+                    rotationName: rotation.name,
+                    rotationAbbreviation: rotation.abbreviation,
+                    serviceId: rotation.service?.serviceId,
+                    serviceName: rotation.service?.serviceName,
+                    gradYear: currentYear.value || currentGradYear.value,
+                },
+            },
+            { onSuccess: () => resolve(true), onError: () => resolve(false) },
+        )
+    })
 }
 
 const scheduleRotationsToWeek = async (week: WeekItem) => {
@@ -991,43 +982,9 @@ const scheduleRotationsToWeek = async (week: WeekItem) => {
         }
 
         // Schedule all rotations
-        let successCount = 0
-        let errorCount = 0
-        const schedulePromises: Promise<void>[] = []
-
-        for (const rotation of toSchedule) {
-            const promise = new Promise<void>((resolve) => {
-                addScheduleWithRollback(
-                    {
-                        scheduleData: clinicianSchedule.value!,
-                        weekId: week.weekId,
-                        assignmentData: {
-                            rotationId: rotation.rotId,
-                            rotationName: rotation.name,
-                            rotationAbbreviation: rotation.abbreviation,
-                            serviceId: rotation.service?.serviceId,
-                            serviceName: rotation.service?.serviceName,
-                            gradYear: currentYear.value || currentGradYear.value,
-                        },
-                    },
-                    {
-                        onSuccess: () => {
-                            successCount++
-                            resolve()
-                        },
-                        onError: () => {
-                            errorCount++
-                            resolve()
-                        },
-                    },
-                )
-            })
-
-            schedulePromises.push(promise)
-        }
-
-        // Wait for all operations to complete
-        await Promise.all(schedulePromises)
+        const results = await Promise.all(toSchedule.map((rotation) => addRotationToWeek(rotation, week.weekId)))
+        const successCount = results.filter(Boolean).length
+        const errorCount = results.length - successCount
 
         // Show summary notification
         if (successCount > 0) {
@@ -1108,16 +1065,14 @@ const onWeekClick = async (week: WeekItem) => {
     }
 }
 
-const handleRemoveRotation = async (scheduleId: number, displayName: string, isPrimary?: boolean) => {
-    if (isPastYear.value || !clinicianSchedule.value) return
-
-    // Find the rotation to check permissions
+/** Whether the user may edit the rotation behind a schedule entry; tells them when not */
+function canEditSchedule(scheduleId: number): boolean {
     const weekWithSchedule = schedulesBySemester.value
         .flatMap((s: ScheduleSemester) => s.weeks)
         .find((w: any) => w.rotations?.some((r: any) => r.scheduleId === scheduleId))
 
     const rotation = (weekWithSchedule as any)?.rotations?.find((r: any) => r.scheduleId === scheduleId)
-    if (!rotation) return
+    if (!rotation) return false
 
     if (!canEditRotation(rotation.rotationId)) {
         $q.notify({
@@ -1125,8 +1080,15 @@ const handleRemoveRotation = async (scheduleId: number, displayName: string, isP
             message: SCHEDULE_OPERATION_ERRORS.NO_PERMISSION_EDIT_ROTATION,
             timeout: UI_CONFIG.NOTIFICATION_TIMEOUT_ERROR,
         })
-        return
+        return false
     }
+    return true
+}
+
+const handleRemoveRotation = async (scheduleId: number, displayName: string, isPrimary?: boolean) => {
+    if (isPastYear.value || !clinicianSchedule.value) return
+
+    if (!canEditSchedule(scheduleId)) return
 
     // Show confirmation dialog only for primary evaluator removals
     if (isPrimary) {
@@ -1185,22 +1147,7 @@ const handleRemoveRotation = async (scheduleId: number, displayName: string, isP
 const handleTogglePrimary = async (scheduleId: number, currentIsPrimary: boolean, _displayName: string) => {
     if (isPastYear.value || !clinicianSchedule.value) return
 
-    // Find the rotation to check permissions
-    const weekWithSchedule = schedulesBySemester.value
-        .flatMap((s: ScheduleSemester) => s.weeks)
-        .find((w: any) => w.rotations?.some((r: any) => r.scheduleId === scheduleId))
-
-    const rotation = (weekWithSchedule as any)?.rotations?.find((r: any) => r.scheduleId === scheduleId)
-    if (!rotation) return
-
-    if (!canEditRotation(rotation.rotationId)) {
-        $q.notify({
-            type: "negative",
-            message: SCHEDULE_OPERATION_ERRORS.NO_PERMISSION_EDIT_ROTATION,
-            timeout: UI_CONFIG.NOTIFICATION_TIMEOUT_ERROR,
-        })
-        return
-    }
+    if (!canEditSchedule(scheduleId)) return
 
     // If removing primary status, confirm
     if (currentIsPrimary) {

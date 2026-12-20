@@ -26,6 +26,31 @@ interface User {
     displayName: string
 }
 
+// Mirrors ClinicalSchedulerCapabilities.cs: every SVMSecure.ClnSched permission mapped in one place
+interface Capabilities {
+    access: boolean
+    manage: boolean
+    viewOwnSchedule: boolean
+    viewStudentSchedules: boolean
+    viewClinicianSchedules: boolean
+    viewRotationSchedules: boolean
+    viewAccommodationSchedules: boolean
+    editOwnSchedule: boolean
+    editStudentSchedules: boolean
+    editClinicianSchedules: boolean
+    editServiceSchedule: boolean
+    selectPrimaryEvaluator: boolean
+    studentSelection: boolean
+    externalRequestStudent: boolean
+    externalRequestApprover: boolean
+    externalRequestAdmin: boolean
+    externshipTracking: boolean
+    reports: boolean
+    externshipReports: boolean
+}
+
+type Capability = keyof Capabilities
+
 interface UserPermissions {
     user: User
     permissions: {
@@ -37,6 +62,7 @@ interface UserPermissions {
         editableServiceCount: number
     }
     editableServices: Service[]
+    capabilities?: Capabilities
 }
 
 interface ServicePermissionCheck {
@@ -57,6 +83,8 @@ export {
     type Service,
     type User,
     type UserPermissions,
+    type Capabilities,
+    type Capability,
     type ServicePermissionCheck,
     type RotationPermissionCheck,
     type InstructorSchedulePermissionCheck,

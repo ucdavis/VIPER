@@ -13,7 +13,6 @@ import {
 import type { UserPermissions } from "../types"
 
 type MockPermissionsStore = Omit<ReturnType<typeof createMockPermissionsStore>, "userPermissions"> & {
-    hasManagePermission?: boolean
     userPermissions: UserPermissions | null
 }
 
@@ -49,11 +48,15 @@ describe("auditLogPage - Access Control", () => {
         vi.mocked(AuditLogService.getPersons).mockResolvedValue({ result: [], success: true, errors: [] })
         vi.mocked(AuditLogService.getTerms).mockResolvedValue({ result: [], success: true, errors: [] })
         vi.mocked(RotationService.getRotations).mockResolvedValue({ result: [], success: true, errors: [] })
-        vi.mocked(PageDataService.getPageData).mockResolvedValue({ currentGradYear: 2026, availableGradYears: [2026] })
+        vi.mocked(PageDataService.getPageData).mockResolvedValue({
+            currentGradYear: 2026,
+            currentSelectionYear: 2027,
+            availableGradYears: [2026],
+        })
     })
 
     it("shows access denied when user lacks the manage permission", () => {
-        mockPermissionsStore.hasManagePermission = false
+        mockPermissionsStore.can.mockReturnValue(false)
         mockPermissionsStore.userPermissions = createMockUserPermissions()
 
         const wrapper = createTestWrapper({ component: AuditLogPage, router })
@@ -64,7 +67,7 @@ describe("auditLogPage - Access Control", () => {
     })
 
     it("shows the audit trail and loads filter options for managers", async () => {
-        mockPermissionsStore.hasManagePermission = true
+        mockPermissionsStore.can.mockReturnValue(true)
         mockPermissionsStore.userPermissions = createMockUserPermissions({
             permissions: {
                 hasAdminPermission: false,
@@ -83,10 +86,53 @@ describe("auditLogPage - Access Control", () => {
         expect(wrapper.text()).toContain("Modified By")
         expect(RotationService.getRotations).toHaveBeenCalledWith()
         expect(AuditLogService.getModifiers).toHaveBeenCalledWith()
+
+        const panel = wrapper.find("[role='tabpanel']")
+        const activeTab = wrapper.find(`#${panel.attributes("aria-labelledby")}`)
+        expect(activeTab.text()).toContain("Schedule Changes")
+        expect(activeTab.attributes("aria-controls")).toBe(panel.attributes("id"))
+    })
+
+    it("loads the grad year named in the URL", async () => {
+        mockPermissionsStore.can.mockReturnValue(true)
+        mockPermissionsStore.userPermissions = createMockUserPermissions()
+        vi.mocked(PageDataService.getPageData).mockResolvedValue({
+            currentGradYear: 2026,
+            currentSelectionYear: 2027,
+            availableGradYears: [2025, 2026],
+        })
+        await router.push("/?year=2025")
+
+        createTestWrapper({ component: AuditLogPage, router })
+
+        await vi.waitFor(() =>
+            expect(AuditLogService.getAuditLog).toHaveBeenCalledWith(expect.objectContaining({ year: 2025 })),
+        )
+    })
+
+    it("follows a URL year change while mounted", async () => {
+        mockPermissionsStore.can.mockReturnValue(true)
+        mockPermissionsStore.userPermissions = createMockUserPermissions()
+        vi.mocked(PageDataService.getPageData).mockResolvedValue({
+            currentGradYear: 2026,
+            currentSelectionYear: 2027,
+            availableGradYears: [2025, 2026],
+        })
+        await router.push("/")
+        createTestWrapper({ component: AuditLogPage, router })
+        await vi.waitFor(() =>
+            expect(AuditLogService.getAuditLog).toHaveBeenCalledWith(expect.objectContaining({ year: 2026 })),
+        )
+
+        await router.push("/?year=2025")
+
+        await vi.waitFor(() =>
+            expect(AuditLogService.getAuditLog).toHaveBeenLastCalledWith(expect.objectContaining({ year: 2025 })),
+        )
     })
 
     it("initializes the permissions store on mount when not yet loaded", async () => {
-        mockPermissionsStore.hasManagePermission = true
+        mockPermissionsStore.can.mockReturnValue(true)
         mockPermissionsStore.userPermissions = null
 
         createTestWrapper({ component: AuditLogPage, router })

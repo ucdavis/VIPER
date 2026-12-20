@@ -55,5 +55,25 @@ namespace Viper.Areas.ClinicalScheduler.Services
         /// Must be combined with ownership verification for the specific schedule entry.
         /// </summary>
         public const string EditOwnSchedule = "SVMSecure.ClnSched.EditOwnSchedule";
+
+        // Remaining names used by the ColdFusion app (clinicalscheduler/includes/permissions.cfm).
+        // ClinicalSchedulerCapabilities.FromPermissions maps them to capabilities.
+        public const string Select = "SVMSecure.ClnSched.Select";
+        public const string ViewRotSchedules = "SVMSecure.ClnSched.ViewRotSchedules";
+        public const string ViewRotSchedulesDvmStudent = "SVMSecure.ClnSched.ViewRotSchedules-DVMStd";
+        public const string ViewAccommodationSchedules = "SVMSecure.ClnSched.viewAccommodationSchedules";
+        public const string EditStdSchedules = "SVMSecure.ClnSched.EditStdSchedules";
+        public const string SelectPrimaryEvaluator = "SVMSecure.ClnSched.SelectPrimaryEvaluator";
+        public const string ExternalRequestStd = "SVMSecure.ClnSched.ExternalRequestStd";
+        public const string ExternalRequestApprover = "SVMSecure.ClnSched.ExternalRequestApprover";
+        public const string ExternalRequestAdmin = "SVMSecure.ClnSched.ExternalRequestAdmin";
+        public const string ExternshipTracking = "SVMSecure.ClnSched.ExternshipTracking";
+        public const string Reports = "SVMSecure.ClnSched.Reports";
+        public const string ExternshipReports = "SVMSecure.ClnSched.ExternshipReports";
+
+        /// <summary>
+        /// Prefix of the per-service edit permissions (Service.ScheduleEditPermission), e.g. SVMSecure.ClnSched.Edit.Cardio.
+        /// </summary>
+        public const string EditServicePrefix = "SVMSecure.ClnSched.Edit.";
     }
 }

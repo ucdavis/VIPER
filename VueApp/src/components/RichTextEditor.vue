@@ -68,6 +68,8 @@ const props = defineProps<{
     ariaLabel?: string
     /** id of an existing visible label, wired as aria-labelledby on the editing area. */
     labelId?: string
+    /** id of a shown error message; marks the editing area invalid and described by it. */
+    errorId?: string | null
     /** Images already attached to the record, offered by the insert-image dialog. */
     imageOptions?: { label: string; value: string }[]
     /** Explains where `imageOptions` comes from, shown in the insert-image dialog. */
@@ -336,10 +338,17 @@ function applyAccessibleName() {
         el.removeAttribute("aria-label")
         el.removeAttribute("aria-labelledby")
     }
+    if (props.errorId) {
+        el.setAttribute("aria-invalid", "true")
+        el.setAttribute("aria-describedby", props.errorId)
+    } else {
+        el.removeAttribute("aria-invalid")
+        el.removeAttribute("aria-describedby")
+    }
 }
 
 onMounted(applyAccessibleName)
-watch(() => [props.ariaLabel, props.labelId], applyAccessibleName)
+watch(() => [props.ariaLabel, props.labelId, props.errorId], applyAccessibleName)
 </script>
 
 <style scoped>

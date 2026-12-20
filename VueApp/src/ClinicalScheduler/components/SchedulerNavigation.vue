@@ -36,7 +36,7 @@
             role="tab"
         />
         <q-route-tab
-            v-if="permissionsStore.hasManagePermission"
+            v-if="permissionsStore.can('manage')"
             name="audit"
             label="Audit Trail"
             :to="{ name: 'AuditLog' }"

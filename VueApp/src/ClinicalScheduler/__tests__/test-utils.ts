@@ -36,6 +36,11 @@ function createTestRouter() {
             { path: "/", component: { template: "<div>Home</div>" } },
             { path: "/ClinicalScheduler/rotation", component: { template: "<div>Rotation</div>" } },
             { path: "/ClinicalScheduler/clinician", component: { template: "<div>Clinician</div>" } },
+            {
+                path: "/ClinicalScheduler/manage/weekly-prefs",
+                name: "ManageWeeklyPrefs",
+                component: { template: "<div>Weekly Preferences</div>" },
+            },
         ],
     })
 }
@@ -49,6 +54,7 @@ function setupTestPinia() {
 function createMockPermissionsStore() {
     return {
         hasAnyEditPermission: false,
+        can: vi.fn<(capability: string) => boolean>(() => false),
         hasFullAccessPermission: false,
         hasOnlyServiceSpecificPermissions: false,
         hasOnlyOwnSchedulePermission: false,

@@ -45,7 +45,7 @@ describe("ClinicalSchedulerHome - Quality Assurance", () => {
 
             // Verify cards are keyboard accessible
             for (const card of viewCards) {
-                expect(card.attributes("tabindex")).toBeDefined()
+                expect(card.find("a[href]").exists()).toBeTruthy()
             }
         })
 
@@ -81,7 +81,7 @@ describe("ClinicalSchedulerHome - Quality Assurance", () => {
             })
 
             // Check that all interactive elements are in logical tab order
-            const interactiveElements = wrapper.findAll("[tabindex]")
+            const interactiveElements = wrapper.findAll("a[href]")
             expect(interactiveElements.length).toBeGreaterThan(0)
         })
     })
@@ -146,7 +146,7 @@ describe("ClinicalSchedulerHome - Quality Assurance", () => {
             })
 
             // Should not crash when navigation fails
-            const rotationCard = wrapper.find(".view-card-custom")
+            const rotationCard = wrapper.find(".card-link")
             await expect(rotationCard.trigger("click")).resolves.not.toThrow()
         })
 

@@ -170,7 +170,7 @@
                 :is-loading="isLoadingSchedule"
                 :error="scheduleError"
                 :can-edit="canEditRotation"
-                :can-view-history="permissionsStore.hasManagePermission"
+                :can-view-history="permissionsStore.can('manage')"
                 :history-context-id="selectedRotation.rotId"
                 :history-context-label="selectedRotation.name"
                 :show-legend="true"
@@ -417,13 +417,13 @@ function onRotationChange() {
 }
 
 async function updateUrl() {
+    // Always set the year: without it the router carries the previous route's year over
+    const query: Record<string, string> = {}
+    if (currentYear.value !== null) {
+        query.year = currentYear.value.toString()
+    }
+
     if (selectedRotationId.value) {
-        const query: Record<string, string> = {}
-
-        if (currentYear.value !== null) {
-            query.year = currentYear.value.toString()
-        }
-
         // Update URL with path parameter for rotation ID
         await router.replace({
             name: "RotationScheduleWithId",
@@ -434,6 +434,7 @@ async function updateUrl() {
         // No rotation selected, go back to base route
         await router.replace({
             name: "RotationSchedule",
+            query: Object.keys(query).length > 0 ? query : undefined,
         })
     }
 }

@@ -14,19 +14,94 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
     /// </summary>
     [Route("api/clinicalscheduler/audit")]
     [ApiController]
-    [Permission(Allow = ClinicalSchedulePermissions.Manage)]
+    [Permission(Allow = ClinicalSchedulePermissions.Manage + "," + ClinicalSchedulePermissions.Admin)]
     public class ScheduleAuditController : BaseClinicalSchedulerController
     {
         private readonly IScheduleAuditService _auditService;
+        private readonly IAuditViewerService _viewerService;
 
         public ScheduleAuditController(
             IScheduleAuditService auditService,
+            IAuditViewerService viewerService,
             IGradYearService gradYearService,
             ILogger<ScheduleAuditController> logger)
             : base(gradYearService, logger)
         {
             _auditService = auditService;
+            _viewerService = viewerService;
         }
+
+        /// <summary>Student request audit log (selection requests), newest first.</summary>
+        [HttpGet("requests")]
+        [ProducesResponseType(typeof(List<RequestAuditEntryDto>), 200)]
+        public async Task<IActionResult> GetRequestAudit(
+            [FromQuery] string? section = null,
+            [FromQuery] string? student = null,
+            [FromQuery] string? modifiedBy = null,
+            [FromQuery] string? search = null,
+            [FromQuery] DateTime? from = null,
+            [FromQuery] DateTime? to = null,
+            CancellationToken cancellationToken = default) =>
+            Ok(await _viewerService.GetRequestAuditAsync(
+                new RequestAuditFilter(section, student, modifiedBy, search, from, to), cancellationToken));
+
+        /// <summary>Filter options for the request audit log.</summary>
+        [HttpGet("requests/options")]
+        public async Task<IActionResult> GetRequestAuditOptions(CancellationToken cancellationToken = default) =>
+            Ok(new
+            {
+                sections = await _viewerService.GetRequestAuditSectionsAsync(cancellationToken),
+                students = await _viewerService.GetRequestAuditPeopleAsync(modifiers: false, cancellationToken),
+                modifiers = await _viewerService.GetRequestAuditPeopleAsync(modifiers: true, cancellationToken),
+            });
+
+        /// <summary>Management-tool audit log (grade mode and similar), newest first.</summary>
+        [HttpGet("admin")]
+        [ProducesResponseType(typeof(List<AdminAuditEntryDto>), 200)]
+        public async Task<IActionResult> GetAdminAudit(
+            [FromQuery] string? area = null,
+            [FromQuery] int? rotationId = null,
+            [FromQuery] string? modifiedBy = null,
+            [FromQuery] DateTime? from = null,
+            [FromQuery] DateTime? to = null,
+            CancellationToken cancellationToken = default) =>
+            Ok(await _viewerService.GetAdminAuditAsync(
+                new AdminAuditFilter(area, rotationId, modifiedBy, from, to), cancellationToken));
+
+        /// <summary>Filter options for the admin audit log.</summary>
+        [HttpGet("admin/options")]
+        public async Task<IActionResult> GetAdminAuditOptions(CancellationToken cancellationToken = default) =>
+            Ok(new
+            {
+                areas = await _viewerService.GetAdminAuditAreasAsync(cancellationToken),
+                modifiers = await _viewerService.GetAdminAuditModifiersAsync(cancellationToken),
+                rotations = await _viewerService.GetAdminAuditRotationsAsync(cancellationToken),
+            });
+
+        /// <summary>Externship request audit log, newest first.</summary>
+        [HttpGet("external-requests")]
+        [ProducesResponseType(typeof(List<ExternalRequestAuditEntryDto>), 200)]
+        public async Task<IActionResult> GetExternalRequestAudit(
+            [FromQuery] int? gradYear = null,
+            [FromQuery] string? area = null,
+            [FromQuery(Name = "action")] string? auditAction = null,
+            [FromQuery] string? student = null,
+            [FromQuery] DateTime? from = null,
+            [FromQuery] DateTime? to = null,
+            CancellationToken cancellationToken = default) =>
+            Ok(await _viewerService.GetExternalRequestAuditAsync(
+                new ExternalRequestAuditFilter(gradYear, area, auditAction, student, from, to), cancellationToken));
+
+        /// <summary>Filter options for the externship request audit log.</summary>
+        [HttpGet("external-requests/options")]
+        public async Task<IActionResult> GetExternalRequestAuditOptions(
+            [FromQuery] int? gradYear = null,
+            CancellationToken cancellationToken = default) =>
+            Ok(new
+            {
+                actions = await _viewerService.GetExternalRequestAuditActionsAsync(cancellationToken),
+                students = await _viewerService.GetExternalRequestAuditStudentsAsync(gradYear, cancellationToken),
+            });
 
         /// <summary>
         /// Get the filtered audit log for a grad year (defaults to the current grad year).

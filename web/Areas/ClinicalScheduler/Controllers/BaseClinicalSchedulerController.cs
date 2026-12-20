@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Mvc;
+using Viper.Areas.ClinicalScheduler.Filters;
 using Viper.Areas.ClinicalScheduler.Services;
 using Viper.Classes;
 
@@ -7,6 +9,7 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
     /// Base controller for Clinical Scheduler providing shared functionality
     /// Now inherits from ApiController to get standardized exception handling, response formatting, and filters
     /// </summary>
+    [TypeFilter(typeof(ValidateGradYearFilter))]
     public abstract class BaseClinicalSchedulerController : ApiController
     {
         protected readonly IGradYearService _gradYearService;
@@ -23,7 +26,7 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
         /// <summary>
         /// Gets the target year for operations, using provided year or current grad year from database
         /// </summary>
-        /// <param name="year">Optional year parameter from request</param>
+        /// <param name="year">Optional year parameter from request, already validated by ValidateGradYearFilter</param>
         /// <returns>The target grad year to use</returns>
         protected async Task<int> GetTargetYearAsync(int? year)
         {
@@ -67,5 +70,44 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
             SetExceptionContext(new Dictionary<string, object> { [key] = value });
         }
 
+        /// <summary>
+        /// Runs a management action: null is 404, a rule violation (InvalidOperationException) is 400 with its message
+        /// </summary>
+        protected async Task<IActionResult> OkOrNotFoundAsync<T>(Func<Task<T?>> action) where T : class
+        {
+            try
+            {
+                var result = await action();
+                return result == null ? NotFound() : Ok(result);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// As OkOrNotFoundAsync, for a delete: true is 204, false is 404
+        /// </summary>
+        protected async Task<IActionResult> NoContentOrNotFoundAsync(Func<Task<bool>> action)
+        {
+            try
+            {
+                return await action() ? NoContent() : NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// As OkOrNotFoundAsync, passing the signed-in user's Mothra ID; 401 when nobody is signed in
+        /// </summary>
+        protected Task<IActionResult> OkOrNotFoundAsUserAsync<T>(IUserHelper userHelper, Func<string, Task<T?>> action) where T : class
+        {
+            var user = userHelper.GetCurrentUser();
+            return user == null ? Task.FromResult<IActionResult>(Unauthorized()) : OkOrNotFoundAsync(() => action(user.MothraId));
+        }
     }
 }
