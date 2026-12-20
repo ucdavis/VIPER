@@ -13,9 +13,12 @@ namespace Viper.Models.ClinicalScheduler
         public DateTime DateEnd { get; set; }
         public bool ExtendedRotation { get; set; }
         public int TermCode { get; set; }
-        public bool StartWeek { get; set; }
-        public bool ForcedVacation { get; set; }
+        public bool? StartWeek { get; set; }
+        public bool? ForcedVacation { get; set; }
         public int GradYear { get; set; }
         public int WeekGradYearId { get; set; }
+
+        // Blank on old weeks
+        bool IRotationWeekInfo.StartWeek => StartWeek == true;
     }
 }
