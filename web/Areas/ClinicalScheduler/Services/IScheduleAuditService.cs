@@ -73,6 +73,22 @@ namespace Viper.Areas.ClinicalScheduler.Services
             CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Stage a student request audit row. The caller's SaveChanges commits it together with
+        /// the change it describes, so the change and its audit succeed or fail as one.
+        /// </summary>
+        RequestAudit AddRequestAudit(string studentMothraId, string section, string action, string detail, string modifiedByMothraId);
+
+        /// <summary>
+        /// Stage a management-tool audit row (grade mode and similar). Sets the timestamp; the caller saves.
+        /// </summary>
+        AdminAudit AddAdminAudit(AdminAudit entry);
+
+        /// <summary>
+        /// Stage an externship request audit row. Sets the timestamp; the caller saves.
+        /// </summary>
+        ExternalRequestAudit AddExternalRequestAudit(ExternalRequestAudit entry);
+
+        /// <summary>
         /// Get audit history for an instructor schedule entry
         /// </summary>
         /// <param name="instructorScheduleId">InstructorSchedule ID</param>
