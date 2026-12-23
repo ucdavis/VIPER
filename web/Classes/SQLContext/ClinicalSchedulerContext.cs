@@ -32,6 +32,9 @@ public class ClinicalSchedulerContext : DbContext
     public virtual DbSet<ServiceCoreService> ServiceCoreServices { get; set; }
     public virtual DbSet<StudentCoreService> StudentCoreServices { get; set; }
     public virtual DbSet<ExternalEmailTemplate> ExternalEmailTemplates { get; set; }
+    public virtual DbSet<Visitor> Visitors { get; set; }
+    public virtual DbSet<ExternalStudent> ExternalStudents { get; set; }
+    public virtual DbSet<StudentScheduleEntry> StudentSchedules { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -140,6 +143,42 @@ public class ClinicalSchedulerContext : DbContext
             entity.Property(e => e.Html).HasColumnName("html");
             entity.Property(e => e.Modified).HasColumnName("modified");
             entity.Property(e => e.ModifiedBy).HasColumnName("modifiedby").HasMaxLength(8);
+        });
+
+        modelBuilder.Entity<Visitor>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.ToTable("visitor", schema: "dbo");
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.MothraId).HasColumnName("mothraid").HasMaxLength(8);
+            entity.Property(e => e.StartWeekId).HasColumnName("startWeekID");
+            entity.Property(e => e.EndWeekId).HasColumnName("endWeekID");
+            entity.Property(e => e.AddUser).HasColumnName("addUser").HasMaxLength(8);
+            entity.Property(e => e.AddDate).HasColumnName("addDate");
+            entity.Property(e => e.ModifyUser).HasColumnName("modifyUser").HasMaxLength(8);
+            entity.Property(e => e.ModifyDate).HasColumnName("modifyDate");
+        });
+
+        modelBuilder.Entity<ExternalStudent>(entity =>
+        {
+            entity.HasKey(e => e.ExternalStudentId);
+            entity.ToTable("ExternalStudent", schema: "dbo");
+            entity.Property(e => e.FirstName).HasMaxLength(100);
+            entity.Property(e => e.LastName).HasMaxLength(100);
+            entity.Property(e => e.Email).HasMaxLength(500);
+            // The column is numeric(18,0)
+            entity.Property(e => e.GradYear).HasColumnType("numeric(18,0)").HasConversion<decimal>();
+            // A token, so one student cannot be promoted to two accounts at once
+            entity.Property(e => e.MothraId).HasMaxLength(8).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<StudentScheduleEntry>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.ToTable("studentSchedule", schema: "dbo");
+            entity.Property(e => e.Id).HasColumnName("studentSchedule_ID");
+            entity.Property(e => e.MothraId).HasColumnName("Mothra_ID").HasMaxLength(8);
+            entity.Property(e => e.ExternalStudentId).HasColumnName("externalStudentId");
         });
 
         modelBuilder.Entity<ServiceRequest>(entity =>
