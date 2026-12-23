@@ -122,12 +122,10 @@ public sealed class ReportQueryExecutor : IReportQueryExecutor
     private static SqlCommand Create(SqlConnection connection, string text, IReadOnlyDictionary<string, object> parameters, TimeSpan timeout)
     {
         // Text is built by ReportSqlBuilder from catalog-checked, bracket-quoted names; values are parameters.
-#pragma warning disable CA2100
         var command = new SqlCommand(text, connection)
         {
             CommandTimeout = (int)Math.Ceiling(timeout.TotalSeconds),
         };
-#pragma warning restore CA2100
         foreach ((string name, object value) in parameters)
         {
             if (value is ReportJsonListParameter list)

@@ -117,7 +117,7 @@ public static class ReportParameterBinder
 
     private static BoundReportParameter? BindInput(
         ReportParameter definition,
-        IReadOnlyList<string>? given,
+        IReadOnlyList<string?>? given,
         IReadOnlyDictionary<string, IReadOnlyList<ReportChoice>> choices,
         List<string> errors)
     {
@@ -128,12 +128,11 @@ public static class ReportParameterBinder
         // and all; trimming or dropping it could turn a value that matches an offered choice
         // into one that doesn't. Free text (and an admin-typed default) still gets trimmed, and
         // an empty one dropped, since there's no offered list to preserve it against.
-        // Defensive: the list's element type says non-null, but it comes straight from
-        // System.Text.Json model binding, which doesn't enforce that for a JSON array entry.
-        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        // given's element type is nullable because it comes straight from System.Text.Json model
+        // binding, which doesn't enforce non-null for a JSON array entry.
         List<string> raw = isChoice
-            ? [.. (given ?? []).Where(v => v is not null)]
-            : [.. (given ?? []).Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim())];
+            ? [.. (given ?? []).OfType<string>()]
+            : [.. (given ?? []).Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!.Trim())];
 
         // A key the request omitted entirely falls back to the default; one sent with an empty
         // value is the viewer deliberately clearing a field that started at that default, and
