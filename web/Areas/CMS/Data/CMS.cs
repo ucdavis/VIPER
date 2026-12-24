@@ -101,24 +101,6 @@ namespace Viper.Areas.CMS.Data
         }
         #endregion
 
-        #region public IEnumerable<ContentBlock>? GetContentBlocks(int? contentBlockID, string? friendlyName, string? system, string? viperSectionPath, string? page, int? blockOrder, bool? allowPublicAccess, int? status)
-        /// <summary>
-        /// Get content blocks without filtering on permissions
-        /// </summary>
-        /// <returns>List of blocks</returns>
-        public IEnumerable<ContentBlock>? GetContentBlocks(int? contentBlockID = null, string? friendlyName = null, string? system = null,
-            string? viperSectionPath = null, string? page = null, int? blockOrder = null,
-            bool? allowPublicAccess = null, int? status = null)
-        {
-            var blocks = FetchContentBlocks(contentBlockID, friendlyName, system, viperSectionPath, page, blockOrder, allowPublicAccess, status);
-            if (blocks != null)
-            {
-                SanitizeContentBlocks(blocks);
-            }
-            return blocks;
-        }
-        #endregion
-
         // AsNoTracking because SanitizeContentBlocks mutates b.Content; a later SaveChanges on a
         // tracked entity (e.g. DeleteContentBlock setting State=Modified) would otherwise persist
         // the sanitized HTML back to the DB as a side-effect of a read.
@@ -318,16 +300,6 @@ namespace Viper.Areas.CMS.Data
         }
         #endregion
 
-        #region public string FilePathToWebPath(string filePath)
-        /// <summary>
-        /// Remove root folder in the file path and change path separator to /
-        /// </summary>
-        public string FilePathToWebPath(string filePath)
-        {
-            return filePath.Replace(GetRootFileFolder(), "").Replace(@"\", @"/");
-        }
-        #endregion
-
         #region public bool CheckFilePermission(CMSFile file)
         public bool CheckFilePermission(CMSFile file)
         {
@@ -448,14 +420,14 @@ namespace Viper.Areas.CMS.Data
                     // Legacy parity: a denied file in a ZIP request is audited like a single-file deny.
                     if (_viperContext != null)
                     {
-                        AuditFileAccess(_viperContext, file, currentUser, "AccessFileDenied", string.Empty);
+                        AuditFileAccess(_viperContext, file, currentUser, CmsFileAuditActions.AccessFileDenied, string.Empty);
                     }
                     continue;
                 }
 
                 if (_viperContext != null)
                 {
-                    AuditFileAccess(_viperContext, file, currentUser, "AccessFile", string.Empty);
+                    AuditFileAccess(_viperContext, file, currentUser, CmsFileAuditActions.AccessFile, string.Empty);
                 }
 
                 files.Add(file);
@@ -566,7 +538,7 @@ namespace Viper.Areas.CMS.Data
             {
                 if (_viperContext != null)
                 {
-                    AuditFileAccess(_viperContext, file, currentUser, "AccessFileDenied", detail);
+                    AuditFileAccess(_viperContext, file, currentUser, CmsFileAuditActions.AccessFileDenied, detail);
                 }
 
                 controller.Response.StatusCode = 403;
@@ -575,7 +547,7 @@ namespace Viper.Areas.CMS.Data
 
             if (_viperContext != null)
             {
-                AuditFileAccess(_viperContext, file, currentUser, "AccessFile", detail);
+                AuditFileAccess(_viperContext, file, currentUser, CmsFileAuditActions.AccessFile, detail);
             }
 
             byte[] bytes = System.IO.File.ReadAllBytes(file.FilePath);
@@ -705,25 +677,11 @@ namespace Viper.Areas.CMS.Data
             return CmsFileCrypto.DecryptBytes(encryptedData, CmsFileCrypto.DecryptDbKey(keystring, _masterKey));
         }
         #endregion
-
-        #region public string DecryptAES(string encryptedString, string Key)
-        /// <summary>
-        /// Decrypt a CF-format (UU-encoded AES-ECB) string with the given base64 key.
-        /// </summary>
-        /// <returns>decoded string</returns>
-        public string DecryptAES(string encryptedString, string Key)
-        {
-            return CmsFileCrypto.DecryptDbKey(encryptedString, Key);
-        }
-        #endregion
-
     }
 
     public interface ICMS
     {
         IEnumerable<ContentBlock>? GetContentBlocksAllowed(int? contentBlockID, string? friendlyName, string? system, string? viperSectionPath, string? page, int? blockOrder, bool? allowPublicAccess, int? status);
-
-        IEnumerable<ContentBlock>? GetContentBlocks(int? contentBlockID = null, string? friendlyName = null, string? system = null, string? viperSectionPath = null, string? page = null, int? blockOrder = null, bool? allowPublicAccess = null, int? status = null);
 
         CMSFile? GetFile(string? fileGUID, string? oldURL, string? friendlyName, string? folder, string? name);
 
@@ -735,27 +693,13 @@ namespace Viper.Areas.CMS.Data
 
         CMSFile? GetFileByFolderAndName(string folder, string name);
 
-        static string GetFriendlyURL(string friendlyName) => throw new NotImplementedException();
-
-        static string GetURL(string fileGUID) => throw new NotImplementedException();
-
-        static string GetRootFileFolder() => throw new NotImplementedException();
-
-        static void ReplaceRootFolder(CMSFile file) => throw new NotImplementedException();
-
-        string FilePathToWebPath(string filePath);
-
         bool CheckFilePermission(CMSFile file);
 
         IActionResult DownloadZip(Controller controller, string[] fileGUIDs, string fileName = "FileDownload.zip");
 
         IActionResult ProvideFile(Controller controller, string id, string friendlyName, string oldURL);
 
-        static void AuditFileAccess(VIPERContext viperContext, CMSFile file, AaudUser? user, string action, string detail) => throw new NotImplementedException();
-
         byte[] DecryptFile(byte[] encryptedData, string keystring);
-
-        string DecryptAES(string encryptedString, string Key);
 
     }
 }
