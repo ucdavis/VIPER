@@ -101,9 +101,6 @@ namespace Viper.Areas.CMS.Data
         }
         #endregion
 
-        #region public IEnumerable<ContentBlock>? GetContentBlocks(int? contentBlockID, string? friendlyName, string? system, string? viperSectionPath, string? page, int? blockOrder, bool? allowPublicAccess, int? status)
-        #endregion
-
         // AsNoTracking because SanitizeContentBlocks mutates b.Content; a later SaveChanges on a
         // tracked entity (e.g. DeleteContentBlock setting State=Modified) would otherwise persist
         // the sanitized HTML back to the DB as a side-effect of a read.
@@ -301,9 +298,6 @@ namespace Viper.Areas.CMS.Data
                 file.FilePath = fixedPath;
             }
         }
-        #endregion
-
-        #region public string FilePathToWebPath(string filePath)
         #endregion
 
         #region public bool CheckFilePermission(CMSFile file)
@@ -683,10 +677,6 @@ namespace Viper.Areas.CMS.Data
             return CmsFileCrypto.DecryptBytes(encryptedData, CmsFileCrypto.DecryptDbKey(keystring, _masterKey));
         }
         #endregion
-
-        #region public string DecryptAES(string encryptedString, string Key)
-        #endregion
-
     }
 
     public interface ICMS
