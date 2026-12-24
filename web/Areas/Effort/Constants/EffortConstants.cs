@@ -156,11 +156,6 @@ public static class EffortConstants
     #region Harvest Source and Status Strings
 
     /// <summary>
-    /// Status value indicating a term has been harvested.
-    /// </summary>
-    public const string TermStatusHarvested = "Harvested";
-
-    /// <summary>
     /// Source identifier for CREST-imported data.
     /// </summary>
     public const string SourceCrest = "CREST";
