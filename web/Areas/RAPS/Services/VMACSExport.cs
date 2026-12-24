@@ -53,26 +53,6 @@ namespace Viper.Areas.RAPS.Services
         }
 
         /// <summary>
-        /// Export to multiple instances of VMACS. Intended to be used by routines (can set mothraId for audit log)
-        /// </summary>
-        /// <param name="instances">VMTH,VMLF,UCVMCSD</param>
-        /// <param name="loginid">LoginId of specific user to push</param>
-        /// <param name="roleIds">RoleIds of specific role(s) to push</param>
-        /// <param name="mothraId">MothraId of logged in user, or hard coded user to record in log</param>
-        /// <param name="debugOnly">If true, don't send, just log</param>
-        public async Task<List<string>> ExportToInstances(string instances, string? mothraId, string? loginid = null, string? roleIds = null,
-            bool debugOnly = false)
-        {
-            _ = mothraId ?? UserHelper.GetCurrentUser()?.MothraId;
-            List<string> messages = new();
-            foreach (string instance in instances.Split(",").Where(i => !string.IsNullOrEmpty(i)))
-            {
-                await ExportToVMACS(instance: instance, loginId: loginid, roleIds: roleIds, messages: messages, debugOnly: debugOnly);
-            }
-            return messages;
-        }
-
-        /// <summary>
         /// Export to a single instance, and optionally a specific server. Note that this is the method to allow a specific server to be targeted.
         /// </summary>
         /// <param name="instance">VMTH,VMLF,UCVMCSD</param>
