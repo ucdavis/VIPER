@@ -35,4 +35,15 @@ public class EffortTypeOptionDto
     /// Whether this effort type is allowed on R courses.
     /// </summary>
     public bool AllowedOnRCourses { get; set; }
+
+    /// <summary>
+    /// Whether this effort type is allowed on courses outside the DVM subject.
+    /// </summary>
+    public bool AllowedOnNonDvm { get; set; }
+
+    /// <summary>
+    /// Whether the current user may pick this effort type. False only for faculty entering
+    /// their own effort when the type is not open to faculty.
+    /// </summary>
+    public bool CanEnter { get; set; }
 }

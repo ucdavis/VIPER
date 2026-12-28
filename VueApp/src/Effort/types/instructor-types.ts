@@ -138,6 +138,8 @@ type EffortTypeOptionDto = {
     allowedOnDvm: boolean
     allowedOn199299: boolean
     allowedOnRCourses: boolean
+    allowedOnNonDvm: boolean
+    canEnter: boolean
 }
 
 type RoleOptionDto = {

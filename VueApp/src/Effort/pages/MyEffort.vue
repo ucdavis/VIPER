@@ -246,6 +246,7 @@ import { useQuasar } from "quasar"
 import { verificationService } from "../services/verification-service"
 import { recordService } from "../services/record-service"
 import { useEffortRecordManagement, formatEffortDate } from "../composables/use-effort-record-management"
+import { isEffortTypeSelectable } from "../utils/effort-type-filters"
 import type { MyEffortDto, EffortTypeOptionDto, InstructorEffortRecordDto } from "../types"
 import { VerificationErrorCodes } from "../types"
 import StatusBanner from "@/components/StatusBanner.vue"
@@ -295,19 +296,12 @@ const hasClinicalEffort = computed(() => {
 })
 
 /**
- * Checks if the effort type is restricted for the given course classification.
- * A restricted type is one that cannot be re-added after deletion because it's
- * not allowed on the course's category (DVM, 199/299, or R-course).
+ * A restricted type is one that cannot be re-added after deletion, because it is not
+ * allowed on the course's category or is not open to faculty.
  */
 function isRestrictedEffortType(record: InstructorEffortRecordDto): boolean {
     const effortType = effortTypes.value.find((et) => et.id === record.effortType)
-    if (!effortType) return false
-
-    const course = record.course
-    if (course.isDvm && !effortType.allowedOnDvm) return true
-    if (course.is199299 && !effortType.allowedOn199299) return true
-    if (course.isRCourse && !effortType.allowedOnRCourses) return true
-    return false
+    return effortType !== undefined && !isEffortTypeSelectable(effortType, record.course)
 }
 
 function confirmDelete(record: InstructorEffortRecordDto) {
@@ -319,7 +313,7 @@ function confirmDelete(record: InstructorEffortRecordDto) {
 
     if (isRestricted) {
         message =
-            `Warning: This record uses effort type "${effortTypeDesc}" which is restricted for this course type. ` +
+            `Warning: This record uses effort type "${effortTypeDesc}", which you cannot add to this course. ` +
             `If you delete it, you will not be able to add it back with the same effort type. ` +
             `Are you sure you want to delete this effort record?`
     }
