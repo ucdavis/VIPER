@@ -58,13 +58,6 @@ namespace Viper.Areas.CMS.Constants
             return InlineUnsafeExtensions.Contains(GetExtension(fileName));
         }
 
-        public static string GetMimeType(string fileName)
-        {
-            return MimeTypes.TryGetValue(GetExtension(fileName), out var mimeType)
-                ? mimeType
-                : "application/octet-stream";
-        }
-
         private static string GetExtension(string fileName)
         {
             return Path.GetExtension(fileName).TrimStart('.');
