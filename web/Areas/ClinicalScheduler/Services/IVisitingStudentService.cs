@@ -13,7 +13,7 @@ namespace Viper.Areas.ClinicalScheduler.Services
         Task<List<PersonOptionDto>> SearchPeopleAsync(string search, CancellationToken cancellationToken = default);
 
         Task<List<VisitorDto>> GetVisitorsAsync(int gradYear, CancellationToken cancellationToken = default);
-        Task<VisitorDto> AddVisitorAsync(int gradYear, SaveVisitorRequest request, string modifiedByMothraId, CancellationToken cancellationToken = default);
+        Task<VisitorDto?> AddVisitorAsync(int gradYear, SaveVisitorRequest request, string modifiedByMothraId, CancellationToken cancellationToken = default);
         Task<VisitorDto?> UpdateVisitorAsync(int gradYear, int id, SaveVisitorRequest request, string modifiedByMothraId, CancellationToken cancellationToken = default);
         Task<bool> RemoveVisitorAsync(int gradYear, int id, string modifiedByMothraId, CancellationToken cancellationToken = default);
 

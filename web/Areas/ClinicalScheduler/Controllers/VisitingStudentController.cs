@@ -41,7 +41,7 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
         [HttpPost("{gradYear:int}/visitors")]
         [ProducesResponseType(typeof(VisitorDto), 200)]
         public Task<IActionResult> AddVisitor(int gradYear, [FromBody] SaveVisitorRequest request, CancellationToken cancellationToken = default) =>
-            OkOrNotFoundAsUserAsync(_userHelper, async user => await _visiting.AddVisitorAsync(gradYear, request, user, cancellationToken));
+            OkOrNotFoundAsUserAsync(_userHelper, user => _visiting.AddVisitorAsync(gradYear, request, user, cancellationToken));
 
         [HttpPut("{gradYear:int}/visitors/{id:int}")]
         [ProducesResponseType(typeof(VisitorDto), 200)]

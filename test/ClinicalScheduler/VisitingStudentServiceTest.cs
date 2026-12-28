@@ -51,7 +51,7 @@ namespace Viper.test.ClinicalScheduler
 
             var added = await _service.AddVisitorAsync(Year, new SaveVisitorRequest { MothraId = "stu1", StartWeekId = 1, EndWeekId = 3 }, Manager, ct);
 
-            Assert.Equal(("Doe, Jane", 1, 3), (added.FullName, added.StartWeekNum!.Value, added.EndWeekNum!.Value));
+            Assert.Equal(("Doe, Jane", 1, 3), (added!.FullName, added.StartWeekNum!.Value, added.EndWeekNum!.Value));
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 _service.AddVisitorAsync(Year, new SaveVisitorRequest { MothraId = "stu1", StartWeekId = 1, EndWeekId = 2 }, Manager, ct));
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -123,6 +123,25 @@ namespace Viper.test.ClinicalScheduler
             var edit = new SaveExternalStudentRequest { FirstName = "Jane", LastName = "Doe", Email = "jane@vet.edu", StartWeekId = 1, EndWeekId = 3 };
             await Assert.ThrowsAsync<InvalidOperationException>(() => _service.SaveExternalStudentAsync(Year, 1, edit, ct));
             await Assert.ThrowsAsync<InvalidOperationException>(() => _service.DeleteExternalStudentAsync(Year, 1, ct));
+        }
+
+        [Fact]
+        public async Task Promote_WhenAlreadyAVisitor_KeepsTheirWeeks_AndNeedsNoneOnTheStudent()
+        {
+            var ct = TestContext.Current.CancellationToken;
+            _context.Visitors.Add(new Visitor { Id = 7, MothraId = "stu1", GradYear = Year, StartWeekId = 1, EndWeekId = 3, AddUser = Manager });
+            var student = await _context.ExternalStudents.SingleAsync(s => s.ExternalStudentId == 1, ct);
+            student.StartWeekId = null;
+            student.EndWeekId = null;
+            await _context.SaveChangesAsync(ct);
+
+            var promoted = await _service.PromoteAsync(Year, 1, "jdoe@ucdavis.edu", Manager, ct);
+
+            Assert.Equal("stu1", promoted!.MothraId);
+            var visitor = await _context.Visitors.AsNoTracking().SingleAsync(ct);
+            Assert.Equal((7, 1, 3), (visitor.Id, visitor.StartWeekId, visitor.EndWeekId));
+            Assert.All(await _context.StudentSchedules.AsNoTracking().ToListAsync(ct),
+                s => Assert.Equal(("stu1", null), (s.MothraId, s.ExternalStudentId)));
         }
 
         [Fact]

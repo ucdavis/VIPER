@@ -63,7 +63,7 @@ namespace Viper.Areas.ClinicalScheduler.Services
             return visitors.OrderBy(v => v.FullName, StringComparer.OrdinalIgnoreCase).ThenBy(v => v.MothraId, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        public async Task<VisitorDto> AddVisitorAsync(int gradYear, SaveVisitorRequest request, string modifiedByMothraId, CancellationToken cancellationToken = default)
+        public async Task<VisitorDto?> AddVisitorAsync(int gradYear, SaveVisitorRequest request, string modifiedByMothraId, CancellationToken cancellationToken = default)
         {
             var mothraId = request.MothraId?.Trim();
             if (string.IsNullOrEmpty(mothraId)) throw new InvalidOperationException("Choose a person to add as a visitor.");
@@ -92,7 +92,8 @@ namespace Viper.Areas.ClinicalScheduler.Services
                 await _context.SaveChangesAsync(ct);
                 return added;
             }, IsolationLevel.Serializable, cancellationToken);
-            return (await GetVisitorsAsync(gradYear, cancellationToken)).First(v => v.Id == visitor.Id);
+            // Null when another request removed the visitor since the save
+            return (await GetVisitorsAsync(gradYear, cancellationToken)).FirstOrDefault(v => v.Id == visitor.Id);
         }
 
         public async Task<VisitorDto?> UpdateVisitorAsync(int gradYear, int id, SaveVisitorRequest request, string modifiedByMothraId, CancellationToken cancellationToken = default)
@@ -107,7 +108,7 @@ namespace Viper.Areas.ClinicalScheduler.Services
             visitor.ModifyDate = DateTime.Now;
             Audit(gradYear, visitor.MothraId, modifiedByMothraId, $"Changed visitor {name} for {gradYear} to weeks {startNum} - {endNum}.");
             await _context.SaveOrConflictAsync(cancellationToken);
-            return (await GetVisitorsAsync(gradYear, cancellationToken)).First(v => v.Id == id);
+            return (await GetVisitorsAsync(gradYear, cancellationToken)).FirstOrDefault(v => v.Id == id);
         }
 
         public async Task<bool> RemoveVisitorAsync(int gradYear, int id, string modifiedByMothraId, CancellationToken cancellationToken = default)
@@ -244,8 +245,8 @@ namespace Viper.Areas.ClinicalScheduler.Services
             _context.Persons.AsNoTracking().Where(p => p.IdsMothraId == mothraId).Select(p => p.PersonDisplayFullName)
                 .FirstOrDefaultAsync(cancellationToken);
 
-        private Task<ExternalStudentDto> GetExternalStudentAsync(int id, CancellationToken cancellationToken) =>
-            ToDtos(_context.ExternalStudents.Where(s => s.ExternalStudentId == id)).FirstAsync(cancellationToken);
+        private Task<ExternalStudentDto?> GetExternalStudentAsync(int id, CancellationToken cancellationToken) =>
+            ToDtos(_context.ExternalStudents.Where(s => s.ExternalStudentId == id)).FirstOrDefaultAsync(cancellationToken);
 
         private IQueryable<ExternalStudentDto> ToDtos(IQueryable<ExternalStudent> students) =>
             students.AsNoTracking().Select(s => new ExternalStudentDto
