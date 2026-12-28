@@ -35,6 +35,15 @@ reviews:
     - "!**/*.min.js"
     - "!**/*.min.css"
 
+  path_instructions:
+    # CI finds unused code, but not what a deletion leaves behind.
+    - path: "**"
+      instructions: >
+        When a change deletes code, flag what it leaves behind: comments,
+        section headers and #region blocks that are now empty or still mention
+        the deleted code, and remaining members, including constructors and
+        overrides, that only the deleted code used.
+
   pre_merge_checks:
     title:
       mode: warning

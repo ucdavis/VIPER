@@ -5,6 +5,8 @@ namespace Viper.Areas.Scheduler.Services;
 /// The discovery pass at startup reads this attribute and registers the job
 /// with Hangfire.
 /// </summary>
+// Job classes are found by reflection, so tell ReSharper they are used
+[JetBrains.Annotations.MeansImplicitUse]
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
 public sealed class ScheduledJobAttribute : Attribute
 {
