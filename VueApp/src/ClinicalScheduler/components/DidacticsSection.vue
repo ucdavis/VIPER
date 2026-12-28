@@ -34,22 +34,10 @@
         >
             <template #body-cell-name="cell">
                 <q-td :props="cell">
-                    <q-btn
-                        flat
-                        dense
-                        no-caps
-                        no-wrap
-                        color="primary"
-                        :aria-label="`Edit ${cell.row.name}`"
+                    <EditNameButton
+                        :name="cell.row.name"
                         @click="startEdit(cell.row)"
-                    >
-                        <q-icon
-                            name="edit"
-                            size="1em"
-                            class="q-mr-xs"
-                        />
-                        {{ cell.row.name }}
-                    </q-btn>
+                    />
                 </q-td>
             </template>
         </q-table>
@@ -198,6 +186,7 @@ import "@/styles/compact-form.css"
 import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
+import EditNameButton from "./EditNameButton.vue"
 import ManagementDialog from "./ManagementDialog.vue"
 import { DidacticService } from "../services/didactic-service"
 import { ManagementService } from "../services/management-service"

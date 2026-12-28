@@ -52,12 +52,8 @@
         >
             <template #body-cell-coreName="props">
                 <q-td :props="props">
-                    <q-btn
-                        flat
-                        no-caps
-                        color="primary"
-                        :label="props.row.coreName"
-                        :aria-label="`Edit ${props.row.coreName}`"
+                    <EditNameButton
+                        :name="props.row.coreName"
                         @click="startEdit(props.row)"
                     />
                 </q-td>
@@ -164,6 +160,7 @@ import type { QTableColumn, ValidationRule } from "quasar"
 import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
+import EditNameButton from "../components/EditNameButton.vue"
 import ManagementDialog from "../components/ManagementDialog.vue"
 import { ManagementService } from "../services/management-service"
 import { required } from "../utils/form-rules"
