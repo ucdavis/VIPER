@@ -34,9 +34,6 @@ namespace Viper.Classes.Utilities
         }
 
         /*
-         * IAM Ids
-         */
-        /*
          * Get People / contact info
          */
         /// <summary>
@@ -99,7 +96,7 @@ namespace Viper.Classes.Utilities
         }
 
         /*
-         * Associations - Employee, SIS, Directory
+         * Associations - Employee, SIS
          */
         /// <summary>
         /// Get all employee associations for an individual
