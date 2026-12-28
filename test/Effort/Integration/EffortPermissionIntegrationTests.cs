@@ -18,9 +18,36 @@ public class EffortPermissionIntegrationTests : EffortIntegrationTestBase
         _permissionService = new EffortPermissionService(
             EffortContext,
             RapsContext,
+            LoginsContext,
+            DictionaryContext,
             MockUserHelper
         );
     }
+
+    #region Report Unit Tests
+
+    [Theory]
+    [InlineData("PMI", "CAHFS", true)]
+    [InlineData("PMI", "WHC,CAHFS", true)]
+    [InlineData("CAHFS", null, true)]
+    [InlineData("PMI", "CAHFSX", false)]
+    [InlineData("PMI", null, false)]
+    public async Task DepartmentAccess_CanViewInstructor_ThroughReportUnit(string dept, string? reportUnit, bool expected)
+    {
+        SetupUserWithDepartmentViewAccess("CAHFS");
+
+        Assert.Equal(expected, await _permissionService.CanViewInstructorAsync(dept, reportUnit, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SelfServiceAccess_CannotViewInstructor_ThroughReportUnit()
+    {
+        SetupUserWithSelfServiceAccess();
+
+        Assert.False(await _permissionService.CanViewInstructorAsync("PMI", "CAHFS", TestContext.Current.CancellationToken));
+    }
+
+    #endregion
 
     #region Full Access (ViewAllDepartments) Tests
 
@@ -448,7 +475,7 @@ public class EffortPermissionIntegrationTests : EffortIntegrationTestBase
         // Arrange - User has ViewAllDepartments (full access)
         SetupUserWithFullAccess();
 
-        // Act - Should have access to all departments regardless of UserAccess entries
+        // Act - Should have access to all departments regardless of AppsApprovers entries
         var hasDeptAccess = await _permissionService.HasDepartmentLevelAccessAsync(TestContext.Current.CancellationToken);
         var canViewAllDepts = await _permissionService.CanViewDepartmentAsync(ApcDepartment, TestContext.Current.CancellationToken);
 
@@ -475,25 +502,28 @@ public class EffortPermissionIntegrationTests : EffortIntegrationTestBase
     }
 
     [Fact]
-    public async Task InactiveUserAccess_IsIgnored()
+    public async Task ApprovalForAnotherApp_IsIgnored()
     {
-        // Arrange - Add inactive UserAccess entry
+        // Arrange - AppsApprovers is shared by many applications
         SetupUserWithDepartmentViewAccess(DvmDepartment);
 
-        // Add an inactive entry for VME
-        EffortContext.UserAccess.Add(new UserAccess
-        {
-            PersonId = TestUserAaudId,
-            DepartmentCode = VmeDepartment,
-            IsActive = false // Inactive!
-        });
-        await EffortContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        AddDepartmentApprovals(EffortPermissionService.EffortAppId + 1, VmeDepartment);
 
         // Act
         var canViewVme = await _permissionService.CanViewDepartmentAsync(VmeDepartment, TestContext.Current.CancellationToken);
 
-        // Assert - Inactive access should be ignored
+        // Assert
         Assert.False(canViewVme);
+    }
+
+    [Fact]
+    public async Task AuthorizedDepartments_UsesPrimaryUnitForSharedCampusCode()
+    {
+        SetupUserWithDepartmentViewAccess(VmeDepartment);
+
+        var departments = await _permissionService.GetAuthorizedDepartmentsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([VmeDepartment], departments);
     }
 
     #endregion

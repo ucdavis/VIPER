@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Viper.Areas.Effort.Constants;
+using Viper.Areas.Effort.Helpers;
 using Viper.Areas.Effort.Models.DTOs.Responses;
 using Viper.Areas.Effort.Models.Entities;
 
@@ -39,7 +40,7 @@ public class DashboardService : IDashboardService
         var personsQuery = _context.Persons.Where(p => p.TermCode == termCode);
         if (hasDeptFilter)
         {
-            personsQuery = personsQuery.Where(p => departmentCodes!.Contains(p.EffortDept));
+            personsQuery = personsQuery.InDepartments(departmentCodes!);
         }
 
         // Get basic instructor counts
@@ -103,7 +104,7 @@ public class DashboardService : IDashboardService
         var personsQuery = _context.Persons.Where(p => p.TermCode == termCode);
         if (hasDeptFilter)
         {
-            personsQuery = personsQuery.Where(p => departmentCodes!.Contains(p.EffortDept));
+            personsQuery = personsQuery.InDepartments(departmentCodes!);
         }
 
         // Get department breakdown
@@ -151,7 +152,7 @@ public class DashboardService : IDashboardService
         var instructorsQuery = _context.Persons.Where(p => p.TermCode == termCode);
         if (hasDeptFilter)
         {
-            instructorsQuery = instructorsQuery.Where(p => departmentCodes!.Contains(p.EffortDept));
+            instructorsQuery = instructorsQuery.InDepartments(departmentCodes!);
         }
 
         var personIdsWithRecords = await _context.Records

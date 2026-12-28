@@ -5,13 +5,17 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using MockQueryable.NSubstitute;
 using NSubstitute;
 using NSubstitute.ReturnsExtensions;
 using Viper.Areas.Effort;
 using Viper.Areas.Effort.Constants;
 using Viper.Areas.Effort.Models.Entities;
+using Viper.Areas.Effort.Services;
 using Viper.Classes.SQLContext;
 using Viper.Models.AAUD;
+using Viper.Models.Dictionary;
+using Viper.Models.Logins;
 using Viper.Models.RAPS;
 
 namespace Viper.test.Effort;
@@ -39,6 +43,8 @@ public abstract class EffortIntegrationTestBase : IDisposable
 
     protected readonly EffortDbContext EffortContext;
     protected readonly RAPSContext RapsContext;
+    protected readonly LoginsContext LoginsContext;
+    protected readonly DictionaryContext DictionaryContext;
     protected readonly IUserHelper MockUserHelper;
 
     protected EffortIntegrationTestBase()
@@ -52,6 +58,25 @@ public abstract class EffortIntegrationTestBase : IDisposable
 
         // Create RAPS context for permission checking
         RapsContext = CreateRAPSContext();
+
+        LoginsContext = new LoginsContext(new DbContextOptionsBuilder<LoginsContext>()
+            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .Options);
+
+        // dvtSVMUnit is keyless, so the in-memory provider cannot seed it
+        DictionaryContext = Substitute.ForPartsOf<DictionaryContext>(new DbContextOptionsBuilder<DictionaryContext>()
+            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .Options);
+        var units = new List<DvtSvmUnit>
+        {
+            new() { Code = CampusCode(DvmDepartment), SimpleName = DvmDepartment, ParentId = 1 },
+            // Shares VME's code; VME is flagged as the primary unit for it
+            new() { Code = CampusCode(VmeDepartment), SimpleName = "OTHER", ParentId = 0, PrimaryForDeptCode = false },
+            new() { Code = CampusCode(VmeDepartment), SimpleName = VmeDepartment, ParentId = 1, PrimaryForDeptCode = true },
+            new() { Code = CampusCode(ApcDepartment), SimpleName = ApcDepartment, ParentId = 1 },
+            new() { Code = CampusCode("CAHFS"), SimpleName = "CAHFS", ParentId = 1 }
+        }.BuildMockDbSet();
+        DictionaryContext.SvmUnits.Returns(units);
 
         // Setup UserHelper mock
         MockUserHelper = Substitute.For<IUserHelper>();
@@ -143,6 +168,23 @@ public abstract class EffortIntegrationTestBase : IDisposable
         AaudUserId = aaudUserId ?? TestUserAaudId
     };
 
+    /// <summary>A stand-in for the campus code that AppsApprovers stores in place of the simple name.</summary>
+    private static string CampusCode(string department) => $"07{department}";
+
+    /// <summary>
+    /// Grants the test user the departments in AppsApprovers for the given application
+    /// </summary>
+    protected void AddDepartmentApprovals(int appId, params string[] departments)
+    {
+        LoginsContext.AppsApprovers.AddRange(departments.Select(dept => new AppsApprover
+        {
+            AppId = appId,
+            MothraId = TestUserMothraId,
+            DeptCode = CampusCode(dept)
+        }));
+        LoginsContext.SaveChanges();
+    }
+
     /// <summary>
     /// Sets up user with ViewAllDepartments (full access) permission
     /// </summary>
@@ -174,17 +216,7 @@ public abstract class EffortIntegrationTestBase : IDisposable
             EffortPermissions.ViewDept
         });
 
-        // Add UserAccess entries for departments
-        foreach (var dept in departments)
-        {
-            EffortContext.UserAccess.Add(new UserAccess
-            {
-                PersonId = TestUserAaudId,
-                DepartmentCode = dept,
-                IsActive = true
-            });
-        }
-        EffortContext.SaveChanges();
+        AddDepartmentApprovals(EffortPermissionService.EffortAppId, departments);
     }
 
     /// <summary>
@@ -204,17 +236,7 @@ public abstract class EffortIntegrationTestBase : IDisposable
             EffortPermissions.EditEffort
         });
 
-        // Add UserAccess entries for departments
-        foreach (var dept in departments)
-        {
-            EffortContext.UserAccess.Add(new UserAccess
-            {
-                PersonId = TestUserAaudId,
-                DepartmentCode = dept,
-                IsActive = true
-            });
-        }
-        EffortContext.SaveChanges();
+        AddDepartmentApprovals(EffortPermissionService.EffortAppId, departments);
     }
 
     /// <summary>
@@ -369,6 +391,8 @@ public abstract class EffortIntegrationTestBase : IDisposable
         {
             EffortContext?.Dispose();
             RapsContext?.Dispose();
+            LoginsContext?.Dispose();
+            DictionaryContext?.Dispose();
         }
     }
 }

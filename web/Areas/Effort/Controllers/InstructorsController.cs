@@ -37,7 +37,7 @@ public class InstructorsController : BaseEffortController
         int personId, int termCode, CancellationToken ct)
     {
         var instructor = await _instructorService.GetInstructorAsync(personId, termCode, ct);
-        if (instructor == null || !await _permissionService.CanViewDepartmentAsync(instructor.EffortDept, ct))
+        if (instructor == null || !await _permissionService.CanViewInstructorAsync(instructor.EffortDept, instructor.ReportUnit, ct))
         {
             return (null, NotFound("Instructor not found"));
         }

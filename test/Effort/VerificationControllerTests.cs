@@ -41,6 +41,9 @@ public sealed class VerificationControllerTests
             _settingsMock,
             _loggerMock);
 
+        _permissionServiceMock.CanViewInstructorAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(ci => _permissionServiceMock.CanViewDepartmentAsync(ci.ArgAt<string>(0), ci.ArgAt<CancellationToken>(2)));
+
         SetupControllerContext();
     }
 

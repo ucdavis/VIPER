@@ -8,21 +8,32 @@ namespace Viper.Areas.Effort.Services;
 /// Service for checking Effort system permissions.
 /// Implements two-layer permission model:
 /// - RAPS permissions (ViewAllDepartments, ViewDept, etc.)
-/// - UserAccess table for department filtering
+/// - Logins.dbo.AppsApprovers for department filtering, the list VIPER 1 uses and staff maintain
 /// </summary>
 public class EffortPermissionService : IEffortPermissionService
 {
+    /// <summary>Effort's application ID in the Logins database.</summary>
+    public const int EffortAppId = 2;
+
     private readonly EffortDbContext _context;
     private readonly RAPSContext _rapsContext;
+    private readonly LoginsContext _loginsContext;
+    private readonly DictionaryContext _dictionaryContext;
     private readonly IUserHelper _userHelper;
+    // Checked several times in one request, and each load queries two databases
+    private List<string>? _authorizedDepartments;
 
     public EffortPermissionService(
         EffortDbContext context,
         RAPSContext rapsContext,
+        LoginsContext loginsContext,
+        DictionaryContext dictionaryContext,
         IUserHelper? userHelper = null)
     {
         _context = context;
         _rapsContext = rapsContext;
+        _loginsContext = loginsContext;
+        _dictionaryContext = dictionaryContext;
         _userHelper = userHelper ?? new UserHelper();
     }
 
@@ -89,6 +100,14 @@ public class EffortPermissionService : IEffortPermissionService
     }
 
     /// <inheritdoc />
+    public async Task<bool> CanViewInstructorAsync(string effortDept, string? reportUnit, CancellationToken ct = default)
+    {
+        return await HasFullAccessAsync(ct)
+            || (await HasDepartmentLevelAccessAsync(ct)
+                && IsInDepartments(effortDept, reportUnit, await GetAuthorizedDepartmentsAsync(ct)));
+    }
+
+    /// <inheritdoc />
     public async Task<bool> CanEditDepartmentAsync(string departmentCode, CancellationToken ct = default)
     {
         if (await HasFullAccessAsync(ct))
@@ -119,17 +138,45 @@ public class EffortPermissionService : IEffortPermissionService
             return new List<string>();
         }
 
-        var personId = GetCurrentPersonId();
-        if (personId == 0)
+        return _authorizedDepartments ??= await LoadAuthorizedDepartmentsAsync(ct);
+    }
+
+    private async Task<List<string>> LoadAuthorizedDepartmentsAsync(CancellationToken ct)
+    {
+        var mothraId = _userHelper.GetCurrentUser()?.MothraId;
+        if (string.IsNullOrWhiteSpace(mothraId))
         {
-            return new List<string>();
+            return [];
         }
 
-        return await _context.UserAccess
+        var deptCodes = await _loginsContext.AppsApprovers
             .AsNoTracking()
-            .Where(ua => ua.PersonId == personId && ua.IsActive)
-            .Select(ua => ua.DepartmentCode)
+            .Where(a => a.AppId == EffortAppId && a.MothraId == mothraId && a.DeptCode != null)
+            .Select(a => a.DeptCode)
+            .Distinct()
             .ToListAsync(ct);
+        if (deptCodes.Count == 0)
+        {
+            return [];
+        }
+
+        // Approvers are stored by campus department code, Effort uses the simple name (VME).
+        // Several units can share a code, so take the one VIPER 1 does.
+        var units = await _dictionaryContext.SvmUnits
+            .AsNoTracking()
+            .Where(u => deptCodes.Contains(u.Code))
+            .OrderByDescending(u => u.PrimaryForDeptCode)
+            .ThenBy(u => u.ParentId)
+            .Select(u => new { u.Code, u.SimpleName })
+            .ToListAsync(ct);
+
+        return units
+            .GroupBy(u => u.Code?.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First().SimpleName?.Trim())
+            .OfType<string>()
+            .Where(name => name.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     /// <inheritdoc />
@@ -151,25 +198,7 @@ public class EffortPermissionService : IEffortPermissionService
             return true;
         }
 
-        if (!_userHelper.HasPermission(_rapsContext, user, EffortPermissions.ViewDept))
-        {
-            return false;
-        }
-
-        var person = await _context.Persons
-            .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.PersonId == personId && p.TermCode == termCode, ct);
-
-        if (person == null)
-        {
-            return false;
-        }
-
-        var authorizedDepts = await GetAuthorizedDepartmentsAsync(ct);
-
-        return authorizedDepts.Contains(person.EffortDept, StringComparer.OrdinalIgnoreCase) ||
-               (!string.IsNullOrEmpty(person.ReportUnit) &&
-                authorizedDepts.Contains(person.ReportUnit, StringComparer.OrdinalIgnoreCase));
+        return await HasPersonTermAccessAsync(personId, termCode, EffortPermissions.ViewDept, ct);
     }
 
     /// <inheritdoc />
@@ -199,25 +228,7 @@ public class EffortPermissionService : IEffortPermissionService
         }
 
         // Department-level edit
-        if (!_userHelper.HasPermission(_rapsContext, user, EffortPermissions.EditEffort))
-        {
-            return false;
-        }
-
-        var person = await _context.Persons
-            .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.PersonId == personId && p.TermCode == termCode, ct);
-
-        if (person == null)
-        {
-            return false;
-        }
-
-        var authorizedDepts = await GetAuthorizedDepartmentsAsync(ct);
-
-        return authorizedDepts.Contains(person.EffortDept, StringComparer.OrdinalIgnoreCase) ||
-               (!string.IsNullOrEmpty(person.ReportUnit) &&
-                authorizedDepts.Contains(person.ReportUnit, StringComparer.OrdinalIgnoreCase));
+        return await HasPersonTermAccessAsync(personId, termCode, EffortPermissions.EditEffort, ct);
     }
 
     /// <inheritdoc />
@@ -258,6 +269,31 @@ public class EffortPermissionService : IEffortPermissionService
     }
 
     /// <summary>
+    /// Checks if the current user holds the permission and is authorized for the person's
+    /// department or report unit in the term.
+    /// </summary>
+    private async Task<bool> HasPersonTermAccessAsync(int personId, int termCode, string requiredPermission, CancellationToken ct)
+    {
+        if (!await HasPermissionAsync(requiredPermission, ct))
+        {
+            return false;
+        }
+
+        var person = await _context.Persons
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.PersonId == personId && p.TermCode == termCode, ct);
+
+        if (person == null)
+        {
+            return false;
+        }
+
+        var authorizedDepts = await GetAuthorizedDepartmentsAsync(ct);
+
+        return IsInDepartments(person.EffortDept, person.ReportUnit, authorizedDepts);
+    }
+
+    /// <summary>
     /// Checks if the current user has access to a person's data based on department authorization.
     /// </summary>
     private async Task<bool> HasPersonAccessAsync(int personId, string requiredPermission, CancellationToken ct)
@@ -287,10 +323,15 @@ public class EffortPermissionService : IEffortPermissionService
             .Select(p => new { p.EffortDept, p.ReportUnit })
             .ToListAsync(ct);
 
-        return persons.Any(p =>
-            authorizedDepts.Contains(p.EffortDept, StringComparer.OrdinalIgnoreCase) ||
-            HasMatchingReportUnit(p.ReportUnit, authorizedDepts));
+        return persons.Any(p => IsInDepartments(p.EffortDept, p.ReportUnit, authorizedDepts));
     }
+
+    /// <summary>
+    /// The in-memory form of <see cref="Helpers.EffortPersonQueryExtensions.InDepartments"/>.
+    /// </summary>
+    private static bool IsInDepartments(string effortDept, string? reportUnit, List<string> authorizedDepts) =>
+        authorizedDepts.Contains(effortDept, StringComparer.OrdinalIgnoreCase)
+        || HasMatchingReportUnit(reportUnit, authorizedDepts);
 
     /// <summary>
     /// Checks if any of the comma-separated report units match an authorized department.

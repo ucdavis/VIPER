@@ -105,7 +105,7 @@
                         <q-space />
                     </template>
                     <q-btn
-                        v-if="getEmailableCount(deptGroup) > 0"
+                        v-if="canEmailDept(deptGroup.dept) && getEmailableCount(deptGroup) > 0"
                         icon="mail_outline"
                         :label="`Email ${getEmailableCount(deptGroup)} Unverified ${inflect('Instructor', getEmailableCount(deptGroup))}`"
                         flat
@@ -667,7 +667,7 @@ const $q = useQuasar()
 const userStore = useUserStore()
 const route = useRoute()
 const router = useRouter()
-const { hasImportInstructor, hasEditInstructor, hasDeleteInstructor } = useEffortPermissions()
+const { hasImportInstructor, hasEditInstructor, hasDeleteInstructor, hasViewAllDepartments } = useEffortPermissions()
 
 // State
 const terms = ref<TermDto[]>([])
@@ -684,6 +684,7 @@ const showAddDialog = ref(false)
 // Email state - using Sets to allow concurrent sends
 const sendingEmailPersonIds = ref<Set<number>>(new Set())
 const sendingEmailDepts = ref<Set<string>>(new Set())
+const authorizedDepts = ref<Set<string>>(new Set())
 const verificationReplyDays = ref(7)
 
 // Warn user if they try to leave while email operations are in progress
@@ -993,6 +994,18 @@ function onInstructorCreated() {
 // Email methods
 type DeptGroup = { dept: string; instructors: PersonDto[] }
 
+// The list also shows people from other departments who share the user's report unit,
+// but emailing a whole department needs access to that department
+function canEmailDept(dept: string): boolean {
+    return hasViewAllDepartments.value || authorizedDepts.value.has(dept)
+}
+
+async function loadAuthorizedDepts() {
+    if (hasViewAllDepartments.value) return
+    const depts = await instructorService.getInstructorDepartments()
+    authorizedDepts.value = new Set(depts.map((d) => d.code))
+}
+
 function getEmailableCount(deptGroup: DeptGroup): number {
     return deptGroup.instructors.filter((i) => i.canSendVerificationEmail).length
 }
@@ -1219,6 +1232,7 @@ async function sendBulkVerificationEmails(dept: string, includeRecentlyEmailed: 
 }
 
 onMounted(loadTerms)
+onMounted(loadAuthorizedDepts)
 </script>
 
 <style scoped>

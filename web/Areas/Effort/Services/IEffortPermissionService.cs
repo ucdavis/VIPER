@@ -2,7 +2,7 @@ namespace Viper.Areas.Effort.Services;
 
 /// <summary>
 /// Service interface for checking Effort system permissions.
-/// Implements two-layer permission model: RAPS permissions + UserAccess table.
+/// Implements two-layer permission model: RAPS permissions + departments from Logins.dbo.AppsApprovers.
 /// </summary>
 public interface IEffortPermissionService
 {
@@ -25,9 +25,15 @@ public interface IEffortPermissionService
     /// <summary>
     /// Check if current user can view a specific department's data.
     /// Full access users can view all departments.
-    /// Department-level users must have the department in their UserAccess entries.
+    /// Department-level users must have the department in their AppsApprovers entries.
     /// </summary>
     Task<bool> CanViewDepartmentAsync(string departmentCode, CancellationToken ct = default);
+
+    /// <summary>
+    /// Check if current user can view an instructor, through either their effort department
+    /// or one of their report units (comma-separated), as VIPER 1 did.
+    /// </summary>
+    Task<bool> CanViewInstructorAsync(string effortDept, string? reportUnit, CancellationToken ct = default);
 
     /// <summary>
     /// Check if current user can edit a specific department's data.
