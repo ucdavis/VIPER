@@ -233,26 +233,6 @@ namespace Viper.Services
             }
         }
 
-        public async Task<bool> IsServiceAvailableAsync()
-        {
-            try
-            {
-                // If using Mailpit in development, check if it's running
-                if (_hostEnvironment.IsDevelopment() && _emailSettings.UseMailpit)
-                {
-                    return await IsMailpitAvailableAsync();
-                }
-
-                // For production, assume the SMTP server is available
-                return true;
-            }
-            catch (Exception ex) when (ex is SocketException or ArgumentException or InvalidOperationException)
-            {
-                _logger.LogError(ex, "Error checking email service availability");
-                return false;
-            }
-        }
-
         public string GetConfigurationStatus()
         {
             var status = $"SMTP Host: {_emailSettings.SmtpHost}:{_emailSettings.SmtpPort}, SSL: {_emailSettings.EnableSsl}";
@@ -263,20 +243,6 @@ namespace Viper.Services
             }
 
             return status;
-        }
-
-        private async Task<bool> IsMailpitAvailableAsync()
-        {
-            try
-            {
-                using var tcpClient = new TcpClient();
-                await tcpClient.ConnectAsync(_emailSettings.SmtpHost, _emailSettings.SmtpPort);
-                return tcpClient.Connected;
-            }
-            catch (SocketException)
-            {
-                return false;
-            }
         }
 
         // The Email log is pipe-delimited (nlog.config smtpSentLog), so a pipe in a value would shift columns.

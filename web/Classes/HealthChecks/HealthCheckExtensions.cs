@@ -280,7 +280,7 @@ namespace Viper.Classes.HealthChecks
                 {
                     return await next(ctx);
                 }
-                if (!ClientIpFilterAttribute.IsClientIpSafe("InternalAllowlist"))
+                if (!ClientIpRestrictions.IsClientIpSafe("InternalAllowlist"))
                 {
                     ctx.HttpContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
                     return null;
@@ -293,7 +293,7 @@ namespace Viper.Classes.HealthChecks
                 ctx => IsUIPath(ctx.Request.Path),
                 branch => branch.Use(async (ctx, next) =>
                 {
-                    if (!ClientIpFilterAttribute.IsClientIpSafe("InternalAllowlist"))
+                    if (!ClientIpRestrictions.IsClientIpSafe("InternalAllowlist"))
                     {
                         ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
                         return;
