@@ -197,3 +197,31 @@ export type {
     EmailTemplateSettings,
     EmailTemplate,
 }
+
+interface DidacticSettings {
+    name: string
+    courseNum: string | null
+    /** "B" for a block, "SE" for a secondary emphasis */
+    didacticType: string | null
+    numWeeks: number | null
+    startWeekId: number | null
+    endWeekId: number | null
+    /** Emphasis type a student needs, such as "SA" */
+    requires: string | null
+    /** Abbreviation of the primary emphasis a student needs */
+    requiresPrimaryEmphasis: string | null
+    forcesClinicalEmphasisId: number | null
+}
+
+interface Didactic extends DidacticSettings {
+    didacticId: number
+    studentCount: number
+}
+
+interface PrimaryEmphasis {
+    abbreviation: string
+    name: string
+    emphasisType: string
+}
+
+export type { DidacticSettings, Didactic, PrimaryEmphasis }

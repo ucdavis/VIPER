@@ -1,6 +1,6 @@
 <template>
     <div class="q-pa-md">
-        <h1>Year Settings</h1>
+        <h1>Year &amp; Didactic Settings</h1>
 
         <StatusBanner
             v-if="error"
@@ -9,83 +9,175 @@
             {{ error }}
         </StatusBanner>
 
-        <q-select
-            :model-value="selectedYear"
-            :options="years.map((y) => y.gradYear)"
-            label="Grad Year"
-            dense
-            options-dense
-            outlined
-            :disable="busy"
-            class="year-select q-mb-md"
-            @update:model-value="setGradYear"
-        />
+        <div class="row items-center q-gutter-sm q-mb-md">
+            <q-select
+                :model-value="selectedYear"
+                :options="years.map((y) => y.gradYear)"
+                label="Grad Year"
+                dense
+                options-dense
+                outlined
+                :disable="busy"
+                class="year-select"
+                @update:model-value="setGradYear"
+            />
+            <q-btn
+                v-if="latestYear && !creating"
+                ref="createButton"
+                flat
+                dense
+                no-caps
+                padding="xs sm"
+                color="primary"
+                icon="add"
+                :label="`Create grad year ${nextYear}`"
+                @click="openCreate"
+            />
+        </div>
+
+        <q-card
+            v-if="creating"
+            flat
+            bordered
+            class="q-mb-lg text-width"
+        >
+            <q-card-section>
+                <h2>Create grad year {{ nextYear }}</h2>
+                <p>
+                    Copies {{ latestYear }}'s settings and didactics, then adds weeks and weekly preferences for
+                    {{ nextYear }}. To share weeks with {{ latestYear }}, start on one of its weeks.
+                </p>
+                <!-- Checked on submit: leaving a field to press Cancel would mark it required -->
+                <q-form
+                    class="compact-form"
+                    @submit="rollover"
+                >
+                    <div class="field-grid q-mb-md">
+                        <q-input
+                            ref="startInput"
+                            v-model="rolloverStart"
+                            lazy-rules="ondemand"
+                            type="date"
+                            label="First week starts *"
+                            stack-label
+                            dense
+                            outlined
+                            :rules="[required]"
+                        />
+                        <q-input
+                            v-model="rolloverEnd"
+                            lazy-rules="ondemand"
+                            type="date"
+                            label="Last week starts *"
+                            stack-label
+                            dense
+                            outlined
+                            :rules="[required, (v: string) => v >= rolloverStart || 'Before the start']"
+                        />
+                    </div>
+                    <div class="row q-gutter-sm">
+                        <q-btn
+                            type="submit"
+                            color="positive"
+                            :label="`Create ${nextYear}`"
+                            :loading="rollingOver"
+                            :disable="busy"
+                        >
+                            <template #loading>
+                                <q-spinner
+                                    size="1em"
+                                    class="q-mr-sm"
+                                />
+                                Create {{ nextYear }}
+                            </template>
+                        </q-btn>
+                        <q-btn
+                            flat
+                            label="Cancel"
+                            :disable="busy"
+                            @click="closeCreate"
+                        />
+                    </div>
+                </q-form>
+            </q-card-section>
+        </q-card>
 
         <q-form
             v-if="form"
-            class="q-gutter-md form-width relative-position"
+            class="compact-form relative-position"
             @submit="save"
         >
             <q-inner-loading :showing="busy" />
             <!-- The overlay stops the mouse; inert stops the keyboard -->
-            <div
-                class="row q-col-gutter-md"
-                :inert="busy"
-            >
-                <q-input
-                    v-for="field in DATE_FIELDS"
-                    :key="field.key"
-                    v-model="form[field.key]"
-                    type="datetime-local"
-                    :label="`${field.label} *`"
-                    stack-label
-                    dense
-                    outlined
-                    class="col-12 col-sm-6"
-                    :rules="[(v: string) => !!v || 'Required']"
-                />
-                <q-input
-                    v-model.number="form.numWeeks"
-                    type="number"
-                    label="Number of Weeks *"
-                    dense
-                    outlined
-                    class="col-12 col-sm-4"
-                    :rules="[(v: number) => (v >= 1 && v <= 99) || 'Enter 1 to 99']"
-                />
-                <q-input
-                    v-model="form.saStreamCrn"
-                    label="Fall VET433A CRN"
-                    maxlength="5"
-                    dense
-                    outlined
-                    class="col-12 col-sm-4"
-                />
-                <q-input
-                    v-model="form.laStreamCrn"
-                    label="Fall VET434A CRN"
-                    maxlength="5"
-                    dense
-                    outlined
-                    class="col-12 col-sm-4"
-                />
-            </div>
-            <div
-                class="column"
-                :inert="busy"
-            >
-                <q-checkbox
-                    v-model="form.defaultGradYear"
-                    label="Default grad year (clears it on other years)"
-                />
-                <q-checkbox
-                    v-model="form.defaultSelectionYear"
-                    label="Default student selection year (clears it on other years)"
-                />
-                <q-checkbox
-                    v-model="form.publishSchedule"
-                    label="Publish schedule"
-                />
+            <div :inert="busy">
+                <fieldset
+                    v-for="group in DATE_GROUPS"
+                    :key="group.legend"
+                >
+                    <legend>{{ group.legend }}</legend>
+                    <div class="field-grid">
+                        <q-input
+                            v-for="field in group.fields"
+                            :key="field.key"
+                            v-model="form[field.key]"
+                            type="datetime-local"
+                            :label="`${field.label} *`"
+                            stack-label
+                            dense
+                            outlined
+                            :rules="[required]"
+                        />
+                    </div>
+                </fieldset>
+                <fieldset>
+                    <legend>Weeks and fall CRNs</legend>
+                    <div class="field-grid">
+                        <q-input
+                            v-model.number="form.numWeeks"
+                            type="number"
+                            label="Number of Weeks *"
+                            dense
+                            outlined
+                            :rules="[(v: number) => (v >= 1 && v <= 99) || 'Enter 1 to 99']"
+                        />
+                        <q-input
+                            v-model="form.saStreamCrn"
+                            label="Fall VET433A CRN"
+                            maxlength="5"
+                            dense
+                            outlined
+                        />
+                        <q-input
+                            v-model="form.laStreamCrn"
+                            label="Fall VET434A CRN"
+                            maxlength="5"
+                            dense
+                            outlined
+                        />
+                    </div>
+                </fieldset>
+                <fieldset>
+                    <legend>Defaults and publishing</legend>
+                    <div class="column items-start">
+                        <q-checkbox
+                            v-model="form.defaultGradYear"
+                            dense
+                            label="Default grad year (clears it on other years)"
+                            class="q-mb-sm"
+                        />
+                        <q-checkbox
+                            v-model="form.defaultSelectionYear"
+                            dense
+                            label="Default student selection year (clears it on other years)"
+                            class="q-mb-sm"
+                        />
+                        <q-checkbox
+                            v-model="form.publishSchedule"
+                            dense
+                            label="Publish schedule"
+                        />
+                    </div>
+                </fieldset>
             </div>
             <q-btn
                 type="submit"
@@ -104,96 +196,53 @@
             </q-btn>
         </q-form>
 
-        <p class="q-mt-md">
-            Didactic options for a year are still edited in
-            <a :href="`${viperOneUrl}clinicalScheduler/`">Clinical Scheduler 1.0</a>.
-        </p>
-
-        <q-card
-            flat
-            bordered
-            class="q-mt-lg form-width"
-        >
-            <q-card-section>
-                <h2>Create grad year {{ nextYear }}</h2>
-                <p>
-                    Copies {{ latestYear }}'s settings a year later, creates a week for every 7 days from the start date
-                    to the end date (reusing weeks {{ latestYear }} already has), copies its didactics, and adds weekly
-                    preferences for every active rotation. Start on an existing week to share it with {{ latestYear }}.
-                </p>
-                <q-form
-                    class="row q-col-gutter-md items-start"
-                    @submit="rollover"
-                >
-                    <q-input
-                        v-model="rolloverStart"
-                        type="date"
-                        label="First week starts *"
-                        stack-label
-                        dense
-                        outlined
-                        class="col-12 col-sm-4"
-                        :rules="[(v: string) => !!v || 'Required']"
-                    />
-                    <q-input
-                        v-model="rolloverEnd"
-                        type="date"
-                        label="Last week starts *"
-                        stack-label
-                        dense
-                        outlined
-                        class="col-12 col-sm-4"
-                        :rules="[
-                            (v: string) => !!v || 'Required',
-                            (v: string) => v >= rolloverStart || 'Before the start',
-                        ]"
-                    />
-                    <div class="col-12 col-sm-4">
-                        <q-btn
-                            type="submit"
-                            color="positive"
-                            :label="`Create ${nextYear}`"
-                            :loading="rollingOver"
-                            :disable="!latestYear || busy"
-                        >
-                            <template #loading>
-                                <q-spinner
-                                    size="1em"
-                                    class="q-mr-sm"
-                                />
-                                Create {{ nextYear }}
-                            </template>
-                        </q-btn>
-                    </div>
-                </q-form>
-            </q-card-section>
-        </q-card>
+        <DidacticsSection
+            v-if="form && selectedYear"
+            :key="selectedYear"
+            :grad-year="selectedYear"
+            class="q-mt-xl"
+        />
     </div>
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onMounted, ref, watch } from "vue"
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue"
 import { inflect } from "inflection"
+import "@/styles/compact-form.css"
 import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
+import { useUnsavedChanges } from "@/composables/use-unsaved-changes"
+import DidacticsSection from "../components/DidacticsSection.vue"
+import { useConfirmDiscard } from "../composables/use-confirm-discard"
 import { useKeepFocus } from "../composables/use-keep-focus"
 import { useYearContext } from "../composables/use-year-context"
 import { YearSettingsService } from "../services/year-settings-service"
+import { required } from "../utils/form-rules"
 import type { YearSettings, YearSettingsUpdate } from "../types/management-types"
 
 type DateKey = "openDate" | "closeDate" | "extRequestOpen" | "extRequestDeadline" | "extRequestReopen"
-const DATE_FIELDS: { key: DateKey; label: string }[] = [
-    { key: "openDate", label: "Student selection opens" },
-    { key: "closeDate", label: "Student selection closes" },
-    { key: "extRequestOpen", label: "Externship requests open" },
-    { key: "extRequestDeadline", label: "Externship request deadline" },
-    { key: "extRequestReopen", label: "Externship requests reopen" },
+const DATE_GROUPS: { legend: string; fields: { key: DateKey; label: string }[] }[] = [
+    {
+        legend: "Student selection",
+        fields: [
+            { key: "openDate", label: "Opens" },
+            { key: "closeDate", label: "Closes" },
+        ],
+    },
+    {
+        legend: "Externship requests",
+        fields: [
+            { key: "extRequestOpen", label: "Open" },
+            { key: "extRequestDeadline", label: "Deadline" },
+            { key: "extRequestReopen", label: "Reopen" },
+        ],
+    },
 ]
+const DATE_KEYS = DATE_GROUPS.flatMap((group) => group.fields.map((field) => field.key))
 // Length of "YYYY-MM-DDTHH:mm", the value a datetime-local input takes
 const DATETIME_LOCAL_LENGTH = 16
 
-const viperOneUrl = inject<string>("viperOneUrl", "/")
 const { gradYear, setGradYear, error: yearError } = useYearContext()
 const { confirmAction } = useConfirmDialog()
 
@@ -207,6 +256,8 @@ const busy = computed(() => saving.value || rollingOver.value)
 useKeepFocus(busy)
 const rolloverStart = ref("")
 const rolloverEnd = ref("")
+const creating = ref(false)
+const createButton = useTemplateRef<{ $el: HTMLElement }>("createButton")
 
 const latestYear = computed(() => years.value[0]?.gradYear ?? null)
 const nextYear = computed(() => (latestYear.value ?? 0) + 1)
@@ -215,7 +266,7 @@ const selectedYear = computed(() => gradYear.value ?? (yearError.value ? latestY
 
 function toForm(year: YearSettings): YearSettingsUpdate {
     const { gradYear: _key, ...settings } = year
-    for (const { key } of DATE_FIELDS) {
+    for (const key of DATE_KEYS) {
         const date = settings[key]
         if (date) settings[key] = date.slice(0, DATETIME_LOCAL_LENGTH)
     }
@@ -225,20 +276,48 @@ function toForm(year: YearSettings): YearSettingsUpdate {
 // The inputs drop seconds, so a date left alone keeps its saved value
 function toUpdate(draft: YearSettingsUpdate, saved: YearSettings): YearSettingsUpdate {
     const update = { ...draft }
-    for (const { key } of DATE_FIELDS) {
+    for (const key of DATE_KEYS) {
         const date = saved[key]
         if (date && draft[key] === date.slice(0, DATETIME_LOCAL_LENGTH)) update[key] = date
     }
     return update
 }
 
-watch(
-    [selectedYear, years],
+const { isDirty, setInitialState } = useUnsavedChanges(computed(() => form.value ?? {}))
+
+function resetForm() {
+    const year = years.value.find((y) => y.gradYear === selectedYear.value)
+    form.value = year ? toForm(year) : null
+    setInitialState()
+}
+watch([selectedYear, years], resetForm, { immediate: true })
+
+const startInput = useTemplateRef<{ focus: () => void }>("startInput")
+async function openCreate() {
+    creating.value = true
+    await nextTick()
+    startInput.value?.focus()
+}
+
+function clearCreate() {
+    creating.value = false
+    rolloverStart.value = ""
+    rolloverEnd.value = ""
+}
+
+// The Create button takes the closed form's place, so it takes the focus too
+async function closeCreate() {
+    clearCreate()
+    await nextTick()
+    createButton.value?.$el.focus()
+}
+
+useConfirmDiscard(
+    computed(() => !busy.value && (isDirty.value || !!rolloverStart.value || !!rolloverEnd.value)),
     () => {
-        const year = years.value.find((y) => y.gradYear === selectedYear.value)
-        form.value = year ? toForm(year) : null
+        resetForm()
+        clearCreate()
     },
-    { immediate: true },
 )
 
 async function loadYears() {
@@ -287,7 +366,8 @@ async function rollover() {
     const confirmed = await confirmAction({
         title: `Create grad year ${nextYear.value}?`,
         message:
-            "This adds weeks, didactics and weekly preferences that cannot be removed here. Unsaved changes to the settings above are lost.",
+            "This adds weeks, didactics and weekly preferences that cannot be removed here." +
+            (isDirty.value ? " Unsaved changes to the settings below are lost." : ""),
         okLabel: `Create ${nextYear.value}`,
         okColor: "positive",
     })
@@ -309,17 +389,39 @@ async function rollover() {
     // Selecting a year missing from the list would empty the form; the server refuses a second rollover
     if (await loadYears()) await setGradYear(r.gradYear)
     rollingOver.value = false
+    await closeCreate()
 }
 
 onMounted(loadYears)
 </script>
 
 <style scoped>
-.form-width {
+.text-width {
     max-width: 48rem;
 }
 
+/* The same width as a field-grid column, so the year lines up with the fields below it */
 .year-select {
-    max-width: 12rem;
+    width: 15rem;
+}
+
+.field-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 15rem);
+    gap: 0.5rem;
+    align-items: start;
+}
+
+fieldset {
+    margin: 0 0 1.5rem;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+legend {
+    margin-bottom: 0.5rem;
+    padding: 0;
+    font-weight: 700;
 }
 </style>

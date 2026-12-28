@@ -6,7 +6,12 @@ import type { Capability } from "../types"
  * ticket swaps in its component. Keep in step with ClinicalSchedulerNavMenu.cs.
  */
 export const managementPages: { path: string; name: string; title: string; capability: Capability }[] = [
-    { path: "manage/year-settings", name: "ManageYearSettings", title: "Year Settings", capability: "manage" },
+    {
+        path: "manage/year-settings",
+        name: "ManageYearSettings",
+        title: "Year & Didactic Settings",
+        capability: "manage",
+    },
     { path: "manage/weeks", name: "ManageWeeks", title: "Weeks", capability: "manage" },
     { path: "manage/services", name: "ManageServices", title: "Services", capability: "manage" },
     { path: "manage/rotations", name: "ManageRotations", title: "Rotations", capability: "manage" },

@@ -1,4 +1,6 @@
 import { flushPromises } from "@vue/test-utils"
+import { DidacticService } from "../services/didactic-service"
+import { ManagementService } from "../services/management-service"
 import { PageDataService } from "../services/page-data-service"
 import { YearSettingsService } from "../services/year-settings-service"
 import YearSettingsPage from "../pages/YearSettingsPage.vue"
@@ -8,6 +10,8 @@ import { createTestWrapper, setupTest } from "./test-utils"
 
 vi.mock("../services/year-settings-service")
 vi.mock("../services/page-data-service")
+vi.mock("../services/didactic-service")
+vi.mock("../services/management-service")
 
 const mockConfirmAction = vi.fn<(...args: unknown[]) => Promise<boolean>>()
 vi.mock("@/composables/use-confirm-dialog", () => ({
@@ -69,14 +73,25 @@ describe("year settings and weeks pages", () => {
             errors: [],
         })
         vi.mocked(YearSettingsService.getWeeks).mockResolvedValue({ result: [], success: true, errors: [] })
+        vi.mocked(DidacticService.getDidactics).mockResolvedValue({ result: [], success: true, errors: [] })
+        vi.mocked(DidacticService.getPrimaryEmphases).mockResolvedValue({ result: [], success: true, errors: [] })
+        vi.mocked(ManagementService.getEmphases).mockResolvedValue({ result: [], success: true, errors: [] })
         mockConfirmAction.mockResolvedValue(true)
     })
+
+    const openButton = (wrapper: ReturnType<typeof createTestWrapper>) =>
+        wrapper.findAllComponents({ name: "QBtn" }).find((b) => b.props("label") === "Create grad year 2028")
+
+    async function openCreate(wrapper: ReturnType<typeof createTestWrapper>) {
+        await vi.waitFor(() => expect(openButton(wrapper)).toBeDefined())
+        await openButton(wrapper)!.trigger("click")
+    }
 
     async function submitRollover() {
         const { router } = setupTest()
         const wrapper = createTestWrapper({ component: YearSettingsPage, router })
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Create grad year 2028"))
-        wrapper.findAllComponents({ name: "QForm" }).at(-1)!.vm.$emit("submit")
+        await openCreate(wrapper)
+        wrapper.findAllComponents({ name: "QForm" })[0]!.vm.$emit("submit")
         await flushPromises()
         return { router, wrapper }
     }
@@ -132,7 +147,7 @@ describe("year settings and weeks pages", () => {
 
         await vi.waitFor(() => expect(wrapper.text()).toContain("Boom"))
         expect(router.currentRoute.value.query.year).toBeUndefined()
-        expect(wrapper.text()).toContain("Student selection opens")
+        expect(wrapper.text()).toContain("Student selection")
     })
 
     it("keeps the saved values for the year when the reload after a save fails", async () => {
@@ -162,21 +177,39 @@ describe("year settings and weeks pages", () => {
         vi.mocked(YearSettingsService.updateYear).mockResolvedValue({ result: year(2026), success: true, errors: [] })
         const { router } = setupTest()
         const wrapper = createTestWrapper({ component: YearSettingsPage, router })
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Student selection opens"))
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Student selection"))
         vi.mocked(YearSettingsService.getYears).mockResolvedValue({ result: [], success: false, errors: ["Boom"] })
 
         wrapper.findAllComponents({ name: "QForm" })[0]!.vm.$emit("submit")
 
         await vi.waitFor(() => expect(wrapper.text()).toContain("Boom"))
-        expect(wrapper.text()).toContain("Student selection opens")
+        expect(wrapper.text()).toContain("Student selection")
     })
 
-    it("offers to create the year after the latest one", async () => {
+    it("shows the create form for the year after the latest one only when asked", async () => {
         const { router } = setupTest()
-
         const wrapper = createTestWrapper({ component: YearSettingsPage, router })
+        await vi.waitFor(() => expect(openButton(wrapper)).toBeDefined())
+        expect(wrapper.text()).not.toContain("First week starts")
 
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Create grad year 2028"))
+        await openCreate(wrapper)
+        expect(wrapper.text()).toContain("First week starts")
+        // Pressing Cancel takes the focus from the first field
+        const start = wrapper.find("input[aria-label='First week starts *']")
+        await start.trigger("focusin")
+        await start.trigger("focusout")
+        // Quasar handles the blur, then checks the field, in separate timeouts
+        await new Promise((resolve) => {
+            setTimeout(resolve, 50)
+        })
+        await flushPromises()
+        expect(wrapper.text()).not.toContain("Required")
+
+        await wrapper
+            .findAllComponents({ name: "QBtn" })
+            .find((b) => b.props("label") === "Cancel")!
+            .trigger("click")
+        expect(wrapper.text()).not.toContain("First week starts")
     })
 
     it("shows why the years could not be loaded", async () => {
@@ -195,7 +228,7 @@ describe("year settings and weeks pages", () => {
 
         const wrapper = createTestWrapper({ component: YearSettingsPage, router })
 
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Externship requests open"))
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Externship requests"))
     })
 
     it("keeps the seconds of dates that were not changed", async () => {
@@ -206,9 +239,9 @@ describe("year settings and weeks pages", () => {
         const wrapper = createTestWrapper({ component: YearSettingsPage, router })
         const input = (label: string) =>
             wrapper.findAllComponents({ name: "QInput" }).find((i) => i.props("label") === label)!
-        await vi.waitFor(() => expect(input("Student selection opens *")).toBeDefined())
+        await vi.waitFor(() => expect(input("Opens *")).toBeDefined())
 
-        input("Student selection opens *").vm.$emit("update:modelValue", "2025-01-11T09:00")
+        input("Opens *").vm.$emit("update:modelValue", "2025-01-11T09:00")
         wrapper.findComponent({ name: "QForm" }).vm.$emit("submit")
 
         await vi.waitFor(() =>

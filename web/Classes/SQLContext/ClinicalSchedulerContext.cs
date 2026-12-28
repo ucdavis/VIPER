@@ -28,6 +28,8 @@ public class ClinicalSchedulerContext : DbContext
     public virtual DbSet<ServiceRequest> ServiceRequests { get; set; }
     public virtual DbSet<ClinicalEmphasis> ClinicalEmphases { get; set; }
     public virtual DbSet<PrimaryEmphasisLink> PrimaryEmphasisLinks { get; set; }
+    public virtual DbSet<PrimaryEmphasis> PrimaryEmphases { get; set; }
+    public virtual DbSet<StudentDidactic> StudentDidactics { get; set; }
     public virtual DbSet<CoreService> CoreServices { get; set; }
     public virtual DbSet<ServiceCoreService> ServiceCoreServices { get; set; }
     public virtual DbSet<StudentCoreService> StudentCoreServices { get; set; }
@@ -89,6 +91,24 @@ public class ClinicalSchedulerContext : DbContext
             entity.ToTable("ClinicalEmphasis", schema: "dbo");
             entity.Property(e => e.ClinicalEmphasisId).HasColumnName("ClinicalEmphasis_ID");
             entity.Property(e => e.Name).HasColumnName("ClinicalEmphasisName").HasMaxLength(50);
+        });
+
+        modelBuilder.Entity<PrimaryEmphasis>(entity =>
+        {
+            entity.HasKey(e => e.PrimaryEmphasisId);
+            entity.ToTable("PrimaryEmphasis", schema: "dbo");
+            entity.Property(e => e.PrimaryEmphasisId).HasColumnName("Primary_ID");
+            entity.Property(e => e.Name).HasColumnName("Emphasis_Name").HasMaxLength(50);
+            entity.Property(e => e.EmphasisType).HasColumnName("Emphasis_Type").HasMaxLength(2);
+            entity.Property(e => e.Abbreviation).HasColumnName("Emphasis_Abbrev").HasMaxLength(3);
+        });
+
+        modelBuilder.Entity<StudentDidactic>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.ToTable("StudentDidactic", schema: "dbo");
+            entity.Property(e => e.Id).HasColumnName("StudentDidactic_ID");
+            entity.Property(e => e.DidacticId).HasColumnName("Didactic_ID");
         });
 
         modelBuilder.Entity<PrimaryEmphasisLink>(entity =>
