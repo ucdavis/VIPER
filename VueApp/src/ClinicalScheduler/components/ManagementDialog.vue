@@ -31,6 +31,7 @@
 import { computed, useId, watch } from "vue"
 import RecordFormDialog from "@/components/RecordFormDialog.vue"
 import { useUnsavedChanges } from "@/composables/use-unsaved-changes"
+import { useConfirmDiscard } from "../composables/use-confirm-discard"
 import { useKeepFocus } from "../composables/use-keep-focus"
 
 const props = withDefaults(
@@ -51,8 +52,12 @@ const props = withDefaults(
 const emit = defineEmits<{ "update:modelValue": [open: boolean]; submit: [] }>()
 
 const titleId = useId()
-const { setInitialState, confirmClose } = useUnsavedChanges(computed(() => props.form))
+const { isDirty, setInitialState, confirmClose } = useUnsavedChanges(computed(() => props.form))
 useKeepFocus(() => props.saving)
+useConfirmDiscard(
+    computed(() => props.modelValue && isDirty.value && !props.saving),
+    () => emit("update:modelValue", false),
+)
 
 watch(
     () => props.modelValue,
