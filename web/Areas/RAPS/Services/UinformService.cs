@@ -113,21 +113,6 @@ namespace Viper.Areas.RAPS.Services
         }
 
         /// <summary>
-        /// Update the managed group with the given guid. Does not return anything because the group creation is scheduled and is done by uInform asynchronously
-        /// </summary>
-        /// <param name="maxMembers">Max members, or 0 for no max</param>
-        public async Task UpdateManagedGroup(string guid, string displayName, string description, int maxMembers = 0)
-        {
-            ManagedGroupAddEdit newGroup = new()
-            {
-                DisplayName = displayName,
-                Description = description,
-                MaxMembers = maxMembers
-            };
-            _ = await SendRequest<ManagedGroup>("ManagedGroups/" + guid, HttpMethod.Put, JsonSerializer.Serialize(newGroup));
-        }
-
-        /// <summary>
         /// Get members of the group with the given guid
         /// </summary>
         public async Task<List<AdUser>> GetGroupMembers(string guid)
