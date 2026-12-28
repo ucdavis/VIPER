@@ -26,20 +26,5 @@ namespace Viper.Areas.ClinicalScheduler.Extensions
                 CanRemove = canRemove
             };
         }
-
-        /// <summary>
-        /// Maps a collection of InstructorSchedule entities to conflict response format
-        /// </summary>
-        /// <param name="conflicts">Collection of conflicting schedules</param>
-        /// <param name="message">Conflict message</param>
-        /// <returns>ScheduleConflictResponse</returns>
-        public static ScheduleConflictResponse ToConflictResponse(this IEnumerable<InstructorSchedule> conflicts, string message)
-        {
-            return new ScheduleConflictResponse
-            {
-                Conflicts = conflicts.Select(c => c.ToResponse()).ToList(),
-                Message = message
-            };
-        }
     }
 }

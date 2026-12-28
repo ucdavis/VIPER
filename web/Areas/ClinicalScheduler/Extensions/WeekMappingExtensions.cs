@@ -31,16 +31,6 @@ namespace Viper.Areas.ClinicalScheduler.Extensions
         }
 
         /// <summary>
-        /// Maps a collection of VWeek entities to WeekDto collection
-        /// </summary>
-        /// <param name="weeks">The VWeek entities to map</param>
-        /// <returns>A collection of WeekDto representations</returns>
-        public static IEnumerable<WeekDto> ToDto(this IEnumerable<VWeek> weeks)
-        {
-            return weeks.Select(w => w.ToDto());
-        }
-
-        /// <summary>
         /// Maps a list of VWeek entities to a list of WeekDto
         /// </summary>
         /// <param name="weeks">The VWeek entities to map</param>

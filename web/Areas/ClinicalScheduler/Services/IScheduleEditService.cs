@@ -75,17 +75,5 @@ namespace Viper.Areas.ClinicalScheduler.Services
             int? excludeRotationId = null,
             CancellationToken cancellationToken = default);
 
-        /// <summary>
-        /// Get all instructors currently scheduled for a rotation and specific weeks.
-        /// </summary>
-        /// <param name="rotationId">Rotation ID</param>
-        /// <param name="weekIds">Week IDs</param>
-        /// <param name="cancellationToken">Cancellation token</param>
-        /// <returns>List of InstructorSchedule entries</returns>
-        Task<List<InstructorSchedule>> GetScheduledInstructorsAsync(
-            int rotationId,
-            int[] weekIds,
-            CancellationToken cancellationToken = default);
-
     }
 }
