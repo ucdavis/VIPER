@@ -25,8 +25,8 @@ namespace Viper.test.Students
             _mockStudentGroupService = Substitute.For<IStudentGroupService>();
             _mockPhotoExportService = Substitute.For<IPhotoExportService>();
             _mockCourseService = Substitute.For<ICourseService>();
-            // TermCodeService requires VIPERContext and CoursesContext, mock with null using NSubstitute
-            _mockTermCodeService = Substitute.For<TermCodeService>(null!, null!);
+            // TermCodeService requires VIPERContext, mock with null using NSubstitute
+            _mockTermCodeService = Substitute.For<TermCodeService>(new object?[] { null });
             _mockLogger = Substitute.For<ILogger<PhotoGalleryController>>();
 
             _controller = new PhotoGalleryController(
