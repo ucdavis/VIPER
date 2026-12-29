@@ -1963,16 +1963,31 @@ BEGIN
 
     -- Used by ColdFusion MP apps for instructor evaluation reporting
 
-    DECLARE @ExcludeTable TABLE (TermCode INT);
-
-    -- Parse excluded terms using TRY_CAST for defensive parsing
-    IF @ExcludedTerms IS NOT NULL
-    BEGIN
-        INSERT INTO @ExcludeTable (TermCode)
-        SELECT TRY_CAST(LTRIM(RTRIM(value)) AS INT)
-        FROM STRING_SPLIT(@ExcludedTerms, ',')
-        WHERE TRY_CAST(LTRIM(RTRIM(value)) AS INT) IS NOT NULL;
-    END
+    -- Match instructors to eh_People by person and term before joining evaluations. In a single query,
+    -- SQL Server can join them by term alone and check the person last, which reads millions of pages.
+    SELECT pe.people_mailid, pe.people_termCode
+    INTO #people
+    FROM [effort].[Persons] p
+    INNER JOIN [users].[Person] up ON up.PersonId = p.PersonId
+    INNER JOIN evalharvest.dbo.eh_People pe ON pe.people_mothraID = up.MothraId
+        AND pe.people_termCode = p.TermCode
+    WHERE p.TermCode BETWEEN @StartTerm AND @EndTerm
+        -- TRY_CAST for defensive parsing of the excluded terms
+        AND p.TermCode NOT IN (
+            SELECT TRY_CAST(TRIM(value) AS INT)
+            FROM STRING_SPLIT(ISNULL(@ExcludedTerms, ''), ',')
+            WHERE TRY_CAST(TRIM(value) AS INT) IS NOT NULL
+        )
+        -- Job group qualification (see effort.fn_qualified_job_groups)
+        AND EXISTS (
+            SELECT 1 FROM effort.fn_qualified_job_groups() q
+            WHERE q.JobGroupId = p.JobGroupId
+            AND (q.EffortTitleCode IS NULL OR RIGHT('00' + p.EffortTitleCode, 6) = q.EffortTitleCode)
+        )
+        AND p.EffortDept <> 'OTH'
+        AND p.VolunteerWos = 0
+        AND (@Dept IS NULL OR @Dept = 'All' OR p.EffortDept = @Dept)
+        AND (@MothraId IS NULL OR up.MothraId = @MothraId);
 
     -- Query EvalHarvest database for evaluation averages
     -- Weighted average: (5*n5 + 4*n4 + 3*n3 + 2*n2 + 1*n1) / total responses
@@ -1985,35 +2000,18 @@ BEGIN
         ) AS avgEval,
         MIN(quant_mean) AS minEval,
         MAX(quant_mean) AS maxEval
-    FROM evalharvest.dbo.eh_questions
-    INNER JOIN evalharvest.dbo.eh_quant ON quest_ID = quant_QuestionID_FK
-    INNER JOIN evalharvest.dbo.eh_Courses ON quest_CRN = course_CRN
-        AND quest_TermCode = course_termCode
-        AND ISNULL(quest_facilitator_evalid, 0) = course_facilitator_evalid
-    INNER JOIN evalharvest.dbo.eh_People ON quant_mailID = people_mailid
-        AND people_TermCode = course_TermCode
-    -- Join with effort.Persons via users.Person to get job group and department
-    -- Matches legacy: INNER JOIN tblPerson ON people_mothraID = person_MothraID AND people_termCode = person_termCode
-    INNER JOIN [users].[Person] up ON people_MothraID = up.MothraId
-    INNER JOIN [effort].[Persons] p ON up.PersonId = p.PersonId AND people_TermCode = p.TermCode
-    WHERE course_TermCode BETWEEN @StartTerm AND @EndTerm
-        AND course_TermCode NOT IN (SELECT TermCode FROM @ExcludeTable)
-        AND quant_mailID IS NOT NULL
-        AND quest_overall = 1
-        -- Job group qualification (see effort.fn_qualified_job_groups)
-        AND EXISTS (
-            SELECT 1 FROM effort.fn_qualified_job_groups() q
-            WHERE q.JobGroupId = p.JobGroupId
-            AND (q.EffortTitleCode IS NULL OR RIGHT('00' + p.EffortTitleCode, 6) = q.EffortTitleCode)
-        )
-        AND p.EffortDept <> 'OTH'
-        AND p.VolunteerWos = 0
-        AND (@Dept IS NULL OR p.EffortDept = @Dept)
-        AND (@MothraId IS NULL OR people_MothraID = @MothraId)
+    FROM #people pe
+    INNER JOIN evalharvest.dbo.eh_quant ON quant_mailID = pe.people_mailid
+    INNER JOIN evalharvest.dbo.eh_questions ON quest_ID = quant_QuestionID_FK
+        AND quest_TermCode = pe.people_termCode
+    INNER JOIN evalharvest.dbo.eh_Courses ON course_CRN = quest_CRN
+        AND course_termCode = quest_TermCode
+        AND course_facilitator_evalid = ISNULL(quest_facilitator_evalid, 0)
+    WHERE quest_overall = 1
+        AND quant_mean > 0
         -- Facilitator filter: @FacilitatorEvals = 0 means non-facilitator evals only,
         -- @FacilitatorEvals = 1 means facilitator evals only
-        AND @FacilitatorEvals = (CASE WHEN course_facilitator_evalid = 0 THEN 0 ELSE 1 END)
-        AND quant_mean > 0;
+        AND @FacilitatorEvals = (CASE WHEN course_facilitator_evalid = 0 THEN 0 ELSE 1 END);
 END;
 ";
         }
