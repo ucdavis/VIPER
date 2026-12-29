@@ -323,6 +323,7 @@ try
     RegisterDbContext<CoursesContext>("Courses");
     RegisterDbContext<CrestContext>("CREST");
     RegisterDbContext<DictionaryContext>("Dictionary");
+    RegisterDbContext<LoginsContext>("Logins");
     // The interceptor evicts affected users' cached permissions on any RAPS write, whatever made it.
     RegisterDbContext<RAPSContext>("RAPS", o => o.AddInterceptors(new RapsCacheInvalidationInterceptor()));
     RegisterDbContext<VIPERContext>("VIPER");

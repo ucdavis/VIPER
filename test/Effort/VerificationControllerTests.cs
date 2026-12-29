@@ -41,6 +41,9 @@ public sealed class VerificationControllerTests
             _settingsMock,
             _loggerMock);
 
+        _permissionServiceMock.CanViewInstructorAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(ci => _permissionServiceMock.CanViewDepartmentAsync(ci.ArgAt<string>(0), ci.ArgAt<CancellationToken>(2)));
+
         SetupControllerContext();
     }
 
@@ -281,6 +284,25 @@ public sealed class VerificationControllerTests
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var returnedHistory = Assert.IsType<List<EmailHistoryDto>>(okResult.Value);
         Assert.Equal(2, returnedHistory.Count);
+    }
+
+    [Fact]
+    public async Task InstructorEmailAndVerify_AreAllowed_ThroughReportUnit()
+    {
+        var instructor = new PersonDto { PersonId = 123, EffortDept = "PMI", ReportUnit = "CAHFS" };
+        _instructorServiceMock.GetInstructorAsync(123, 202410, Arg.Any<CancellationToken>()).Returns(instructor);
+        _permissionServiceMock.CanViewInstructorAsync("PMI", "CAHFS", Arg.Any<CancellationToken>()).Returns(true);
+        _verificationServiceMock.SendVerificationEmailAsync(123, 202410, Arg.Any<CancellationToken>())
+            .Returns(new EmailSendResult { Success = true });
+
+        var send = await _controller.SendVerificationEmail(
+            new SendVerificationEmailRequest { PersonId = 123, TermCode = 202410 }, TestContext.Current.CancellationToken);
+        var history = await _controller.GetEmailHistory(123, 202410, TestContext.Current.CancellationToken);
+        var canVerify = await _controller.CanVerify(123, 202410, TestContext.Current.CancellationToken);
+
+        Assert.IsType<OkObjectResult>(send.Result);
+        Assert.IsType<OkObjectResult>(history.Result);
+        Assert.IsType<OkObjectResult>(canVerify.Result);
     }
 
     [Fact]

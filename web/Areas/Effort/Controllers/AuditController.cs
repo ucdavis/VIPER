@@ -41,7 +41,7 @@ public class AuditController : BaseEffortController
 
     /// <summary>
     /// Get department codes for filtering if user has only ViewDeptAudit permission.
-    /// Returns null if user has full ViewAudit access or ViewAllDepartments, or a list of their authorized departments from UserAccess.
+    /// Returns null if user has full ViewAudit access or ViewAllDepartments, or a list of their authorized departments.
     /// </summary>
     private async Task<List<string>?> GetDepartmentCodesForFilteringAsync(CancellationToken ct)
     {

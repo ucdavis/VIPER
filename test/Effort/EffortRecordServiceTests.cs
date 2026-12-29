@@ -604,6 +604,70 @@ public sealed class EffortRecordServiceTests : IDisposable
         Assert.Equal(TestCourseId, result.CourseId);
     }
 
+    [Theory]
+    [InlineData(TestCourseId, false)]
+    [InlineData(2, true)]
+    public async Task CreateEffortRecordAsync_AllowsClinical_OnlyOnDvmCourses(int courseId, bool allowed)
+    {
+        var request = new CreateEffortRecordRequest
+        {
+            PersonId = TestPersonId,
+            TermCode = TestTermCode,
+            CourseId = courseId,
+            EffortTypeId = "CLI",
+            RoleId = 1,
+            EffortValue = 2
+        };
+
+        var ex = await Record.ExceptionAsync(
+            () => _service.CreateEffortRecordAsync(request, TestContext.Current.CancellationToken));
+
+        if (allowed)
+        {
+            Assert.Null(ex);
+        }
+        else
+        {
+            Assert.Contains("not allowed on non-DVM courses", Assert.IsType<InvalidOperationException>(ex).Message);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(EffortPermissions.VerifyEffort, false)]
+    [InlineData(EffortPermissions.ViewDept, false)]
+    [InlineData(EffortPermissions.CreateEffort, true)]
+    [InlineData(EffortPermissions.EditEffort, true)]
+    [InlineData(EffortPermissions.ViewAllDepartments, true)]
+    public async Task StaffOnlyEffortType_CanBeEntered_OnlyByStaff(string? permission, bool allowed)
+    {
+        _context.EffortTypes.Add(new EffortType { Id = "SEM", Description = "Seminar", IsActive = true, FacultyCanEnter = false });
+        await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _userHelperMock.HasPermission(Arg.Any<RAPSContext>(), Arg.Any<AaudUser>(), permission ?? "").Returns(true);
+
+        var options = await _service.GetEffortTypeOptionsAsync(TestContext.Current.CancellationToken);
+        var ex = await Record.ExceptionAsync(() => _service.CreateEffortRecordAsync(new CreateEffortRecordRequest
+        {
+            PersonId = TestPersonId,
+            TermCode = TestTermCode,
+            CourseId = TestCourseId,
+            EffortTypeId = "SEM",
+            RoleId = 1,
+            EffortValue = 5
+        }, TestContext.Current.CancellationToken));
+
+        Assert.Equal(allowed, options.Single(o => o.Id == "SEM").CanEnter);
+        Assert.True(options.Single(o => o.Id == "LEC").CanEnter);
+        if (allowed)
+        {
+            Assert.Null(ex);
+        }
+        else
+        {
+            Assert.Contains("can only be entered by department staff", Assert.IsType<InvalidOperationException>(ex).Message);
+        }
+    }
+
     [Fact]
     public async Task CreateEffortRecordAsync_ThrowsInvalidOperation_WhenEffortTypeNotAllowedOnDvm()
     {
@@ -830,6 +894,33 @@ public sealed class EffortRecordServiceTests : IDisposable
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(
             () => _service.UpdateEffortRecordAsync(1, request, TestContext.Current.CancellationToken));
         Assert.Contains("already exists", ex.Message);
+    }
+
+    [Fact]
+    public async Task UpdateEffortRecordAsync_AllowsHoursChange_WhenHarvestedTypeIsRestricted()
+    {
+        // NDV is not allowed on DVM courses and is staff-only here, but harvest can still write it
+        (await _context.EffortTypes.SingleAsync(t => t.Id == "NDV", TestContext.Current.CancellationToken)).FacultyCanEnter = false;
+        _context.Records.Add(new EffortRecord
+        {
+            Id = 1,
+            CourseId = 2,
+            PersonId = TestPersonId,
+            TermCode = TestTermCode,
+            EffortTypeId = "NDV",
+            RoleId = 1,
+            Hours = 0
+        });
+        await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var (result, _) = await _service.UpdateEffortRecordAsync(1, new UpdateEffortRecordRequest
+        {
+            EffortTypeId = "NDV",
+            RoleId = 1,
+            EffortValue = 25
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(25, result!.Hours);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using Viper.Areas.Effort.Constants;
 using Viper.Areas.Effort.Exceptions;
+using Viper.Areas.Effort.Helpers;
 using Viper.Areas.Effort.Models;
 using Viper.Areas.Effort.Models.DTOs.Requests;
 using Viper.Areas.Effort.Models.DTOs.Responses;
@@ -43,8 +44,8 @@ public class InstructorService : IInstructorService
     {
         // Academic Departments
         new() { Code = "APC", Name = "Anatomy, Physiology & Cell Biology", Group = "Academic" },
-        new() { Code = "PHR", Name = "Pathology, Microbiology & Immunology", Group = "Academic" },
-        new() { Code = "PMI", Name = "Population Health & Reproduction", Group = "Academic" },
+        new() { Code = "PHR", Name = "Population Health & Reproduction", Group = "Academic" },
+        new() { Code = "PMI", Name = "Pathology, Microbiology & Immunology", Group = "Academic" },
         new() { Code = "VMB", Name = "Molecular Biosciences", Group = "Academic" },
         new() { Code = "VME", Name = "Medicine & Epidemiology", Group = "Academic" },
         new() { Code = "VSR", Name = "Surgical & Radiological Sciences", Group = "Academic" },
@@ -115,7 +116,7 @@ public class InstructorService : IInstructorService
 
         if (!string.IsNullOrWhiteSpace(department))
         {
-            baseQuery = baseQuery.Where(p => p.EffortDept == department);
+            baseQuery = baseQuery.InDepartments([department]);
         }
 
         return await BuildInstructorDtosAsync(baseQuery, termCode, meritOnly, ct);
@@ -130,7 +131,7 @@ public class InstructorService : IInstructorService
 
         var baseQuery = _context.Persons
             .AsNoTracking()
-            .Where(p => departments.Contains(p.EffortDept));
+            .InDepartments(departments);
 
         if (termCode > 0)
         {
@@ -528,7 +529,7 @@ public class InstructorService : IInstructorService
         instructor.EffortTitleCode = request.EffortTitleCode?.Trim() ?? "";
         instructor.JobGroupId = request.JobGroupId?.Trim();
         instructor.ReportUnit = request.ReportUnits != null && request.ReportUnits.Count > 0
-            ? string.Join(",", request.ReportUnits)
+            ? string.Join(",", request.ReportUnits.Select(u => u.Trim()))
             : null;
         instructor.VolunteerWos = request.VolunteerWos ? (byte)1 : (byte)0;
 
@@ -1539,7 +1540,7 @@ public class InstructorService : IInstructorService
 
             if (department != null)
             {
-                query = query.Where(p => p.EffortDept == department);
+                query = query.InDepartments([department]);
             }
 
             var usedJobGroupIds = await query

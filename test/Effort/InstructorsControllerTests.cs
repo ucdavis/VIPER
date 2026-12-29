@@ -34,6 +34,9 @@ public sealed class InstructorsControllerTests
             _permissionServiceMock,
             _loggerMock);
 
+        _permissionServiceMock.CanViewInstructorAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(ci => _permissionServiceMock.CanViewDepartmentAsync(ci.ArgAt<string>(0), ci.ArgAt<CancellationToken>(2)));
+
         SetupControllerContext();
     }
 
@@ -127,6 +130,18 @@ public sealed class InstructorsControllerTests
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var returnedInstructor = Assert.IsType<PersonDto>(okResult.Value);
         Assert.Equal(1, returnedInstructor.PersonId);
+    }
+
+    [Fact]
+    public async Task GetInstructor_ReturnsOk_WhenAuthorizedThroughReportUnit()
+    {
+        var instructor = new PersonDto { PersonId = 1, TermCode = 202410, EffortDept = "PMI", ReportUnit = "CAHFS" };
+        _instructorServiceMock.GetInstructorAsync(1, 202410, Arg.Any<CancellationToken>()).Returns(instructor);
+        _permissionServiceMock.CanViewInstructorAsync("PMI", "CAHFS", Arg.Any<CancellationToken>()).Returns(true);
+
+        var result = await _controller.GetInstructor(1, 202410, TestContext.Current.CancellationToken);
+
+        Assert.IsType<OkObjectResult>(result.Result);
     }
 
     [Fact]

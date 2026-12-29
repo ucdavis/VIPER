@@ -108,6 +108,8 @@ describe("Effort Type Filtering (shared by both add-effort dialogs)", () => {
             allowedOnDvm: true,
             allowedOn199299: true,
             allowedOnRCourses: true,
+            allowedOnNonDvm: true,
+            canEnter: true,
         },
         {
             id: "CLI",
@@ -116,6 +118,8 @@ describe("Effort Type Filtering (shared by both add-effort dialogs)", () => {
             allowedOnDvm: true,
             allowedOn199299: false,
             allowedOnRCourses: false,
+            allowedOnNonDvm: false,
+            canEnter: true,
         },
         {
             id: "LAB",
@@ -124,6 +128,8 @@ describe("Effort Type Filtering (shared by both add-effort dialogs)", () => {
             allowedOnDvm: true,
             allowedOn199299: true,
             allowedOnRCourses: true,
+            allowedOnNonDvm: true,
+            canEnter: true,
         },
         {
             id: "LEC",
@@ -132,6 +138,8 @@ describe("Effort Type Filtering (shared by both add-effort dialogs)", () => {
             allowedOnDvm: true,
             allowedOn199299: true,
             allowedOnRCourses: true,
+            allowedOnNonDvm: true,
+            canEnter: true,
         },
         {
             id: "NDV",
@@ -140,16 +148,25 @@ describe("Effort Type Filtering (shared by both add-effort dialogs)", () => {
             allowedOnDvm: false,
             allowedOn199299: true,
             allowedOnRCourses: true,
+            allowedOnNonDvm: true,
+            canEnter: true,
         },
     ]
 
-    describe("Regular course (no restrictions)", () => {
-        it("returns all effort types for regular course", () => {
+    describe("Regular course", () => {
+        it("returns every effort type except CLI for regular course", () => {
             const course: CourseClassification = { isDvm: false, is199299: false, isRCourse: false }
             const result = filterEffortTypesForCourse(effortTypes, course, new Set())
 
-            expect(result).toHaveLength(5)
-            expect(result.map((r) => r.id)).toEqual(["ADM", "CLI", "LAB", "LEC", "NDV"])
+            expect(result.map((r) => r.id)).toEqual(["ADM", "LAB", "LEC", "NDV"])
+        })
+
+        it("excludes types the current user may not enter", () => {
+            const course: CourseClassification = { isDvm: false, is199299: false, isRCourse: false }
+            const facultyTypes = effortTypes.map((et) => ({ ...et, canEnter: et.id !== "LAB" }))
+            const result = filterEffortTypesForCourse(facultyTypes, course, new Set())
+
+            expect(result.map((r) => r.id)).toEqual(["ADM", "LEC", "NDV"])
         })
     })
 
@@ -301,6 +318,8 @@ describe("EffortRecordAddDialog - Effort Label", () => {
             allowedOnDvm: true,
             allowedOn199299: false,
             allowedOnRCourses: false,
+            allowedOnNonDvm: false,
+            canEnter: true,
         },
         {
             id: "LEC",
@@ -309,6 +328,8 @@ describe("EffortRecordAddDialog - Effort Label", () => {
             allowedOnDvm: true,
             allowedOn199299: true,
             allowedOnRCourses: true,
+            allowedOnNonDvm: true,
+            canEnter: true,
         },
     ]
 

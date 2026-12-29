@@ -70,6 +70,7 @@ import { recordService } from "../services/record-service"
 import type { EffortTypeOptionDto, RoleOptionDto, InstructorEffortRecordDto } from "../types"
 import { requiredRule, notesMaxHint } from "../validation"
 import { useEffortLabel } from "../composables/use-effort-label"
+import { isEffortTypeSelectable } from "../utils/effort-type-filters"
 
 const props = defineProps<{
     modelValue: boolean
@@ -151,16 +152,12 @@ const courseFlags = computed(() => {
     }
 })
 
-// Computed: Filter effort types based on course category
-const filteredEffortTypes = computed(() => {
-    const flags = courseFlags.value
-    return effortTypes.value.filter((et) => {
-        if (flags.isDvm && !et.allowedOnDvm) return false
-        if (flags.is199299 && !et.allowedOn199299) return false
-        if (flags.isRCourse && !et.allowedOnRCourses) return false
-        return true
-    })
-})
+// Keeps the record's own type, which harvest may have set even though it is restricted here
+const filteredEffortTypes = computed(() =>
+    effortTypes.value.filter(
+        (et) => et.id === props.record?.effortType || isEffortTypeSelectable(et, courseFlags.value),
+    ),
+)
 
 // Effort value label (no required asterisk on the edit dialog)
 const effortLabel = useEffortLabel(selectedEffortType, effortTypes, { termCode: () => props.termCode, required: false })

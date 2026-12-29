@@ -30,7 +30,6 @@ public class EffortDbContext : DbContext
     // Supporting tables
     public virtual DbSet<Percentage> Percentages { get; set; }
     public virtual DbSet<Sabbatical> Sabbaticals { get; set; }
-    public virtual DbSet<UserAccess> UserAccess { get; set; }
     public virtual DbSet<AlternateTitle> AlternateTitles { get; set; }
     public virtual DbSet<CourseRelationship> CourseRelationships { get; set; }
     public virtual DbSet<Audit> Audits { get; set; }
@@ -314,32 +313,6 @@ public class EffortDbContext : DbContext
             entity.Property(e => e.ExcludeDidacticTerms).HasColumnName("ExcludeDidacticTerms").HasMaxLength(2000);
             entity.Property(e => e.ModifiedDate).HasColumnName("ModifiedDate");
             entity.Property(e => e.ModifiedBy).HasColumnName("ModifiedBy");
-
-            // Cross-schema FK to users.Person
-            entity.HasOne(e => e.ViperPerson)
-                .WithMany()
-                .HasForeignKey(e => e.PersonId)
-                .HasPrincipalKey(e => e.PersonId)
-                .IsRequired(false);
-
-            entity.HasOne(e => e.ModifiedByPerson)
-                .WithMany()
-                .HasForeignKey(e => e.ModifiedBy)
-                .HasPrincipalKey(e => e.PersonId);
-        });
-
-        // UserAccess (effort.UserAccess)
-        modelBuilder.Entity<UserAccess>(entity =>
-        {
-            entity.HasKey(e => e.Id);
-            entity.ToTable("UserAccess", schema: "effort");
-
-            entity.Property(e => e.Id).HasColumnName("Id");
-            entity.Property(e => e.PersonId).HasColumnName("PersonId");
-            entity.Property(e => e.DepartmentCode).HasColumnName("DepartmentCode").HasMaxLength(6).IsFixedLength();
-            entity.Property(e => e.ModifiedDate).HasColumnName("ModifiedDate");
-            entity.Property(e => e.ModifiedBy).HasColumnName("ModifiedBy");
-            entity.Property(e => e.IsActive).HasColumnName("IsActive");
 
             // Cross-schema FK to users.Person
             entity.HasOne(e => e.ViperPerson)
