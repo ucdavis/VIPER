@@ -40,6 +40,8 @@ public class DictionaryContext : DbContext
             entity.Property(e => e.Code).HasColumnName("dvtSVMUnit_code");
             entity.Property(e => e.SimpleName).HasColumnName("dvtSVMUnit_name_simple");
             entity.Property(e => e.ParentId).HasColumnName("dvtSvmUnit_Parent_ID");
+            // The column name is misspelled in the database
+            entity.Property(e => e.PrimaryForDeptCode).HasColumnName("dvtSmvUnit_primaryForDeptCode");
         });
     }
 }

@@ -151,6 +151,25 @@ public sealed class InstructorServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task InstructorLists_IncludeReportUnitMatches()
+    {
+        _context.Persons.AddRange(
+            new EffortPerson { PersonId = 1, TermCode = 202410, FirstName = "A", LastName = "One", EffortDept = "PMI", ReportUnit = "CAHFS" },
+            new EffortPerson { PersonId = 2, TermCode = 202410, FirstName = "B", LastName = "Two", EffortDept = "VME", ReportUnit = "WHC, CAHFS" },
+            new EffortPerson { PersonId = 3, TermCode = 202410, FirstName = "C", LastName = "Three", EffortDept = "CAHFS" },
+            new EffortPerson { PersonId = 4, TermCode = 202410, FirstName = "D", LastName = "Four", EffortDept = "PMI", ReportUnit = "CAHFSX" },
+            new EffortPerson { PersonId = 5, TermCode = 202410, FirstName = "E", LastName = "Five", EffortDept = "PMI" }
+        );
+        await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var single = await _instructorService.GetInstructorsAsync(202410, "CAHFS", ct: TestContext.Current.CancellationToken);
+        var several = await _instructorService.GetInstructorsByDepartmentsAsync(202410, ["CAHFS", "APC"], ct: TestContext.Current.CancellationToken);
+
+        Assert.Equal([1, 2, 3], single.Select(i => i.PersonId).Order());
+        Assert.Equal([1, 2, 3], several.Select(i => i.PersonId).Order());
+    }
+
+    [Fact]
     public async Task GetInstructorsAsync_ReturnsEmptyList_WhenNoInstructorsExistForTerm()
     {
         // Act

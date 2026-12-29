@@ -9,4 +9,5 @@ public class DvtSvmUnit
     public string? Code { get; set; }
     public string? SimpleName { get; set; }
     public int? ParentId { get; set; }
+    public bool? PrimaryForDeptCode { get; set; }
 }

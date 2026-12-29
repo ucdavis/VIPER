@@ -6,24 +6,27 @@ type CourseClassification = {
     isRCourse: boolean
 }
 
-/** Filter effort types to only those allowed for the given course classification. */
+/** Whether the current user may pick this effort type for a course with this classification. */
+function isEffortTypeSelectable(et: EffortTypeOptionDto, course: CourseClassification): boolean {
+    if (!et.canEnter) {
+        return false
+    }
+    if (course.isDvm ? !et.allowedOnDvm : !et.allowedOnNonDvm) {
+        return false
+    }
+    if (course.is199299 && !et.allowedOn199299) {
+        return false
+    }
+    return !course.isRCourse || et.allowedOnRCourses
+}
+
+/** Filter effort types to only those the current user may pick for the given course classification. */
 function filterEffortTypesByCourse(
     effortTypes: EffortTypeOptionDto[],
     course: CourseClassification,
 ): EffortTypeOptionDto[] {
-    return effortTypes.filter((et) => {
-        if (course.isDvm && !et.allowedOnDvm) {
-            return false
-        }
-        if (course.is199299 && !et.allowedOn199299) {
-            return false
-        }
-        if (course.isRCourse && !et.allowedOnRCourses) {
-            return false
-        }
-        return true
-    })
+    return effortTypes.filter((et) => isEffortTypeSelectable(et, course))
 }
 
-export { filterEffortTypesByCourse }
+export { filterEffortTypesByCourse, isEffortTypeSelectable }
 export type { CourseClassification }

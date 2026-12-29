@@ -1,4 +1,5 @@
 import type { EffortTypeOptionDto } from "../types"
+import { isEffortTypeSelectable } from "../utils/effort-type-filters"
 
 /**
  * Tests for MyEffort page logic.
@@ -19,28 +20,10 @@ interface MockRecord {
     course: CourseClassificationFlags
 }
 
-/**
- * Pure function extracted from MyEffort.vue for testing.
- * Checks if the effort type is restricted for the given course classification.
- */
+/** Mirrors isRestrictedEffortType in MyEffort.vue. */
 function isRestrictedEffortType(record: MockRecord, effortTypes: EffortTypeOptionDto[]): boolean {
     const effortType = effortTypes.find((et) => et.id === record.effortType)
-    if (!effortType) {
-        return false
-    }
-
-    const { isDvm, is199299, isRCourse } = record.course
-    // Check each classification - if course has it AND type is not allowed, it's restricted
-    if (isDvm && !effortType.allowedOnDvm) {
-        return true
-    }
-    if (is199299 && !effortType.allowedOn199299) {
-        return true
-    }
-    if (isRCourse && !effortType.allowedOnRCourses) {
-        return true
-    }
-    return false
+    return effortType !== undefined && !isEffortTypeSelectable(effortType, record.course)
 }
 
 describe("MyEffort - Restricted Effort Type Detection", () => {
@@ -53,6 +36,8 @@ describe("MyEffort - Restricted Effort Type Detection", () => {
             allowedOnDvm: true,
             allowedOn199299: true,
             allowedOnRCourses: true,
+            allowedOnNonDvm: true,
+            canEnter: true,
         },
         {
             id: "CLI",
@@ -61,6 +46,8 @@ describe("MyEffort - Restricted Effort Type Detection", () => {
             allowedOnDvm: true,
             allowedOn199299: false,
             allowedOnRCourses: false,
+            allowedOnNonDvm: false,
+            canEnter: true,
         },
         {
             id: "NDV",
@@ -69,6 +56,8 @@ describe("MyEffort - Restricted Effort Type Detection", () => {
             allowedOnDvm: false,
             allowedOn199299: true,
             allowedOnRCourses: true,
+            allowedOnNonDvm: true,
+            canEnter: true,
         },
         {
             id: "N19",
@@ -77,6 +66,8 @@ describe("MyEffort - Restricted Effort Type Detection", () => {
             allowedOnDvm: true,
             allowedOn199299: false,
             allowedOnRCourses: true,
+            allowedOnNonDvm: true,
+            canEnter: true,
         },
         {
             id: "NRC",
@@ -85,6 +76,8 @@ describe("MyEffort - Restricted Effort Type Detection", () => {
             allowedOnDvm: true,
             allowedOn199299: true,
             allowedOnRCourses: false,
+            allowedOnNonDvm: true,
+            canEnter: true,
         },
     ]
 

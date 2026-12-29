@@ -142,8 +142,8 @@ public class EffortRecordService : IEffortRecordService
             throw new InvalidOperationException($"Effort type '{request.EffortTypeId}' not found or inactive");
         }
 
-        // Validate effort type is allowed for this course category
-        ValidateEffortTypeForCourse(effortType, course);
+        // Validate effort type is allowed for this user and course category
+        ValidateEffortTypeSelection(effortType, course);
 
         // Validate role is active
         var role = await _context.Roles
@@ -294,8 +294,12 @@ public class EffortRecordService : IEffortRecordService
             throw new InvalidOperationException($"Effort type '{request.EffortTypeId}' not found or inactive");
         }
 
-        // Validate effort type is allowed for this course category
-        ValidateEffortTypeForCourse(effortType, record.Course);
+        // Harvest can write types that are restricted here, so only a change of type is
+        // checked: the hours on an existing record must stay editable
+        if (!string.Equals(record.EffortTypeId, effortType.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            ValidateEffortTypeSelection(effortType, record.Course);
+        }
 
         // Validate role is active
         var role = await _context.Roles
@@ -509,6 +513,8 @@ public class EffortRecordService : IEffortRecordService
     /// <inheritdoc />
     public async Task<List<EffortTypeOptionDto>> GetEffortTypeOptionsAsync(CancellationToken ct = default)
     {
+        var canEnterAnyType = CanEnterAnyEffortType();
+
         return await _context.EffortTypes
             .AsNoTracking()
             .Where(et => et.IsActive)
@@ -520,7 +526,9 @@ public class EffortRecordService : IEffortRecordService
                 UsesWeeks = et.UsesWeeks,
                 AllowedOnDvm = et.AllowedOnDvm,
                 AllowedOn199299 = et.AllowedOn199299,
-                AllowedOnRCourses = et.AllowedOnRCourses
+                AllowedOnRCourses = et.AllowedOnRCourses,
+                AllowedOnNonDvm = et.Id != ClinicalEffortTypes.Clinical,
+                CanEnter = canEnterAnyType || et.FacultyCanEnter
             })
             .ToListAsync(ct);
     }
@@ -657,8 +665,27 @@ public class EffortRecordService : IEffortRecordService
         }.WithClassification(classification);
     }
 
-    private void ValidateEffortTypeForCourse(EffortType effortType, EffortCourse course)
+    /// <summary>
+    /// Staff can enter every active effort type. Everyone else is entering their own effort
+    /// and is limited to the types marked FacultyCanEnter.
+    /// </summary>
+    private bool CanEnterAnyEffortType()
     {
+        var user = _userHelper.GetCurrentUser();
+        return user != null
+            && (_userHelper.HasPermission(_rapsContext, user, EffortPermissions.CreateEffort)
+                || _userHelper.HasPermission(_rapsContext, user, EffortPermissions.EditEffort)
+                || _userHelper.HasPermission(_rapsContext, user, EffortPermissions.ViewAllDepartments));
+    }
+
+    private void ValidateEffortTypeSelection(EffortType effortType, EffortCourse course)
+    {
+        if (!effortType.FacultyCanEnter && !CanEnterAnyEffortType())
+        {
+            throw new InvalidOperationException(
+                $"Effort type '{effortType.Description}' can only be entered by department staff");
+        }
+
         var classification = _courseClassificationService.Classify(course);
 
         // Use AND logic - check ALL applicable classifications
@@ -667,6 +694,11 @@ public class EffortRecordService : IEffortRecordService
         if (classification.IsDvmCourse && !effortType.AllowedOnDvm)
         {
             errors.Add("DVM courses");
+        }
+
+        if (!classification.IsDvmCourse && ClinicalEffortTypes.IsClinical(effortType.Id))
+        {
+            errors.Add("non-DVM courses");
         }
 
         if (classification.Is199299Course && !effortType.AllowedOn199299)

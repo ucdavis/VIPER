@@ -114,7 +114,7 @@ public class VerificationController : BaseEffortController
             return NotFound("Instructor not found.");
         }
 
-        if (!await _permissionService.CanViewDepartmentAsync(instructor.EffortDept, ct))
+        if (!await _permissionService.CanViewInstructorAsync(instructor.EffortDept, instructor.ReportUnit, ct))
         {
             return Forbid();
         }
@@ -174,7 +174,7 @@ public class VerificationController : BaseEffortController
             return NotFound("Instructor not found.");
         }
 
-        if (!await _permissionService.CanViewDepartmentAsync(instructor.EffortDept, ct))
+        if (!await _permissionService.CanViewInstructorAsync(instructor.EffortDept, instructor.ReportUnit, ct))
         {
             return Forbid();
         }
@@ -208,7 +208,7 @@ public class VerificationController : BaseEffortController
                 return NotFound("Instructor not found.");
             }
 
-            if (!await _permissionService.CanViewDepartmentAsync(instructor.EffortDept, ct))
+            if (!await _permissionService.CanViewInstructorAsync(instructor.EffortDept, instructor.ReportUnit, ct))
             {
                 return Forbid();
             }

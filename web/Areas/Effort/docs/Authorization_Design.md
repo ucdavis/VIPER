@@ -4,6 +4,8 @@
 **Date**: 2024-11-14
 **Purpose**: Define authorization architecture for modernized Effort system integration with VIPER2
 
+> **Department access changed in December 2026.** VIPER 2 reads each user's departments from `Logins.dbo.AppsApprovers` (application ID 2), the same list VIPER 1 uses. Staff maintain it on VIPER 1's Manage Access page (`DepartmentAccess.cfm`). `effort.UserAccess` is a one-time copy of an older VIPER 1 table and no longer controls access, so the `UserAccess` sections below are out of date.
+
 ---
 
 ## Overview

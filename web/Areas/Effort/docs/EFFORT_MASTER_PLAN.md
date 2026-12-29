@@ -215,8 +215,8 @@ The Effort system integrates with VIPER2's existing RAPS-based permission archit
    - `SVMSecure.Effort.EditOwn` - Edit own effort records
    - `SVMSecure.Effort.RunReports` - Access reporting functionality
 
-2. **UserAccess Table (Department-Specific)**: Controls which departments users can access
-   - Users with department-level permissions (ViewDept, EditDept, VerifyDept) are filtered by their UserAccess assignments
+2. **Application Approvers (Department-Specific)**: `Logins.dbo.AppsApprovers` (application ID 2) controls which departments users can access
+   - Users with department-level permissions (ViewDept, EditDept, VerifyDept) are filtered by their approver assignments
    - Admin and Manage permissions bypass department filtering
 
 ### Implementation Components
@@ -292,7 +292,7 @@ The Effort system integrates with VIPER2's existing RAPS-based permission archit
 
 **Tables Migrated (verified in active use):**
 
-- userAccess - **MIGRATED** (actively used in Access.cfc and manageAccess.cfm for department-level authorization)
+- userAccess - **MIGRATED, NOT USED** (only manageAccess.cfm reads it, and its menu link is disabled; VIPER Application Approvers replaced it)
 
 **Step 3: Migrate Data**
 - [ ] Migrate reference data (Roles, PercentAssignTypes, EffortTypes, Terms)
@@ -611,7 +611,7 @@ Each 2-week sprint delivers a complete, testable feature with database, API, and
 **Sprint 8: Permission & Access Control**
 - Implement EffortPermissionService (see [Authorization_Design.md](Authorization_Design.md))
 - RAPS permission integration (SVMSecure.Effort.*)
-- Department-based access control via UserAccess table
+- Department-based access control via VIPER Application Approvers
 - Role enforcement across all features
 
 **Sprint 9: Percent Assignment (Phase 7)**
