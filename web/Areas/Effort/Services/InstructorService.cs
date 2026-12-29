@@ -44,8 +44,8 @@ public class InstructorService : IInstructorService
     {
         // Academic Departments
         new() { Code = "APC", Name = "Anatomy, Physiology & Cell Biology", Group = "Academic" },
-        new() { Code = "PHR", Name = "Pathology, Microbiology & Immunology", Group = "Academic" },
-        new() { Code = "PMI", Name = "Population Health & Reproduction", Group = "Academic" },
+        new() { Code = "PHR", Name = "Population Health & Reproduction", Group = "Academic" },
+        new() { Code = "PMI", Name = "Pathology, Microbiology & Immunology", Group = "Academic" },
         new() { Code = "VMB", Name = "Molecular Biosciences", Group = "Academic" },
         new() { Code = "VME", Name = "Medicine & Epidemiology", Group = "Academic" },
         new() { Code = "VSR", Name = "Surgical & Radiological Sciences", Group = "Academic" },
