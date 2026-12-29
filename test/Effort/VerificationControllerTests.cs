@@ -287,6 +287,25 @@ public sealed class VerificationControllerTests
     }
 
     [Fact]
+    public async Task InstructorEmailAndVerify_AreAllowed_ThroughReportUnit()
+    {
+        var instructor = new PersonDto { PersonId = 123, EffortDept = "PMI", ReportUnit = "CAHFS" };
+        _instructorServiceMock.GetInstructorAsync(123, 202410, Arg.Any<CancellationToken>()).Returns(instructor);
+        _permissionServiceMock.CanViewInstructorAsync("PMI", "CAHFS", Arg.Any<CancellationToken>()).Returns(true);
+        _verificationServiceMock.SendVerificationEmailAsync(123, 202410, Arg.Any<CancellationToken>())
+            .Returns(new EmailSendResult { Success = true });
+
+        var send = await _controller.SendVerificationEmail(
+            new SendVerificationEmailRequest { PersonId = 123, TermCode = 202410 }, TestContext.Current.CancellationToken);
+        var history = await _controller.GetEmailHistory(123, 202410, TestContext.Current.CancellationToken);
+        var canVerify = await _controller.CanVerify(123, 202410, TestContext.Current.CancellationToken);
+
+        Assert.IsType<OkObjectResult>(send.Result);
+        Assert.IsType<OkObjectResult>(history.Result);
+        Assert.IsType<OkObjectResult>(canVerify.Result);
+    }
+
+    [Fact]
     public async Task GetEmailHistory_ReturnsNotFound_WhenInstructorNotFound()
     {
         // Arrange

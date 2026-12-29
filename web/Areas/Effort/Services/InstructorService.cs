@@ -529,7 +529,7 @@ public class InstructorService : IInstructorService
         instructor.EffortTitleCode = request.EffortTitleCode?.Trim() ?? "";
         instructor.JobGroupId = request.JobGroupId?.Trim();
         instructor.ReportUnit = request.ReportUnits != null && request.ReportUnits.Count > 0
-            ? string.Join(",", request.ReportUnits)
+            ? string.Join(",", request.ReportUnits.Select(u => u.Trim()))
             : null;
         instructor.VolunteerWos = request.VolunteerWos ? (byte)1 : (byte)0;
 

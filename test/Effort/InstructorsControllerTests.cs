@@ -133,6 +133,18 @@ public sealed class InstructorsControllerTests
     }
 
     [Fact]
+    public async Task GetInstructor_ReturnsOk_WhenAuthorizedThroughReportUnit()
+    {
+        var instructor = new PersonDto { PersonId = 1, TermCode = 202410, EffortDept = "PMI", ReportUnit = "CAHFS" };
+        _instructorServiceMock.GetInstructorAsync(1, 202410, Arg.Any<CancellationToken>()).Returns(instructor);
+        _permissionServiceMock.CanViewInstructorAsync("PMI", "CAHFS", Arg.Any<CancellationToken>()).Returns(true);
+
+        var result = await _controller.GetInstructor(1, 202410, TestContext.Current.CancellationToken);
+
+        Assert.IsType<OkObjectResult>(result.Result);
+    }
+
+    [Fact]
     public async Task GetInstructor_ReturnsNotFound_WhenInstructorDoesNotExist()
     {
         // Arrange
