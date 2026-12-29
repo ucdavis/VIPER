@@ -1896,13 +1896,18 @@ BEGIN
 
     SELECT COUNT(DISTINCT p.PersonId) AS myCount
     FROM [effort].[Persons] p
-    WHERE CASE
-            WHEN p.JobGroupId IN ('010', '011', '114', '311', '124', 'S56') THEN p.EffortDept
-            WHEN p.ReportUnit LIKE '%CAHFS%' THEN 'CAHFS'
-            WHEN p.ReportUnit LIKE '%WHC%' THEN 'WHC'
-            WHEN p.JobGroupId = '317' THEN 'VMTH'
-            ELSE 'All'
-          END = @Dept
+    WHERE (
+            -- @Dept = 'All' returns the entire school
+            @Dept = 'All'
+            -- Otherwise get the department from the job group and report unit
+            OR CASE
+                WHEN p.JobGroupId IN ('010', '011', '114', '311', '124', 'S56') THEN p.EffortDept
+                WHEN p.ReportUnit LIKE '%CAHFS%' THEN 'CAHFS'
+                WHEN p.ReportUnit LIKE '%WHC%' THEN 'WHC'
+                WHEN p.JobGroupId = '317' THEN 'VMTH'
+                ELSE 'All' -- Only counted when comparing to the entire school
+              END = @Dept
+        )
         AND p.TermCode >= @StartTerm
         AND p.TermCode <= @EndTerm
         AND p.TermCode NOT IN (SELECT TermCode FROM @ExcludeTable)
