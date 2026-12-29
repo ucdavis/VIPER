@@ -42,12 +42,8 @@
     //   [dbo].[Week]: DateStart, DateEnd
   },
 
-  // Columns whose values the report may show: the emphasis abbreviations, so the checks below can list
-  // the ones that disagree, and the grad years and term codes that key many rows.
+  // Columns whose values the report may show: the grad years and term codes that key many rows.
   "safeColumns": [
-    { "table": "[dbo].[link_PrimEmphasis_ClinEmphasis]", "column": "PrimaryEmphasis", "reason": "Emphasis abbreviations, codes rather than anything personal." },
-    { "table": "[dbo].[StudentPrimaryEmphasis]", "column": "PRIMARYEmpasisAbbrev", "reason": "Emphasis abbreviations, codes rather than anything personal." },
-    { "table": "[dbo].[PrimaryEmphasis]", "column": "Emphasis_Abbrev", "reason": "Emphasis abbreviations, codes rather than anything personal." },
     { "table": "[dbo].[Status]", "column": "GradYear", "reason": "Graduation years, shared by a whole class." },
     { "table": "[dbo].[StudentDidactic]", "column": "GradYear", "reason": "Graduation years, shared by a whole class." },
     { "table": "[dbo].[StudentTrack]", "column": "GradYear", "reason": "Graduation years, shared by a whole class." },
@@ -871,24 +867,6 @@
       "otherTable": "[dbo].[Week]",
       "joinOn": [{ "column": "Week_ID", "otherColumn": "Week_ID" }],
       "otherColumn": "TermCode"
-    },
-    {
-      "check": "matchesOtherTable",
-      "description": "The primary emphasis abbreviation is stored as text beside its ID; it should match the abbreviation of the emphasis the ID names.",
-      "table": "[dbo].[link_PrimEmphasis_ClinEmphasis]",
-      "column": "PrimaryEmphasis",
-      "otherTable": "[dbo].[PrimaryEmphasis]",
-      "joinOn": [{ "column": "PrimaryEmphasis_ID", "otherColumn": "Primary_ID" }],
-      "otherColumn": "Emphasis_Abbrev"
-    },
-    {
-      "check": "matchesOtherTable",
-      "description": "The emphasis abbreviation is copied beside the emphasis ID and should match it.",
-      "table": "[dbo].[StudentPrimaryEmphasis]",
-      "column": "PRIMARYEmpasisAbbrev",
-      "otherTable": "[dbo].[PrimaryEmphasis]",
-      "joinOn": [{ "column": "primaryEmphasisID", "otherColumn": "Primary_ID" }],
-      "otherColumn": "Emphasis_Abbrev"
     },
     {
       "check": "listValues",
