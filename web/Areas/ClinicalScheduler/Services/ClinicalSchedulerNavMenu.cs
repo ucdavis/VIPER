@@ -17,7 +17,7 @@ namespace Viper.Areas.ClinicalScheduler.Services
         // Keep in step with the manage routes in VueApp/src/ClinicalScheduler/router/routes.ts
         private static readonly (string Text, string Path)[] ManagementPages =
         [
-            ("Year Settings", "manage/year-settings"),
+            ("Year & Didactic Settings", "manage/year-settings"),
             ("Weeks", "manage/weeks"),
             ("Services", "manage/services"),
             ("Rotations", "manage/rotations"),

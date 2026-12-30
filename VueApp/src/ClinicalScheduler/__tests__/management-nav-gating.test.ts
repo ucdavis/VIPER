@@ -101,7 +101,7 @@ describe("management nav gating", () => {
 
             expect(wrapper.text()).toContain("Select Scheduling View")
             expect(wrapper.find("#management-heading").exists()).toBeFalsy()
-            expect(wrapper.text()).not.toContain("Year Settings")
+            expect(wrapper.text()).not.toContain("Year & Didactic Settings")
         })
 
         it("says the permissions failed to load instead of denying access", async () => {

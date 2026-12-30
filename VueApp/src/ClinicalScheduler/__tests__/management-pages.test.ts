@@ -84,10 +84,7 @@ describe("services, rotations and weekly preferences pages", () => {
         const wrapper = createTestWrapper({ component: ServicesPage, router })
         await vi.waitFor(() => expect(wrapper.text()).toContain("Surgery"))
 
-        await wrapper
-            .findAll("button")
-            .find((b) => b.text() === "Surgery")!
-            .trigger("click")
+        await wrapper.find("button[aria-label='Edit Surgery']").trigger("click")
         await flushPromises()
         wrapper
             .findAllComponents({ name: "QCheckbox" })

@@ -206,6 +206,7 @@ import type { QTableColumn } from "quasar"
 import StatusBanner from "@/components/StatusBanner.vue"
 import YearErrorBanner from "../components/YearErrorBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
+import { useConfirmDiscard } from "../composables/use-confirm-discard"
 import { useKeepFocus } from "../composables/use-keep-focus"
 import { useYearContext } from "../composables/use-year-context"
 import { GRADE_MODE_OPTIONS, gradeModeName } from "../constants/rotation-constants"
@@ -295,6 +296,18 @@ function show(result: RotationWeeklyPrefs, gradeModesOnly = false) {
     })
     rotationGradeMode.value = result.gradeMode
 }
+
+// show() leaves the saved weeks in prefs and copies them into the rows
+const hasUnsaved = computed(
+    () =>
+        prefs.value !== null &&
+        pendingSaves.value === 0 &&
+        (rotationGradeMode.value !== prefs.value.gradeMode ||
+            JSON.stringify(rows.value) !== JSON.stringify(prefs.value.weeks)),
+)
+useConfirmDiscard(hasUnsaved, () => {
+    if (prefs.value) show(prefs.value)
+})
 
 type PrefsResponse = { success: boolean; result: RotationWeeklyPrefs; errors: string[] }
 

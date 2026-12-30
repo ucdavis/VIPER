@@ -174,6 +174,8 @@ import StatusBanner from "@/components/StatusBanner.vue"
 import TemplateBodyField from "../components/TemplateBodyField.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
+import { useUnsavedChanges } from "@/composables/use-unsaved-changes"
+import { useConfirmDiscard } from "../composables/use-confirm-discard"
 import { useKeepFocus } from "../composables/use-keep-focus"
 import { ManagementService } from "../services/management-service"
 import { required } from "../utils/form-rules"
@@ -226,6 +228,11 @@ const allErrors = computed(() => [loadError.value, error.value].filter(Boolean).
 const saving = ref(false)
 // The form is inert while a request runs, which drops focus from its buttons
 useKeepFocus(saving)
+const { isDirty, setInitialState } = useUnsavedChanges(computed(() => form.value ?? {}))
+useConfirmDiscard(
+    computed(() => isDirty.value && !saving.value),
+    () => resetForm(),
+)
 // Set by a save stopped for an empty HTML body; the editor has no field rule to show it
 const checkedBody = ref(false)
 const templateSelect = useTemplateRef<{ focus: () => void }>("templateSelect")
@@ -261,6 +268,7 @@ function resetForm() {
     if (selectedId.value !== NEW_TEMPLATE && !selected.value) {
         // A blank form here would save as a new template
         form.value = null
+        setInitialState()
         error.value = NOT_FOUND
         return
     }
@@ -272,6 +280,7 @@ function resetForm() {
     } else {
         form.value = { ...EMPTY }
     }
+    setInitialState()
 }
 
 async function select(templateId: number) {
@@ -325,6 +334,7 @@ function syncOpenRoles() {
     if (!form.value || !selected.value) return
     form.value.isDefault = selected.value.isDefault
     form.value.externshipLetter = selected.value.externshipLetter
+    setInitialState()
 }
 
 // The saved template reopened by Back and Forward during the save holds the values from before it
@@ -359,7 +369,8 @@ async function save() {
     latestLoadId++
     keepSaved(saved)
     error.value = null
-    if (since !== selection) syncOpenForm(saved)
+    if (since === selection) setInitialState()
+    else syncOpenForm(saved)
     showStatusNotification(`Saved ${saved.label}.`)
     if (since === selection) await select(saved.templateId)
     await load(since)

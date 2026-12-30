@@ -58,6 +58,12 @@ namespace Viper.Areas.ClinicalScheduler.Models
         [MapperIgnoreTarget(nameof(ExternalStudent.MothraId))]
         public static partial void ApplyExternalStudent(SaveExternalStudentRequest source, [MappingTarget] ExternalStudent target);
 
+        // The service trims the text; the grad year and active flag do not change here
+        [MapperIgnoreTarget(nameof(Didactic.DidacticId))]
+        [MapperIgnoreTarget(nameof(Didactic.GradYear))]
+        [MapperIgnoreTarget(nameof(Didactic.Active))]
+        public static partial void ApplyDidactic(SaveDidacticRequest source, [MappingTarget] Didactic target);
+
         // Service flag columns are nullable bits, except Externship, which is an int
         private static bool ToBool(bool? value) => value == true;
         private static bool ToBool(int? value) => value > 0;

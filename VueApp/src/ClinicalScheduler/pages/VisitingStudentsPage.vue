@@ -300,13 +300,12 @@ import { useYearContext } from "../composables/use-year-context"
 import { VisitingStudentService } from "../services/visiting-student-service"
 import { YearSettingsService } from "../services/year-settings-service"
 import { required } from "../utils/form-rules"
+import { toWeekOptions } from "../utils/week-options"
 import type { ManagedWeek } from "../types/management-types"
 import type { ExternalStudent, ExternalStudentSettings, Visitor } from "../types/visiting-types"
 
 type Dialog = "visitor" | "external" | "promote"
 
-// Length of "YYYY-MM-DD"
-const DATE_LENGTH = 10
 const EMPTY_EXTERNAL: ExternalStudentSettings = {
     firstName: "",
     lastName: "",
@@ -364,9 +363,7 @@ const weekNums = computed(() => new Map(weeks.value.map((w) => [w.weekId, w.week
 const weekNum = (id: number | null) => (id === null ? undefined : weekNums.value.get(id))
 const weekLabel = (start: number | null, end: number | null) =>
     start === null ? "" : `Weeks ${weekNum(start) ?? "?"} - ${weekNum(end) ?? "?"}`
-const weekOptions = computed(() =>
-    weeks.value.map((w) => ({ label: `Week ${w.weekNum} (${w.dateStart.slice(0, DATE_LENGTH)})`, value: w.weekId })),
-)
+const weekOptions = computed(() => toWeekOptions(weeks.value))
 const allErrors = computed(() => [loadError.value, error.value].filter(Boolean).join(" ") || null)
 // While a dialog is open it shows the errors itself
 const pageError = computed(() => (dialog.value ? null : allErrors.value))

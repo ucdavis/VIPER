@@ -76,7 +76,7 @@ namespace Viper.Areas.ClinicalScheduler.Services
                 {
                     throw new InvalidOperationException($"{name} is already a visitor in {gradYear}.");
                 }
-                var (startNum, endNum) = await ValidateWeeksAsync(gradYear, request.StartWeekId, request.EndWeekId, ct);
+                var (startNum, endNum) = await WeekRange.ValidateAsync(_context, gradYear, request.StartWeekId, request.EndWeekId, ct);
 
                 var added = new Visitor
                 {
@@ -100,7 +100,7 @@ namespace Viper.Areas.ClinicalScheduler.Services
         {
             var visitor = await _context.Visitors.FirstOrDefaultAsync(v => v.Id == id && v.GradYear == gradYear, cancellationToken);
             if (visitor == null) return null;
-            var (startNum, endNum) = await ValidateWeeksAsync(gradYear, request.StartWeekId, request.EndWeekId, cancellationToken);
+            var (startNum, endNum) = await WeekRange.ValidateAsync(_context, gradYear, request.StartWeekId, request.EndWeekId, cancellationToken);
             var name = await PersonNameAsync(visitor.MothraId, cancellationToken) ?? visitor.MothraId;
             visitor.StartWeekId = request.StartWeekId;
             visitor.EndWeekId = request.EndWeekId;
@@ -143,7 +143,7 @@ namespace Viper.Areas.ClinicalScheduler.Services
             }
             if (request.StartWeekId is { } start && request.EndWeekId is { } end)
             {
-                await ValidateWeeksAsync(gradYear, start, end, cancellationToken);
+                await WeekRange.ValidateAsync(_context, gradYear, start, end, cancellationToken);
             }
 
             // Unlike ColdFusion, an edit keeps the student's grad year
@@ -196,7 +196,7 @@ namespace Viper.Areas.ClinicalScheduler.Services
                     {
                         throw new InvalidOperationException("Set the student's start and end weeks before promoting them.");
                     }
-                    await ValidateWeeksAsync(gradYear, student.StartWeekId.Value, student.EndWeekId.Value, ct);
+                    await WeekRange.ValidateAsync(_context, gradYear, student.StartWeekId.Value, student.EndWeekId.Value, ct);
                     _context.Visitors.Add(new Visitor
                     {
                         MothraId = mothraId,
@@ -223,22 +223,6 @@ namespace Viper.Areas.ClinicalScheduler.Services
                 return true;
             }, IsolationLevel.Serializable, cancellationToken);
             return await GetExternalStudentAsync(id, cancellationToken);
-        }
-
-        private async Task<(int StartNum, int EndNum)> ValidateWeeksAsync(int gradYear, int startWeekId, int endWeekId, CancellationToken cancellationToken)
-        {
-            var weekNums = await _context.WeekGradYears.AsNoTracking()
-                .Where(wg => wg.GradYear == gradYear && (wg.WeekId == startWeekId || wg.WeekId == endWeekId))
-                .ToDictionaryAsync(wg => wg.WeekId, wg => wg.WeekNum, cancellationToken);
-            if (!weekNums.TryGetValue(startWeekId, out var startNum) || !weekNums.TryGetValue(endWeekId, out var endNum))
-            {
-                throw new InvalidOperationException($"Choose start and end weeks from grad year {gradYear}.");
-            }
-            if (startNum > endNum)
-            {
-                throw new InvalidOperationException("The end week must not be before the start week.");
-            }
-            return (startNum, endNum);
         }
 
         private Task<string?> PersonNameAsync(string mothraId, CancellationToken cancellationToken) =>

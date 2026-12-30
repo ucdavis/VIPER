@@ -61,12 +61,8 @@
         >
             <template #body-cell-name="props">
                 <q-td :props="props">
-                    <q-btn
-                        flat
-                        no-caps
-                        color="primary"
-                        :label="props.row.name"
-                        :aria-label="`Edit ${props.row.name}`"
+                    <EditNameButton
+                        :name="props.row.name"
                         @click="startEdit(props.row)"
                     />
                     <StatusBadge
@@ -181,6 +177,7 @@ import type { QTableColumn } from "quasar"
 import StatusBadge from "@/components/StatusBadge.vue"
 import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
+import EditNameButton from "../components/EditNameButton.vue"
 import ManagementDialog from "../components/ManagementDialog.vue"
 import YearErrorBanner from "../components/YearErrorBanner.vue"
 import { useYearContext } from "../composables/use-year-context"

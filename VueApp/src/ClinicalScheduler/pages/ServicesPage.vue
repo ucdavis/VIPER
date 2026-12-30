@@ -37,12 +37,8 @@
         >
             <template #body-cell-serviceName="props">
                 <q-td :props="props">
-                    <q-btn
-                        flat
-                        no-caps
-                        color="primary"
-                        :label="props.row.serviceName"
-                        :aria-label="`Edit ${props.row.serviceName}`"
+                    <EditNameButton
+                        :name="props.row.serviceName"
                         @click="startEdit(props.row)"
                     />
                     <StatusBadge
@@ -200,6 +196,7 @@ import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
 import ServiceChiefsEditor from "../components/ServiceChiefsEditor.vue"
+import EditNameButton from "../components/EditNameButton.vue"
 import ManagementDialog from "../components/ManagementDialog.vue"
 import { useYearContext } from "../composables/use-year-context"
 import { ManagementService } from "../services/management-service"
