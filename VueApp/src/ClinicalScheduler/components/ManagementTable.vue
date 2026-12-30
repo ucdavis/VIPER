@@ -1,16 +1,17 @@
 <template>
-    <!-- Every row on one page, so nothing is hidden behind paging. Below 1024px each row becomes a card. -->
+    <!-- Rows are added on scroll, not behind paging. Below 1024px each row becomes a card. -->
     <q-table
+        v-model:pagination="pagination"
         :rows="rows"
         :columns="columns"
         :grid="$q.screen.lt.md"
-        :pagination="{ rowsPerPage: 0 }"
         hide-pagination
         wrap-cells
         dense
         flat
         bordered
         class="management-table"
+        v-bind="$attrs"
     >
         <template #body-cell="cell">
             <q-td :props="cell">
@@ -68,11 +69,20 @@
             </div>
         </template>
     </q-table>
+    <!-- A new element for each batch, so one that is still in view adds the next -->
+    <div
+        v-if="!$attrs.pagination && pagination.rowsPerPage < rows.length"
+        :key="pagination.rowsPerPage"
+        ref="listEnd"
+    />
 </template>
 
 <script setup lang="ts" generic="Row extends Record<string, any>">
-import { computed } from "vue"
+import { computed, ref, useTemplateRef, watch } from "vue"
+import { useIntersectionObserver } from "@vueuse/core"
 import type { QTableColumn } from "quasar"
+
+defineOptions({ inheritAttrs: false })
 
 /**
  * The table of a management page. A `cell-<column name>` slot fills that column in the table and on the cards;
@@ -86,6 +96,25 @@ const props = defineProps<{
 }>()
 
 defineSlots<{ [name: `cell-${string}`]: (props: { row: Row; value: unknown }) => unknown }>()
+
+// Above the 59 weeks of Weekly Preferences, which moves focus to rows that must already be drawn
+const BATCH_SIZE = 100
+const pagination = ref({ rowsPerPage: BATCH_SIZE })
+useIntersectionObserver(
+    useTemplateRef<HTMLElement>("listEnd"),
+    (entries) => {
+        if (entries.at(-1)?.isIntersecting) pagination.value.rowsPerPage += BATCH_SIZE
+    },
+    { rootMargin: "600px" },
+)
+// Once a search or toggle shortens the list, a longer one starts over
+watch(
+    () => props.rows.length,
+    (count) => {
+        // A new object, as QTable gives this one to a page that has its own v-model:pagination too
+        if (count <= BATCH_SIZE) pagination.value = { ...pagination.value, rowsPerPage: BATCH_SIZE }
+    },
+)
 
 type Column = { name: string; label: string; value: unknown }
 

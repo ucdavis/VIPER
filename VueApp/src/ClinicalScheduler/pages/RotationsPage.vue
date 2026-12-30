@@ -213,7 +213,7 @@ import { ManagementService } from "../services/management-service"
 import { required } from "../utils/form-rules"
 import type {
     ManagedRotation,
-    ManagedService,
+    ServiceSummary,
     RotationCourse,
     RotationGradeModes,
     RotationSettings,
@@ -242,7 +242,7 @@ const route = useRoute()
 const { gradYear, availableGradYears, setGradYear, error: yearError } = useYearContext()
 
 const rotations = ref<ManagedRotation[]>([])
-const services = ref<ManagedService[]>([])
+const services = ref<ServiceSummary[]>([])
 const showInactive = ref(false)
 const search = ref("")
 const loading = ref(false)

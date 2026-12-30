@@ -82,6 +82,7 @@ describe("services, rotations and weekly preferences pages", () => {
                 finishWeeks = resolve
             }) as never,
         )
+        vi.mocked(ManagementService.getService).mockResolvedValue(ok(service(1, "Surgery", true)))
         const { router } = setupTest()
         const wrapper = createTestWrapper({ component: ServicesPage, router })
         await vi.waitFor(() => expect(wrapper.text()).toContain("Surgery"))

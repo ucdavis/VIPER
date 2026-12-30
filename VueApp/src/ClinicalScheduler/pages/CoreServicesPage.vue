@@ -148,7 +148,7 @@ import DeleteButton from "../components/DeleteButton.vue"
 import { ManagementService } from "../services/management-service"
 import { coreServiceWarnings } from "../utils/core-service-checks"
 import { required } from "../utils/form-rules"
-import type { ClinicalEmphasis, CoreService, CoreServiceSave, ManagedService } from "../types/management-types"
+import type { ClinicalEmphasis, CoreService, CoreServiceSave, ServiceSummary } from "../types/management-types"
 
 type NumberKey = "numWeeks" | "minWeeks" | "maxWeeks" | "coreOrder"
 const NUMBER_FIELDS: { key: NumberKey; label: string }[] = [
@@ -190,7 +190,7 @@ const router = useRouter()
 const { confirmAction } = useConfirmDialog()
 
 const emphases = ref<ClinicalEmphasis[]>([])
-const services = ref<ManagedService[]>([])
+const services = ref<ServiceSummary[]>([])
 const cores = ref<CoreService[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)

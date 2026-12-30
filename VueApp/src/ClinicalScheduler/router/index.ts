@@ -15,8 +15,8 @@ router.beforeEach(async (to, from) => {
 })
 
 // The home and schedule pages set their own title
-router.afterEach((to) => {
-    if (typeof to.meta.title === "string") {
+router.afterEach((to, _from, failure) => {
+    if (!failure && typeof to.meta.title === "string") {
         document.title = `VIPER - ${to.meta.title}`
     }
 })

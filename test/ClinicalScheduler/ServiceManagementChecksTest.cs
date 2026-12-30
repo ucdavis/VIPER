@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Viper.Areas.ClinicalScheduler.Models;
 using Viper.Areas.ClinicalScheduler.Services;
 using Viper.Classes.SQLContext;
 using Viper.Models.ClinicalScheduler;
@@ -23,6 +24,21 @@ namespace Viper.test.ClinicalScheduler
             var services = await new ServiceManagementService(context).GetServicesAsync(cancellationToken: ct);
 
             Assert.Equal(new[] { "Doe, Jane", null }, services.Select(s => s.ModifiedByName));
+        }
+
+        [Fact]
+        public void ServiceList_DoesNotReadTheLongTexts()
+        {
+            // Only builds the SQL; nothing connects
+            using var context = new ClinicalSchedulerContext(new DbContextOptionsBuilder<ClinicalSchedulerContext>()
+                .UseSqlServer("Server=unused")
+                .Options);
+
+            var sql = context.Services.ProjectToManagedServiceSummaryDto().ToQueryString();
+
+            Assert.Contains("[Externship]", sql);
+            Assert.DoesNotContain("[Description]", sql);
+            Assert.DoesNotContain("[Equipment]", sql);
         }
 
         [Theory]

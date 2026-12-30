@@ -23,6 +23,9 @@ namespace Viper.Areas.ClinicalScheduler.Models
         [MapperIgnoreTarget(nameof(ManagedServiceDto.ModifiedByName))]
         public static partial ManagedServiceDto ToManagedServiceDto(Service source);
 
+        // A projection, so the list query does not read the long texts. The service adds the chiefs and the modifier's name
+        public static partial IQueryable<ManagedServiceSummaryDto> ProjectToManagedServiceSummaryDto(this IQueryable<Service> source);
+
         // The service sets the audit columns and trims the names
         [MapperIgnoreTarget(nameof(Service.ServiceId))]
         [MapperIgnoreTarget(nameof(Service.ModifiedBy))]

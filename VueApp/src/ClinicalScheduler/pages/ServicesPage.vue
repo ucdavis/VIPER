@@ -2,12 +2,10 @@
     <div class="q-pa-md">
         <h1>Services</h1>
 
-        <StatusBanner
-            v-if="pageError"
+        <MessageBanner
             type="error"
-        >
-            {{ pageError }}
-        </StatusBanner>
+            :messages="pageError"
+        />
 
         <div class="controls q-mb-md">
             <q-btn
@@ -15,13 +13,14 @@
                 color="positive"
                 icon="add"
                 label="Add service"
-                :disable="loading"
+                :disable="loading || openingId !== null"
                 @click="startEdit(null)"
             />
             <q-input
                 v-model="search"
                 label="Search"
                 type="search"
+                debounce="200"
                 dense
                 outlined
                 clearable
@@ -41,7 +40,8 @@
             <template #cell-serviceName="{ row }">
                 <EditNameButton
                     :name="row.serviceName"
-                    @click="startEdit(row)"
+                    :loading="openingId === row.serviceId"
+                    @click="openService(row.serviceId)"
                 />
                 <StatusBadge
                     v-if="!row.active"
@@ -124,7 +124,6 @@
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue"
 import type { QTableColumn } from "quasar"
 import StatusBadge from "@/components/StatusBadge.vue"
-import StatusBanner from "@/components/StatusBanner.vue"
 import { useDateFunctions } from "@/composables/DateFunctions"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
@@ -133,10 +132,11 @@ import ServiceFields from "../components/ServiceFields.vue"
 import EditNameButton from "../components/EditNameButton.vue"
 import ManagementDialog from "../components/ManagementDialog.vue"
 import ManagementTable from "../components/ManagementTable.vue"
+import MessageBanner from "../components/MessageBanner.vue"
 import { useYearContext } from "../composables/use-year-context"
 import { ManagementService } from "../services/management-service"
 import { YearSettingsService } from "../services/year-settings-service"
-import type { ManagedService, ServiceSettings } from "../types/management-types"
+import type { ManagedService, ServiceSettings, ServiceSummary } from "../types/management-types"
 
 const EMPTY: ServiceSettings = {
     serviceName: "",
@@ -177,7 +177,7 @@ const names = (...flags: [boolean, string][]) =>
         .map(([, name]) => name)
         .join(", ")
 
-const flagColumn = (name: keyof ManagedService & string, label: string): QTableColumn<ManagedService> => ({
+const flagColumn = (name: keyof ServiceSummary & string, label: string): QTableColumn<ServiceSummary> => ({
     name,
     label,
     field: name,
@@ -185,7 +185,7 @@ const flagColumn = (name: keyof ManagedService & string, label: string): QTableC
 })
 
 // ColdFusion's columns, in its order
-const columns: QTableColumn<ManagedService>[] = [
+const columns: QTableColumn<ServiceSummary>[] = [
     { name: "serviceName", label: "Service", field: "serviceName", align: "left", sortable: true },
     {
         name: "weeks",
@@ -218,13 +218,14 @@ const { gradYear } = useYearContext()
 const { formatDate } = useDateFunctions()
 const { confirmAction } = useConfirmDialog()
 
-const services = ref<ManagedService[]>([])
+const services = ref<ServiceSummary[]>([])
 const showInactive = ref(false)
 const search = ref<string | null>("")
 const editPermissions = ref<string[]>([])
 const loading = ref(false)
 const inactiveLoaded = ref(false)
 const error = ref<string | null>(null)
+const openingId = ref<number | null>(null)
 const editing = ref(false)
 const editingService = ref<ManagedService | null>(null)
 const form = ref<ServiceSettings | null>(null)
@@ -277,8 +278,8 @@ watch([applyLimits, gradYear], async ([apply, year]) => {
         sharedWarning.value = `Some ${year} weeks are shared with ${years.join(", ")}; their limits change there too.`
 })
 
-function fail(errors: string[]) {
-    error.value = errors.join(" ") || "The change could not be saved."
+function fail(errors: string[], fallback = "The change could not be saved.") {
+    error.value = errors.join(" ") || fallback
 }
 
 function replaceService(service: ManagedService) {
@@ -309,6 +310,17 @@ async function load(active: boolean) {
 watch(showInactive, (show) => {
     if (show && !inactiveLoaded.value) void load(false)
 })
+
+// The list leaves out the long texts, so the editor waits for the whole service
+async function openService(serviceId: number) {
+    if (openingId.value !== null) return
+    error.value = null
+    openingId.value = serviceId
+    const response = await ManagementService.getService(serviceId)
+    openingId.value = null
+    if (response.success) startEdit(response.result)
+    else fail(response.errors, "The service could not be opened.")
+}
 
 function startEdit(service: ManagedService | null) {
     editingService.value = service

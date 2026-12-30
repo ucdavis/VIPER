@@ -1,8 +1,8 @@
 import { inflect } from "inflection"
-import type { CoreService, CoreServiceSave, ManagedService } from "../types/management-types"
+import type { CoreService, CoreServiceSave, ServiceSummary } from "../types/management-types"
 
 /** Names, orders and services that look wrong next to the emphasis's other cores */
-function identityWarnings(form: CoreServiceSave, others: CoreService[], chosen: ManagedService[]) {
+function identityWarnings(form: CoreServiceSave, others: CoreService[], chosen: ServiceSummary[]) {
     const found: string[] = []
     const name = form.coreName.trim().toLowerCase()
     if (name && others.some((c) => c.coreName.trim().toLowerCase() === name)) {
@@ -26,7 +26,7 @@ const weekRange = (low: number, high: number) =>
     low === high ? `${low} ${inflect("week", low)}` : `${low} to ${high} weeks`
 
 /** Weeks outside the core's own range, or that none of its services offers */
-function weekWarnings({ numWeeks, minWeeks, maxWeeks }: CoreServiceSave, chosen: ManagedService[]) {
+function weekWarnings({ numWeeks, minWeeks, maxWeeks }: CoreServiceSave, chosen: ServiceSummary[]) {
     // A cleared number input holds "", which the field already shows as an error, as it does a reversed range
     if (typeof numWeeks !== "number") {
         return []
@@ -49,7 +49,7 @@ function weekWarnings({ numWeeks, minWeeks, maxWeeks }: CoreServiceSave, chosen:
 }
 
 /** Unusual but possible core service settings, so they warn and do not block the save */
-function coreServiceWarnings(form: CoreServiceSave, others: CoreService[], services: ManagedService[]) {
+function coreServiceWarnings(form: CoreServiceSave, others: CoreService[], services: ServiceSummary[]) {
     const chosen = services.filter((s) => form.serviceIds.includes(s.serviceId))
     return [...identityWarnings(form, others, chosen), ...weekWarnings(form, chosen)]
 }

@@ -18,14 +18,18 @@ namespace Viper.Areas.ClinicalScheduler.Services
             _context = context;
         }
 
-        public async Task<List<ManagedServiceDto>> GetServicesAsync(bool? active = null, CancellationToken cancellationToken = default)
+        public async Task<List<ManagedServiceSummaryDto>> GetServicesAsync(bool? active = null, CancellationToken cancellationToken = default)
         {
-            var services = await _context.Services.AsNoTracking()
+            var dtos = await _context.Services.AsNoTracking()
                 .Where(s => active == null || (s.Active == true) == active)
                 .OrderBy(s => s.ServiceName)
+                .ProjectToManagedServiceSummaryDto()
                 .ToListAsync(cancellationToken);
             var chiefs = (await GetChiefsAsync(null, cancellationToken)).ToLookup(c => c.ServiceId, c => c.Chief);
-            var dtos = services.Select(s => ToDto(s, chiefs[s.ServiceId])).ToList();
+            foreach (var dto in dtos)
+            {
+                dto.Chiefs = chiefs[dto.ServiceId].ToList();
+            }
             await AddModifierNamesAsync(dtos, cancellationToken);
             return dtos;
         }
@@ -155,7 +159,7 @@ namespace Viper.Areas.ClinicalScheduler.Services
             return dto;
         }
 
-        private async Task AddModifierNamesAsync(List<ManagedServiceDto> services, CancellationToken cancellationToken)
+        private async Task AddModifierNamesAsync(IReadOnlyCollection<ManagedServiceSummaryDto> services, CancellationToken cancellationToken)
         {
             var ids = services.Select(s => s.ModifiedBy).OfType<string>().Distinct().ToList();
             var people = await _context.Persons.AsNoTracking()

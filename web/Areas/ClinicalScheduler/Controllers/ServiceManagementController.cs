@@ -30,9 +30,9 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
             _userHelper = userHelper;
         }
 
-        /// <summary>All services, or only the active or inactive ones</summary>
+        /// <summary>All services, or only the active or inactive ones, without their descriptions and equipment</summary>
         [HttpGet]
-        [ProducesResponseType(typeof(List<ManagedServiceDto>), 200)]
+        [ProducesResponseType(typeof(List<ManagedServiceSummaryDto>), 200)]
         public async Task<IActionResult> GetServices([FromQuery] bool? active = null, CancellationToken cancellationToken = default) =>
             Ok(await _services.GetServicesAsync(active, cancellationToken));
 

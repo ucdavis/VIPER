@@ -285,7 +285,7 @@ useKeepFocus(busy)
 const rolloverStart = ref("")
 const rolloverEnd = ref("")
 const notBeforeStart = (v: string) => v >= rolloverStart.value || "Before the start"
-const weekCount = (v: number) => (v >= 1 && v <= 99) || "Enter 1 to 99"
+const weekCount = (v: number) => (Number.isInteger(v) && v >= 1 && v <= 99) || "Whole number, 1 to 99"
 const creating = ref(false)
 const createButton = useTemplateRef<{ $el: HTMLElement }>("createButton")
 

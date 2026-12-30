@@ -23,6 +23,12 @@
             </q-list>
         </q-btn-dropdown>
     </div>
+    <StatusBanner
+        v-if="copyError"
+        type="error"
+    >
+        {{ copyError }}
+    </StatusBanner>
     <template v-if="html">
         <div
             id="template-body-label"
@@ -59,9 +65,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue"
-import { useClipboard } from "@vueuse/core"
+import { computed, ref } from "vue"
 import RichTextEditor from "@/components/RichTextEditor.vue"
+import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { required } from "../utils/form-rules"
 import { MERGE_FIELDS } from "../utils/template-body"
@@ -80,11 +86,15 @@ const TOOLBAR = [
     ["undo", "redo"],
     ["viewsource"],
 ]
-// legacy: falls back where the async clipboard is unavailable
-const { copy } = useClipboard({ legacy: true })
+const copyError = ref<string | null>(null)
 async function copyField(token: string) {
-    await copy(token)
-    showStatusNotification(`Copied ${token}.`)
+    copyError.value = null
+    try {
+        await navigator.clipboard.writeText(token)
+        showStatusNotification(`Copied ${token}.`)
+    } catch {
+        copyError.value = `The browser did not allow copying. Type ${token} instead.`
+    }
 }
 
 const errorId = computed(() => (props.error ? "template-body-error" : null))

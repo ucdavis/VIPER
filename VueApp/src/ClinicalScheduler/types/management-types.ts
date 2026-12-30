@@ -94,6 +94,9 @@ interface ManagedService extends ServiceSettings {
     chiefs: ServiceChief[]
 }
 
+/** A service in a list, which leaves out the two long texts */
+type ServiceSummary = Omit<ManagedService, "description" | "equipment">
+
 type ServiceSave = ServiceSettings & { applyStudentLimitsToGradYear: number | null }
 
 interface RotationSettings {
@@ -165,6 +168,7 @@ export type {
     ServiceChief,
     ServiceSettings,
     ManagedService,
+    ServiceSummary,
     ServiceSave,
     RotationSettings,
     ManagedRotation,

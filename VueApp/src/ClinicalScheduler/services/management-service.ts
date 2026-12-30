@@ -4,6 +4,7 @@ import type {
     GradeMode,
     ManagedRotation,
     ManagedService,
+    ServiceSummary,
     RotationCourse,
     RotationGradeModes,
     RotationSettings,
@@ -27,8 +28,12 @@ const TEMPLATES_URL = `${import.meta.env.VITE_API_URL}clinicalscheduler/manage/t
  */
 class ManagementService {
     /** All services, or only the active or inactive ones */
-    static getServices(active?: boolean): Promise<ApiResult<ManagedService[]>> {
+    static getServices(active?: boolean): Promise<ApiResult<ServiceSummary[]>> {
         return useFetch().get(active === undefined ? SERVICES_URL : `${SERVICES_URL}?active=${active}`)
+    }
+
+    static getService(serviceId: number): Promise<ApiResult<ManagedService>> {
+        return useFetch().get(`${SERVICES_URL}/${serviceId}`)
     }
 
     static saveService(serviceId: number | null, service: ServiceSave): Promise<ApiResult<ManagedService>> {

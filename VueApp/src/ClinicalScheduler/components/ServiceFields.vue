@@ -186,7 +186,7 @@
 import { computed } from "vue"
 import StatusBanner from "@/components/StatusBanner.vue"
 import { required } from "../utils/form-rules"
-import type { ManagedService, ServiceSettings } from "../types/management-types"
+import type { ServiceSummary, ServiceSettings } from "../types/management-types"
 
 type FlagKey = {
     [K in keyof ServiceSettings]: ServiceSettings[K] extends boolean ? K : never
@@ -209,7 +209,7 @@ const FLAGS: { key: FlagKey; label: string }[] = [
 
 const props = defineProps<{
     /** Every service, to spot a name or Canvas course used twice */
-    services: ManagedService[]
+    services: ServiceSummary[]
     /** Null while adding a service */
     serviceId: number | null
     gradYear: number | null

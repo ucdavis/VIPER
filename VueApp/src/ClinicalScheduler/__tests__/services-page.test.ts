@@ -47,6 +47,9 @@ const surgery = service(1, "Surgery", {
 
 async function openPage(services: ManagedService[]) {
     vi.mocked(ManagementService.getServices).mockResolvedValue(ok(services))
+    vi.mocked(ManagementService.getService).mockImplementation((id) =>
+        Promise.resolve(ok(services.find((s) => s.serviceId === id)!)),
+    )
     const { router } = setupTest()
     const wrapper = createTestWrapper({ component: ServicesPage, router })
     await vi.waitFor(() => expect(wrapper.text()).toContain(services[0]!.serviceName))
@@ -109,14 +112,28 @@ describe("services page", () => {
         expect(ManagementService.getServices).toHaveBeenCalledTimes(2)
     })
 
+    it("does not open the editor when the whole service cannot be loaded", async () => {
+        const wrapper = await openPage([surgery])
+        vi.mocked(ManagementService.getService).mockResolvedValue({
+            result: undefined as never,
+            success: false,
+            errors: ["Not available."],
+        })
+
+        await edit(wrapper, "Surgery")
+
+        expect(wrapper.text()).toContain("Not available.")
+        expect(document.querySelector("form")).toBeNull()
+    })
+
     it("finds a service by its chief", async () => {
         const chiefs = [{ id: 1, mothraId: "m1", fullName: "Stern, Joshua" }]
         const wrapper = await openPage([surgery, service(2, "Cardiology", { chiefs })])
 
         await wrapper.find("input[type='search']").setValue("stern")
 
+        await vi.waitFor(() => expect(wrapper.text()).not.toContain("Surgery"))
         expect(wrapper.text()).toContain("Cardiology")
-        expect(wrapper.text()).not.toContain("Surgery")
     })
 
     it("warns about unusual values in the editor", async () => {
