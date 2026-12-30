@@ -359,5 +359,19 @@ namespace Viper.test.ClinicalScheduler
             Assert.Null(notInYear);
             Assert.Equal(202603, edited?.TermCode);
         }
+
+        [Fact]
+        public async Task UpdateWeek_KeepsWeekOneAStartWeek()
+        {
+            var ct = TestContext.Current.CancellationToken;
+            await _service.RolloverAsync(Rollover(NextYear, OverlapStart, 2), "mgr1", ct);
+            var weekOne = (await _service.GetWeeksAsync(NextYear, ct)).First(w => w.WeekNum == 1);
+            var edit = new UpdateWeekRequest { DateStart = weekOne.DateStart, DateEnd = weekOne.DateEnd, TermCode = 202603, StartWeek = true };
+            await _service.UpdateWeekAsync(NextYear, weekOne.WeekId, edit, ct);
+
+            edit.StartWeek = false;
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _service.UpdateWeekAsync(NextYear, weekOne.WeekId, edit, ct));
+        }
     }
 }

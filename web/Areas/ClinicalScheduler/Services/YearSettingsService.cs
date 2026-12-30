@@ -266,6 +266,12 @@ namespace Viper.Areas.ClinicalScheduler.Services
             var inYear = await _context.WeekGradYears.AnyAsync(wg => wg.GradYear == gradYear && wg.WeekId == weekId, cancellationToken);
             var week = inYear ? await _context.Weeks.FirstOrDefaultAsync(w => w.WeekId == weekId, cancellationToken) : null;
             if (week == null) return null;
+            // VIPER 1 builds week blocks from the start weeks and fails when week 1 is not one
+            if (week.StartWeek == true && !request.StartWeek
+                && await _context.WeekGradYears.AnyAsync(wg => wg.WeekId == weekId && wg.WeekNum == 1, cancellationToken))
+            {
+                throw new InvalidOperationException("Week 1 of a grad year must be a start week.");
+            }
 
             week.DateStart = request.DateStart!.Value.Date;
             week.DateEnd = request.DateEnd!.Value.Date;

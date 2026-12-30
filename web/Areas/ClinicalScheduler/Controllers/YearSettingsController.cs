@@ -91,8 +91,15 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
         [ProducesResponseType(typeof(ManagedWeekDto), 200)]
         public async Task<IActionResult> UpdateWeek(int gradYear, int weekId, [FromBody] UpdateWeekRequest request, CancellationToken cancellationToken = default)
         {
-            var week = await _yearSettingsService.UpdateWeekAsync(gradYear, weekId, request, cancellationToken);
-            return week == null ? NotFound() : Ok(week);
+            try
+            {
+                var week = await _yearSettingsService.UpdateWeekAsync(gradYear, weekId, request, cancellationToken);
+                return week == null ? NotFound() : Ok(week);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
         }
     }
 }
