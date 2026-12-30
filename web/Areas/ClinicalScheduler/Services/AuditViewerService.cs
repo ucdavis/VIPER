@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Viper.Areas.ClinicalScheduler.Models.DTOs.Responses;
 using Viper.Classes.SQLContext;
@@ -8,7 +9,7 @@ namespace Viper.Areas.ClinicalScheduler.Services
     /// Queries for the request, admin and externship request audit logs. Names come from left joins
     /// to Persons so a row whose person no longer resolves still shows, with its MothraID.
     /// </summary>
-    public class AuditViewerService : IAuditViewerService
+    public partial class AuditViewerService : IAuditViewerService
     {
         /// <summary>Row cap per query, as in the ColdFusion request and schedule audit pages</summary>
         public const int MaxRows = 2500;
@@ -30,7 +31,7 @@ namespace Viper.Areas.ClinicalScheduler.Services
             if (filter.From is { } from) audits = audits.Where(a => a.ModifiedTime >= from.Date);
             if (filter.To is { } to && to.Date < DateTime.MaxValue.Date) audits = audits.Where(a => a.ModifiedTime < to.Date.AddDays(1));
 
-            return await (
+            var rows = await (
                 from a in audits
                 join sp in _context.Persons on a.StudentMothraId equals sp.IdsMothraId into studentJoin
                 from sp in studentJoin.DefaultIfEmpty()
@@ -51,7 +52,56 @@ namespace Viper.Areas.ClinicalScheduler.Services
                 })
                 .Take(MaxRows)
                 .ToListAsync(cancellationToken);
+            await NameDetailIdsAsync(rows, cancellationToken);
+            return rows;
         }
+
+        /// <summary>
+        /// Some request details store didactic and emphasis ids. Shows their names, as the ColdFusion
+        /// request audit did; an id that no longer resolves stays as it is.
+        /// </summary>
+        private async Task NameDetailIdsAsync(List<RequestAuditEntryDto> rows, CancellationToken cancellationToken)
+        {
+            var didacticRows = rows.Where(r => r.Section == "Didactic").ToList();
+            if (didacticRows.Count > 0)
+            {
+                var didactics = await _context.Didactics.AsNoTracking()
+                    .ToDictionaryAsync(d => d.DidacticId, d => d.Name, cancellationToken);
+                var primary = await _context.PrimaryEmphases.AsNoTracking()
+                    .Where(p => p.Abbreviation != null)
+                    .ToDictionaryAsync(p => p.PrimaryEmphasisId, p => p.Abbreviation!, cancellationToken);
+                foreach (var row in didacticRows)
+                {
+                    row.Detail = NameIds(DidacticIds(), row.Detail, didactics);
+                    row.Detail = NameIds(PrimaryEmphasisId(), row.Detail, primary);
+                }
+            }
+
+            var clinicalRows = rows.Where(r => r.Section == "ClinicalEmphasis").ToList();
+            if (clinicalRows.Count > 0)
+            {
+                var clinical = await _context.ClinicalEmphases.AsNoTracking()
+                    .ToDictionaryAsync(c => c.ClinicalEmphasisId, c => c.Name, cancellationToken);
+                foreach (var row in clinicalRows)
+                {
+                    row.Detail = NameIds(ClinicalEmphasisId(), row.Detail, clinical);
+                }
+            }
+        }
+
+        private static string NameIds(Regex ids, string detail, Dictionary<int, string> names) =>
+            ids.Replace(detail, match => string.Join(", ", match.Value.Split(',')
+                .Select(id => int.TryParse(id, out var key) && names.TryGetValue(key, out var name) ? name : id)));
+
+        // "Set didactic B: 103,105 SE: 109"
+        [GeneratedRegex(@"(?<=^Set didactic B: )\d+(,\d+)*|(?<=^Set didactic B: .* SE: )\d+", RegexOptions.None, 1000)]
+        private static partial Regex DidacticIds();
+
+        [GeneratedRegex(@"(?<=^Set Primary Emphasis: )\d+", RegexOptions.None, 1000)]
+        private static partial Regex PrimaryEmphasisId();
+
+        [GeneratedRegex(@"(?<=^Set Clinical Emphasis: )\d+", RegexOptions.None, 1000)]
+        private static partial Regex ClinicalEmphasisId();
 
         public Task<List<string>> GetRequestAuditSectionsAsync(CancellationToken cancellationToken = default) =>
             _context.RequestAudits.AsNoTracking()

@@ -203,6 +203,8 @@
                                             v-model="toDate"
                                             type="date"
                                             label="Date To"
+                                            :error="!!dateError"
+                                            :error-message="dateError"
                                             dense
                                             outlined
                                             clearable
@@ -225,7 +227,14 @@
                     </q-expansion-item>
 
                     <!-- Results -->
+                    <StatusBanner
+                        v-if="entries.length >= MAX_ROWS"
+                        type="warning"
+                    >
+                        {{ ROW_CAP_MESSAGE }}
+                    </StatusBanner>
                     <AuditLogResultsTable
+                        wrap-cells
                         :entries="entries"
                         :is-loading="isLoading"
                     />
@@ -253,7 +262,7 @@ import { ACCESS_DENIED_MESSAGES, ACCESS_DENIED_SUBTITLES } from "../constants/pe
 import { useAuditEntries } from "../composables/use-audit-entries"
 import { parseYear } from "../composables/use-year-context"
 import AuditLogTab from "../components/AuditLogTab.vue"
-import { AUDIT_LOGS } from "../constants/audit-logs"
+import { AUDIT_LOGS, MAX_ROWS, ROW_CAP_MESSAGE, dateRangeError } from "../constants/audit-logs"
 
 const INPUT_DEBOUNCE_MS = 300
 
@@ -283,6 +292,7 @@ const selectedPerson = ref<string | null>(null)
 // string | null: Quasar clearable date inputs emit null when cleared (API filters accept it)
 const fromDate = ref<string | null>(null)
 const toDate = ref<string | null>(null)
+const dateError = computed(() => dateRangeError(fromDate.value, toDate.value))
 
 // Filter dropdown options
 const yearOptions = ref<number[]>([])
