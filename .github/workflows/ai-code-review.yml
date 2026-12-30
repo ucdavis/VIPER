@@ -6,7 +6,11 @@
 #
 # Runs the open source tool Open Code Review, which GitHub downloads at run time.
 # Changed code, and other files the reviewer opens for context, are sent to
-# Anthropic's API. Needs one Actions secret: ANTHROPIC_API_KEY
+# Anthropic's API. Likely credentials are masked first, using scripts from the
+# internal repository ucdavis/wsvm-ai-code-review.
+#
+# Needs two Actions secrets: ANTHROPIC_API_KEY, and AI_REVIEW_DEPLOY_KEY (the private
+# half of a read-only deploy key on that repository).
 #
 # Comments only. It never approves, requests changes or blocks a merge.
 name: AI code review
@@ -96,6 +100,28 @@ jobs:
           actual="$(jq -r '.packages | to_entries[] | "\(.key) \(.value.integrity)"' "$dir/node_modules/.package-lock.json")"
           [ "$actual" = "$expected" ] || { echo "::error::Unexpected packages or hashes: $actual"; exit 1; }
           echo "npm_config_offline=true" >> "$GITHUB_ENV"
+
+      # A public repository can't call an internal one's workflow or actions, so fetch
+      # the scripts with a key.
+      - name: Get the masking scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ucdavis/wsvm-ai-code-review
+          ref: 874a3d136eff2215d354b24490d3c67745901401 # v2
+          ssh-key: ${{ secrets.AI_REVIEW_DEPLOY_KEY }}
+          persist-credentials: false
+          path: ai-code-review-shared
+
+      # Puts a stand-in for the ocr command first in PATH. It masks the commits, then
+      # starts the real one. Moved because the next checkout empties the workspace.
+      - name: Mask likely credentials
+        run: |
+          mv ai-code-review-shared "$RUNNER_TEMP/"
+          echo "$RUNNER_TEMP/ai-code-review-shared/mask-secrets/bin" >> "$GITHUB_PATH"
+
+      # Stop here if the stand-in wouldn't be used: the review would run unmasked.
+      - name: Check that masking is on
+        run: '[ "$(command -v ocr)" -ef "$RUNNER_TEMP/ai-code-review-shared/mask-secrets/bin/ocr" ]'
 
       # Checks out the default branch and reads the pull request as git data. It
       # doesn't run the pull request's code.
