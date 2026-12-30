@@ -134,6 +134,7 @@
                                 :error="invalidWeekIds.has(row.weekId)"
                                 no-error-icon
                                 :aria-label="`Week ${row.weekNum} minimum students`"
+                                :aria-describedby="studentsErrorId(row)"
                             />
                             <span
                                 class="q-mx-xs"
@@ -150,7 +151,15 @@
                                 :error="invalidWeekIds.has(row.weekId)"
                                 no-error-icon
                                 :aria-label="`Week ${row.weekNum} maximum students`"
+                                :aria-describedby="studentsErrorId(row)"
                             />
+                        </div>
+                        <div
+                            v-if="invalidWeekIds.has(row.weekId)"
+                            :id="studentsErrorId(row)"
+                            class="text-negative text-caption"
+                        >
+                            0 to 99, min no larger than max
                         </div>
                     </template>
                     <template #cell-closed="{ row }">
@@ -264,6 +273,8 @@ useKeepFocus(() => pendingSaves.value > 0)
 const invalidWeekIds = computed(
     () => new Set(checkedSave.value ? rows.value.filter(isInvalidWeek).map((w) => w.weekId) : []),
 )
+const studentsErrorId = (week: WeeklyPref) =>
+    invalidWeekIds.value.has(week.weekId) ? `week-${week.weekId}-students-error` : undefined
 const warnings = computed(() => (prefs.value ? weeklyPrefWarnings(rows.value, prefs.value.serviceLimits) : []))
 const emptyMessage = computed(() => {
     if (loading.value) return "Loading weekly preferences..."
@@ -354,7 +365,11 @@ async function run(
         return true
     }
     saving.value = true
-    if (message) lateSaveError.value = null
+    if (message) {
+        // Cleared first, so the same error twice scrolls into view twice
+        error.value = null
+        lateSaveError.value = null
+    }
     const response = await request(rotation, year)
     if (requestId !== latestRequestId) {
         if (message) reportLateSave(response, message, rotation, year, gradeModesOnly)
@@ -387,7 +402,7 @@ async function savePrefs() {
     if (invalid.length) {
         checkedSave.value = true
         error.value = `Fix the minimum and maximum students for ${inflect("week", invalid.length)} ${invalid.join(", ")}: each needs a whole number from 0 to 99, with the minimum no larger than the maximum.`
-        // The message is at the top of a long table, far from this button
+        // The message is at the top of a long table; the week to fix has its own
         await nextTick()
         prefsTable.value?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus()
         return
@@ -451,7 +466,8 @@ onMounted(loadRotations)
 }
 
 .rotation-select {
-    min-width: 20rem;
+    width: 20rem;
+    max-width: 100%;
 }
 
 .year-select {
@@ -468,5 +484,11 @@ onMounted(loadRotations)
 
 .block-select {
     min-width: 13rem;
+}
+
+@media (width <= 599.98px) {
+    .block-select {
+        min-width: 0;
+    }
 }
 </style>

@@ -223,6 +223,7 @@ const showInactive = ref(false)
 const search = ref<string | null>("")
 const editPermissions = ref<string[]>([])
 const loading = ref(false)
+const inactiveLoaded = ref(false)
 const error = ref<string | null>(null)
 const editing = ref(false)
 const editingService = ref<ManagedService | null>(null)
@@ -287,13 +288,27 @@ function replaceService(service: ManagedService) {
     else services.value[index] = service
 }
 
-async function load() {
+// Most services are inactive, so those load only when asked for
+async function load(active: boolean) {
     loading.value = true
-    const response = await ManagementService.getServices()
+    const response = await ManagementService.getServices(active)
     loading.value = false
-    services.value = response.success ? response.result : []
-    if (!response.success) fail(response.errors)
+    if (!response.success) {
+        fail(response.errors)
+        return
+    }
+    if (!active) inactiveLoaded.value = true
+    // A retry worked; with no services yet, the error is about the active ones and stays
+    if (services.value.length > 0) error.value = null
+    // A service changed on this page meanwhile keeps its newer values
+    const known = new Set(services.value.map((s) => s.serviceId))
+    services.value = [...services.value, ...response.result.filter((s) => !known.has(s.serviceId))].toSorted((a, b) =>
+        a.serviceName.localeCompare(b.serviceName),
+    )
 }
+watch(showInactive, (show) => {
+    if (show && !inactiveLoaded.value) void load(false)
+})
 
 function startEdit(service: ManagedService | null) {
     editingService.value = service
@@ -414,7 +429,7 @@ async function loadEditPermissions() {
     if (response.success) editPermissions.value = response.result
 }
 
-onMounted(() => Promise.all([load(), loadEditPermissions()]))
+onMounted(() => Promise.all([load(true), loadEditPermissions()]))
 </script>
 
 <style scoped>

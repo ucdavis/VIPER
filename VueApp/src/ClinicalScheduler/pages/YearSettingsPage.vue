@@ -434,6 +434,7 @@ async function save() {
     const saved = years.value.find((y) => y.gradYear === selectedYear.value)
     if (!form.value || !saved || busy.value) return
     saving.value = true
+    error.value = null
     const year = saved.gradYear
     const response = await YearSettingsService.updateYear(year, toUpdate(form.value, saved))
     if (!response.success) {
@@ -442,7 +443,6 @@ async function save() {
         return
     }
     keepSaved(response.result)
-    error.value = null
     showStatusNotification(`Saved ${year}.`)
     // Stays saving until the reload, so it cannot replace edits made meanwhile
     await loadYears()
@@ -462,6 +462,7 @@ async function rollover() {
     })
     if (!confirmed) return
     rollingOver.value = true
+    error.value = null
     const response = await YearSettingsService.rollover(nextYear.value, rolloverStart.value, rolloverEnd.value)
     if (!response.success) {
         rollingOver.value = false
@@ -469,7 +470,6 @@ async function rollover() {
         return
     }
     const r = response.result
-    error.value = null
     showStatusNotification(
         `Created ${r.gradYear}: ${r.weeksCreated} new ${inflect("week", r.weeksCreated)}, ${r.weeksReused} shared, ` +
             `${r.didacticsCopied} ${inflect("didactic", r.didacticsCopied)}, ` +

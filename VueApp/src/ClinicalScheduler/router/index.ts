@@ -14,4 +14,11 @@ router.beforeEach(async (to, from) => {
     return carryYearContext(to, from) ?? guardCapability(to)
 })
 
+// The home and schedule pages set their own title
+router.afterEach((to) => {
+    if (typeof to.meta.title === "string") {
+        document.title = `VIPER - ${to.meta.title}`
+    }
+})
+
 export { router as clinicalSchedulerRouter }

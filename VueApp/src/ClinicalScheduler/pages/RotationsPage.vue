@@ -68,6 +68,7 @@
                     v-if="gradeModes"
                     :to="prefsLink(row.rotId)"
                     :aria-label="`Grade mode for ${row.name}: ${gradeModeText(row.rotId)}`"
+                    class="row-link"
                 >
                     <span
                         v-if="(gradeModes.get(row.rotId)?.gradeModes.length ?? 0) > 1"
@@ -83,21 +84,26 @@
                 </router-link>
             </template>
             <template #cell-actions="{ row }">
-                <router-link
-                    :to="prefsLink(row.rotId)"
-                    :aria-label="`Weekly prefs for ${row.name}`"
-                    class="inline-block"
+                <div
+                    class="row row-links"
+                    :class="{ 'no-wrap': !$q.screen.lt.md }"
                 >
-                    Weekly Prefs
-                </router-link>
-                <a
-                    v-if="gradYear !== null"
-                    :href="preScheduleLink(row.rotId)"
-                    :aria-label="`Pre-Schedule for ${row.name} in Clinical Scheduler 1.0`"
-                    class="q-ml-md"
-                >
-                    Pre-Schedule
-                </a>
+                    <router-link
+                        :to="prefsLink(row.rotId)"
+                        :aria-label="`Weekly prefs for ${row.name}`"
+                        class="row-link"
+                    >
+                        Weekly Prefs
+                    </router-link>
+                    <a
+                        v-if="gradYear !== null"
+                        :href="preScheduleLink(row.rotId)"
+                        :aria-label="`Pre-Schedule for ${row.name} in Clinical Scheduler 1.0`"
+                        class="row-link"
+                    >
+                        Pre-Schedule
+                    </a>
+                </div>
             </template>
         </ManagementTable>
         <div
@@ -405,5 +411,16 @@ watch(gradYear, loadGradeModes, { immediate: true })
 
 .year-select {
     width: 10rem;
+}
+
+.row-links {
+    column-gap: 1rem;
+}
+
+/* Tall enough to tap; flex keeps a card label level with the first line of a long link */
+.row-link {
+    display: inline-flex;
+    min-height: 1.5rem;
+    padding: 0.125rem 0;
 }
 </style>

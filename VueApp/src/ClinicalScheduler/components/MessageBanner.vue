@@ -1,6 +1,7 @@
 <template>
     <StatusBanner
         v-if="lines.length > 0"
+        ref="banner"
         :type="type"
     >
         <div
@@ -19,7 +20,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, useTemplateRef, watch } from "vue"
 import StatusBanner from "@/components/StatusBanner.vue"
 
 /** A status banner with one line per message, or nothing when there are none */
@@ -29,4 +30,14 @@ const props = defineProps<{
 }>()
 
 const lines = computed(() => [props.messages ?? []].flat().filter(Boolean))
+
+// A save button can be far below the banner that explains why it failed
+const banner = useTemplateRef<{ $el: HTMLElement }>("banner")
+watch(
+    () => props.messages,
+    () => {
+        if (props.type === "error") banner.value?.$el.scrollIntoView({ block: "nearest" })
+    },
+    { flush: "post" },
+)
 </script>

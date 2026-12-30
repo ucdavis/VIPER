@@ -92,6 +92,23 @@ describe("services page", () => {
         expect(wrapper.find("a[href='https://canvas.ucdavis.edu/courses/500']").exists()).toBe(true)
     })
 
+    it("loads the inactive services only when asked, keeping the order", async () => {
+        const wrapper = await openPage([surgery, service(3, "Anesthesia")])
+        expect(ManagementService.getServices).toHaveBeenCalledExactlyOnceWith(true)
+        vi.mocked(ManagementService.getServices).mockResolvedValue(ok([service(2, "Cardiology", { active: false })]))
+
+        await wrapper.find("[role='switch']").trigger("click")
+        await flushPromises()
+
+        expect(ManagementService.getServices).toHaveBeenLastCalledWith(false)
+        const names = wrapper.findAll("button[aria-label^='Edit ']").map((b) => b.attributes("aria-label"))
+        expect(names).toStrictEqual(["Edit Anesthesia", "Edit Cardiology", "Edit Surgery"])
+
+        await wrapper.find("[role='switch']").trigger("click")
+        await wrapper.find("[role='switch']").trigger("click")
+        expect(ManagementService.getServices).toHaveBeenCalledTimes(2)
+    })
+
     it("finds a service by its chief", async () => {
         const chiefs = [{ id: 1, mothraId: "m1", fullName: "Stern, Joshua" }]
         const wrapper = await openPage([surgery, service(2, "Cardiology", { chiefs })])

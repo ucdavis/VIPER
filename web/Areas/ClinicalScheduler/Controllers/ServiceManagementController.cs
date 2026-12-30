@@ -30,10 +30,11 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
             _userHelper = userHelper;
         }
 
+        /// <summary>All services, or only the active or inactive ones</summary>
         [HttpGet]
         [ProducesResponseType(typeof(List<ManagedServiceDto>), 200)]
-        public async Task<IActionResult> GetServices(CancellationToken cancellationToken = default) =>
-            Ok(await _services.GetServicesAsync(cancellationToken));
+        public async Task<IActionResult> GetServices([FromQuery] bool? active = null, CancellationToken cancellationToken = default) =>
+            Ok(await _services.GetServicesAsync(active, cancellationToken));
 
         /// <summary>RAPS permission names, so the page can warn about one that does not exist</summary>
         [HttpGet("edit-permissions")]

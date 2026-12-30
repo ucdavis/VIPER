@@ -18,9 +18,10 @@ namespace Viper.Areas.ClinicalScheduler.Services
             _context = context;
         }
 
-        public async Task<List<ManagedServiceDto>> GetServicesAsync(CancellationToken cancellationToken = default)
+        public async Task<List<ManagedServiceDto>> GetServicesAsync(bool? active = null, CancellationToken cancellationToken = default)
         {
             var services = await _context.Services.AsNoTracking()
+                .Where(s => active == null || (s.Active == true) == active)
                 .OrderBy(s => s.ServiceName)
                 .ToListAsync(cancellationToken);
             var chiefs = (await GetChiefsAsync(null, cancellationToken)).ToLookup(c => c.ServiceId, c => c.Chief);

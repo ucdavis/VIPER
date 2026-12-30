@@ -332,6 +332,7 @@ async function save() {
     checkedBody.value = true
     if (bodyError.value) return
     saving.value = true
+    error.value = null
     const since = selection
     const response = await ManagementService.saveTemplate(selected.value?.templateId ?? null, form.value)
     if (!response.success) {
@@ -343,7 +344,6 @@ async function save() {
     // A list request started before the save would drop the saved template
     latestLoadId++
     keepSaved(saved)
-    error.value = null
     if (since === selection) setInitialState()
     else syncOpenForm(saved)
     showStatusNotification(`Saved ${saved.label}.`)
@@ -364,6 +364,7 @@ async function remove() {
     })
     if (!confirmed) return
     saving.value = true
+    error.value = null
     const response = await ManagementService.deleteTemplate(template.templateId)
     if (!response.success) {
         saving.value = false
@@ -371,7 +372,6 @@ async function remove() {
         return
     }
     templates.value = templates.value.filter((t) => t.templateId !== template.templateId)
-    error.value = null
     showStatusNotification(`Deleted ${template.label}.`)
     // Back and Forward can reopen the deleted template during the request, and its form would save as a new one
     if (since === selection || selectedId.value === template.templateId) await select(NEW_TEMPLATE)

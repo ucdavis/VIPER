@@ -26,8 +26,9 @@ const TEMPLATES_URL = `${import.meta.env.VITE_API_URL}clinicalscheduler/manage/t
  * Services, chiefs, rotations, weekly preferences and grade modes for the management pages.
  */
 class ManagementService {
-    static getServices(): Promise<ApiResult<ManagedService[]>> {
-        return useFetch().get(SERVICES_URL)
+    /** All services, or only the active or inactive ones */
+    static getServices(active?: boolean): Promise<ApiResult<ManagedService[]>> {
+        return useFetch().get(active === undefined ? SERVICES_URL : `${SERVICES_URL}?active=${active}`)
     }
 
     static saveService(serviceId: number | null, service: ServiceSave): Promise<ApiResult<ManagedService>> {

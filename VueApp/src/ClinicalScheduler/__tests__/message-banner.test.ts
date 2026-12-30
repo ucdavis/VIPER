@@ -16,6 +16,17 @@ describe("shared management messages", () => {
         expect(wrapper.text()).toBe("")
     })
 
+    it("scrolls a new error into view, but not a warning", async () => {
+        const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockReturnValue()
+        const wrapper = mount(MessageBanner, { props: { type: "warning", messages: null }, global })
+        await wrapper.setProps({ messages: "Check this." })
+        expect(scroll).not.toHaveBeenCalled()
+
+        await wrapper.setProps({ type: "error", messages: "Not saved." })
+
+        expect(scroll).toHaveBeenCalledOnce()
+    })
+
     it("explains a blocked delete to screen readers", async () => {
         const props = { blocked: true, reason: "Still in use.", saving: false }
         const wrapper = mount(DeleteButton, { props, global })
