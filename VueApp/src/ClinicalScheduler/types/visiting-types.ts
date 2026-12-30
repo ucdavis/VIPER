@@ -24,6 +24,8 @@ interface ExternalStudent extends ExternalStudentSettings {
     externalStudentId: number
     gradYear: number
     mothraId: string | null
+    /** The UC Davis mail ID of a promoted student */
+    mailId?: string | null
     scheduledWeeks: number
 }
 

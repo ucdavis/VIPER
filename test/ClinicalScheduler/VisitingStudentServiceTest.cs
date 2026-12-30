@@ -110,7 +110,7 @@ namespace Viper.test.ClinicalScheduler
 
             var promoted = await _service.PromoteAsync(Year, 1, "jdoe@ucdavis.edu", Manager, ct);
 
-            Assert.Equal("stu1", promoted!.MothraId);
+            Assert.Equal(("stu1", "jdoe"), (promoted!.MothraId, promoted.MailId));
             var visitor = await _context.Visitors.AsNoTracking().SingleAsync(ct);
             Assert.Equal(("stu1", 1, 2, Manager), (visitor.MothraId, visitor.StartWeekId, visitor.EndWeekId, visitor.AddUser));
             var schedules = await _context.StudentSchedules.AsNoTracking().OrderBy(s => s.Id).ToListAsync(ct);

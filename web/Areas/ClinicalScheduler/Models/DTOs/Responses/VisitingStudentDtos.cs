@@ -22,6 +22,8 @@ namespace Viper.Areas.ClinicalScheduler.Models.DTOs.Responses
         public int GradYear { get; set; }
         /// <summary>Set once the student is promoted to a UC Davis account</summary>
         public string? MothraId { get; set; }
+        /// <summary>The UC Davis mail ID of a promoted student</summary>
+        public string? MailId { get; set; }
         public int? StartWeekId { get; set; }
         public int? EndWeekId { get; set; }
         /// <summary>Scheduled rotation weeks; a scheduled student cannot be deleted</summary>

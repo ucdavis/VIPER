@@ -10,90 +10,93 @@
         </StatusBanner>
         <YearErrorBanner :error="yearError" />
 
-        <q-select
-            :model-value="gradYear"
-            :options="availableGradYears"
-            label="Grad Year"
-            dense
-            options-dense
-            outlined
-            class="year-select q-mb-md"
-            @update:model-value="setGradYear"
-        />
+        <div class="control-row q-mb-md">
+            <q-select
+                :model-value="gradYear"
+                :options="availableGradYears"
+                label="Grad Year"
+                dense
+                options-dense
+                outlined
+                class="year-select"
+                @update:model-value="setGradYear"
+            />
+            <q-input
+                v-if="showSearch"
+                v-model="search"
+                label="Search students"
+                dense
+                outlined
+                clearable
+                type="search"
+            />
+        </div>
 
         <section
             class="q-mb-lg"
             aria-labelledby="visitors-heading"
         >
-            <div class="row items-center q-gutter-md q-mb-sm">
-                <h2 id="visitors-heading">Visitors with UC Davis accounts</h2>
+            <div class="control-row q-mb-sm">
+                <h2 id="visitors-heading">Have TAF and VIPER access</h2>
                 <q-btn
                     ref="addVisitorButton"
                     color="positive"
                     icon="add"
-                    label="Add Visitor"
+                    label="Add visitor"
                     :disable="cannotAdd"
                     @click="openVisitor(null)"
                 />
             </div>
-            <q-table
+            <ManagementTable
                 :rows="visitors"
                 :columns="visitorColumns"
+                title-column="fullName"
                 row-key="id"
                 :loading="loading"
+                :filter="filter"
                 :no-data-label="
                     visitorsFailed || yearError
                         ? 'The visiting students could not be loaded.'
-                        : 'This grad year has no visiting students.'
+                        : 'No visitors for this year.'
                 "
-                :pagination="{ rowsPerPage: 0 }"
-                hide-pagination
-                dense
-                flat
-                bordered
             >
-                <template #body-cell-actions="props">
-                    <q-td :props="props">
-                        <q-btn
-                            flat
-                            dense
-                            round
-                            icon="event"
-                            color="primary"
-                            :href="studentScheduleLink(props.row.mothraId)"
-                            :aria-label="`Schedule for ${props.row.fullName} in Clinical Scheduler 1.0`"
-                        />
-                        <q-btn
-                            flat
-                            dense
-                            round
-                            icon="edit"
-                            color="primary"
-                            :aria-label="`Change weeks for ${props.row.fullName}`"
-                            @click="openVisitor(props.row)"
-                        />
-                        <q-btn
-                            flat
-                            dense
-                            round
-                            icon="delete"
-                            color="negative"
-                            :aria-label="`Remove ${props.row.fullName}`"
-                            @click="removeVisitor(props.row)"
-                        />
-                    </q-td>
+                <template #cell-actions="{ row }">
+                    <q-btn
+                        flat
+                        dense
+                        round
+                        icon="delete"
+                        color="negative"
+                        :aria-label="`Remove ${row.fullName}`"
+                        @click="removeVisitor(row)"
+                    />
+                    <q-btn
+                        flat
+                        dense
+                        round
+                        icon="event"
+                        color="primary"
+                        :href="studentScheduleLink(row.mothraId)"
+                        :aria-label="`Schedule for ${row.fullName} in Clinical Scheduler 1.0`"
+                    />
                 </template>
-            </q-table>
+                <template #cell-fullName="{ row }">
+                    <EditNameButton
+                        :name="row.fullName"
+                        @click="openVisitor(row)"
+                    />
+                </template>
+            </ManagementTable>
         </section>
 
         <section aria-labelledby="external-heading">
-            <div class="row items-center q-gutter-md q-mb-sm">
-                <h2 id="external-heading">External students</h2>
+            <div class="control-row q-mb-sm">
+                <h2 id="external-heading">No TAF yet</h2>
                 <q-btn
                     ref="addExternalButton"
                     color="positive"
                     icon="add"
-                    label="Add External Student"
+                    label="Add external student"
                     :disable="cannotAdd"
                     @click="openExternal(null)"
                 />
@@ -102,73 +105,52 @@
                     label="Show promoted students"
                 />
             </div>
-            <q-table
-                :rows="externalStudents"
+            <ManagementTable
+                :rows="shownExternals"
                 :columns="externalColumns"
+                title-column="name"
                 row-key="externalStudentId"
                 :loading="loading"
+                :filter="filter"
                 :no-data-label="
                     externalFailed || yearError
                         ? 'The external students could not be loaded.'
-                        : 'This grad year has no external students.'
+                        : 'No external students for this year.'
                 "
-                :pagination="{ rowsPerPage: 0 }"
-                hide-pagination
-                dense
-                flat
-                bordered
             >
-                <template #body-cell-actions="props">
-                    <q-td :props="props">
-                        <q-btn
-                            flat
-                            dense
-                            round
-                            icon="event"
-                            color="primary"
-                            :href="externalScheduleLink(props.row)"
-                            :aria-label="`Schedule for ${props.row.firstName} ${props.row.lastName} in Clinical Scheduler 1.0`"
-                        />
-                        <template v-if="!props.row.mothraId">
-                            <q-btn
-                                flat
-                                dense
-                                round
-                                icon="edit"
-                                color="primary"
-                                :aria-label="`Edit ${props.row.firstName} ${props.row.lastName}`"
-                                @click="openExternal(props.row)"
-                            />
-                            <q-btn
-                                flat
-                                dense
-                                no-caps
-                                color="primary"
-                                label="Promote"
-                                :aria-label="`Promote ${props.row.firstName} ${props.row.lastName}`"
-                                @click="openPromote(props.row)"
-                            />
-                            <q-btn
-                                flat
-                                dense
-                                round
-                                icon="delete"
-                                color="negative"
-                                :disable="props.row.scheduledWeeks > 0"
-                                :aria-label="`Delete ${props.row.firstName} ${props.row.lastName}`"
-                                aria-describedby="external-delete-hint"
-                                @click="deleteExternal(props.row)"
-                            />
-                        </template>
-                    </q-td>
+                <template #cell-schedule="{ row }">
+                    <q-btn
+                        flat
+                        dense
+                        round
+                        icon="event"
+                        color="primary"
+                        :href="externalScheduleLink(row)"
+                        :aria-label="`Schedule for ${row.firstName} ${row.lastName} in Clinical Scheduler 1.0`"
+                    />
                 </template>
-            </q-table>
-            <p
-                id="external-delete-hint"
-                class="text-grey q-mt-sm"
-            >
-                An external student with scheduled weeks cannot be deleted.
-            </p>
+                <template #cell-name="{ row }">
+                    <!-- A promoted student is changed through their visitor row -->
+                    <template v-if="row.mothraId">{{ row.lastName }}, {{ row.firstName }}</template>
+                    <EditNameButton
+                        v-else
+                        :name="`${row.lastName}, ${row.firstName}`"
+                        @click="openExternal(row)"
+                    />
+                </template>
+                <template #cell-promote="{ row }">
+                    <q-btn
+                        v-if="!row.mothraId"
+                        flat
+                        dense
+                        no-caps
+                        color="primary"
+                        label="Promote"
+                        :aria-label="`Promote ${row.firstName} ${row.lastName}`"
+                        @click="openPromote(row)"
+                    />
+                </template>
+            </ManagementTable>
         </section>
 
         <ManagementDialog
@@ -193,11 +175,12 @@
                     map-options
                     use-input
                     input-debounce="300"
-                    label="Person (search by name, email ID or Mothra ID) *"
+                    label="Person (name or email ID) *"
                     dense
                     options-dense
                     outlined
-                    :rules="[required]"
+                    reactive-rules
+                    :rules="[required, notYetVisitor]"
                     @filter="searchPeople"
                 />
                 <p v-else>Visitor: <strong>{{ editingVisitor.fullName }}</strong></p>
@@ -207,20 +190,20 @@
                 <div class="row q-col-gutter-sm">
                     <q-input
                         v-model="externalForm.firstName"
-                        label="First Name *"
+                        label="First name *"
                         maxlength="100"
                         dense
                         outlined
-                        class="col-6"
+                        class="col-12 col-sm-6"
                         :rules="[required]"
                     />
                     <q-input
                         v-model="externalForm.lastName"
-                        label="Last Name *"
+                        label="Last name *"
                         maxlength="100"
                         dense
                         outlined
-                        class="col-6"
+                        class="col-12 col-sm-6"
                         :rules="[required]"
                     />
                 </div>
@@ -249,8 +232,9 @@
                     dense
                     options-dense
                     outlined
-                    class="col-6"
-                    :rules="weekRules"
+                    class="col-12 col-sm-6"
+                    reactive-rules
+                    :rules="startRules"
                 />
                 <q-select
                     v-model="weekRange.endWeekId"
@@ -262,16 +246,19 @@
                     dense
                     options-dense
                     outlined
-                    class="col-6"
-                    :rules="weekRules"
+                    class="col-12 col-sm-6"
+                    reactive-rules
+                    :rules="endRules"
                 />
             </div>
 
             <template v-if="dialog === 'promote' && promoting">
                 <p>
-                    Link {{ promoting.firstName }} {{ promoting.lastName }} to their UC Davis account. They become a
-                    visitor for {{ gradYear }}, and their {{ promoting.scheduledWeeks }} scheduled
-                    {{ inflect("week", promoting.scheduledWeeks) }} move to the account.
+                    {{ promoting.firstName }} {{ promoting.lastName }} becomes a visitor for {{ gradYear }}.
+                    <template v-if="promoting.scheduledWeeks">
+                        Their {{ promoting.scheduledWeeks }} scheduled
+                        {{ inflect("week", promoting.scheduledWeeks) }} move with them.
+                    </template>
                 </p>
                 <q-input
                     v-model="campusEmail"
@@ -279,8 +266,42 @@
                     label="UC Davis email *"
                     dense
                     outlined
-                    :rules="[required]"
+                    :rules="[required, ucDavisEmail]"
                 />
+            </template>
+
+            <!-- Kept in the page while empty, so a screen reader hears a warning when it appears -->
+            <div aria-live="polite">
+                <StatusBanner
+                    v-for="check in checks"
+                    :key="check.message"
+                    :type="check.type"
+                >
+                    {{ check.message }}
+                </StatusBanner>
+            </div>
+
+            <template #actions>
+                <template v-if="dialog === 'external' && editingExternal">
+                    <q-btn
+                        flat
+                        dense
+                        no-caps
+                        color="negative"
+                        label="Delete"
+                        :disable="editingExternal.scheduledWeeks > 0 || saving"
+                        :aria-describedby="editingExternal.scheduledWeeks > 0 ? 'external-scheduled' : undefined"
+                        @click="deleteExternal(editingExternal)"
+                    />
+                    <span
+                        v-if="editingExternal.scheduledWeeks > 0"
+                        id="external-scheduled"
+                        class="text-grey"
+                    >
+                        Has scheduled weeks.
+                    </span>
+                    <q-space />
+                </template>
             </template>
         </ManagementDialog>
     </div>
@@ -295,15 +316,19 @@ import YearErrorBanner from "../components/YearErrorBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
 import { usePersonSearch } from "@/composables/use-person-search"
+import { useDateFunctions } from "@/composables/DateFunctions"
+import EditNameButton from "../components/EditNameButton.vue"
 import ManagementDialog from "../components/ManagementDialog.vue"
+import ManagementTable from "../components/ManagementTable.vue"
 import { useViperOneLink } from "../composables/use-viper-one-link"
 import { useYearContext } from "../composables/use-year-context"
 import { VisitingStudentService } from "../services/visiting-student-service"
 import { YearSettingsService } from "../services/year-settings-service"
 import { required } from "../utils/form-rules"
 import { toWeekOptions } from "../utils/week-options"
+import { UC_DAVIS_EMAIL, externalWarnings, promoteCheck, visitorWarnings } from "../utils/visiting-student-checks"
 import type { ManagedWeek } from "../types/management-types"
-import type { ExternalStudent, ExternalStudentSettings, Visitor } from "../types/visiting-types"
+import type { ExternalStudent, ExternalStudentSettings, PersonOption, Visitor } from "../types/visiting-types"
 
 type Dialog = "visitor" | "external" | "promote"
 
@@ -355,16 +380,32 @@ const {
     const response = await VisitingStudentService.searchPeople(text)
     if (!response.success) return null
     return response.result.map((p) => ({
+        fullName: p.fullName,
         label: p.mailId ? `${p.fullName} (${p.mailId})` : p.fullName,
         value: p.mothraId,
     }))
 })
 
-const weekNums = computed(() => new Map(weeks.value.map((w) => [w.weekId, w.weekNum])))
-const weekNum = (id: number | null) => (id === null ? undefined : weekNums.value.get(id))
-const weekLabel = (start: number | null, end: number | null) =>
-    start === null ? "" : `Weeks ${weekNum(start) ?? "?"} - ${weekNum(end) ?? "?"}`
+const { formatDate } = useDateFunctions()
+const weeksById = computed(() => new Map(weeks.value.map((w) => [w.weekId, w])))
 const weekOptions = computed(() => toWeekOptions(weeks.value))
+const weekLabels = computed(() => new Map(weekOptions.value.map((o) => [o.value, o.label])))
+// "?" is a week that is not one of this grad year's
+const weekLabel = (id: number) => weekLabels.value.get(id) ?? "?"
+function dateRange({ startWeekId, endWeekId }: ExternalStudent) {
+    const start = weeksById.value.get(startWeekId ?? 0)?.dateStart ?? ""
+    const end = weeksById.value.get(endWeekId ?? 0)?.dateEnd ?? ""
+    return [formatDate(start), formatDate(end)].filter(Boolean).join(" - ")
+}
+
+// Promoted students are always loaded, so the duplicate checks see them while they are hidden
+const shownExternals = computed(() =>
+    includePromoted.value ? externalStudents.value : externalStudents.value.filter((s) => !s.mothraId),
+)
+const search = ref<string | null>("")
+const showSearch = computed(() => Math.max(visitors.value.length, shownExternals.value.length) > 15)
+const filter = computed(() => (showSearch.value ? (search.value ?? "") : ""))
+
 const allErrors = computed(() => [loadError.value, error.value].filter(Boolean).join(" ") || null)
 // While a dialog is open it shows the errors itself
 const pageError = computed(() => (dialog.value ? null : allErrors.value))
@@ -374,13 +415,54 @@ const isEdit = computed(
         (dialog.value === "external" && editingExternal.value !== null),
 )
 const submitLabel = computed(() => (dialog.value === "promote" ? "Promote" : "Save"))
-// An external student's weeks are optional
-const weekRules = computed(() => (dialog.value === "visitor" ? [required] : []))
+// A visitor needs both weeks; an external student may have neither, but not just one
+const weekRule = (other: number | null) => (v: number | null) =>
+    v !== null || (dialog.value === "external" && other === null) || "Required"
+const inOrder = (end: number | null) => {
+    const startNum = weeksById.value.get(weekRange.startWeekId ?? 0)?.weekNum
+    const endNum = weeksById.value.get(end ?? 0)?.weekNum
+    return startNum === undefined || endNum === undefined || endNum >= startNum || "Before the start week"
+}
+const startRules = computed(() => [weekRule(weekRange.endWeekId)])
+const endRules = computed(() => [weekRule(weekRange.startWeekId), inOrder])
 const weekSuffix = computed(() => (dialog.value === "visitor" ? " *" : ""))
+const notYetVisitor = (id: string | null) =>
+    !visitors.value.some((v) => v.mothraId === id) || "Already a visitor this year"
+const ucDavisEmail = (v: string) => UC_DAVIS_EMAIL.test(v.trim()) || "Use name@ucdavis.edu"
+
+// Null until the typed campus email has been looked up
+const emailOwner = ref<{ person: PersonOption | null } | null>(null)
+watch(campusEmail, async (value) => {
+    emailOwner.value = null
+    const email = value.trim()
+    if (!UC_DAVIS_EMAIL.test(email)) return
+    const mailId = email.slice(0, email.indexOf("@")).toLowerCase()
+    const response = await VisitingStudentService.searchPeople(mailId)
+    if (!response.success || email !== campusEmail.value.trim()) return
+    emailOwner.value = { person: response.result.find((p) => p.mailId?.toLowerCase() === mailId) ?? null }
+})
+
+const warning = (message: string) => ({ type: "warning" as const, message })
+const checks = computed(() => {
+    if (dialog.value === "external") {
+        const others = externalStudents.value.filter(
+            (s) => s.externalStudentId !== editingExternal.value?.externalStudentId,
+        )
+        const listed = { externals: others, visitors: visitors.value }
+        return externalWarnings(externalForm, listed, editingExternal.value !== null).map(warning)
+    }
+    if (dialog.value === "visitor") {
+        const picked = peopleOptions.value.find((p) => p.value === visitorForm.mothraId)
+        return picked ? visitorWarnings(picked.fullName, externalStudents.value).map(warning) : []
+    }
+    return dialog.value === "promote" && promoting.value && emailOwner.value
+        ? [promoteCheck(emailOwner.value.person, promoting.value)]
+        : []
+})
 const dialogTitle = computed(() => {
-    if (dialog.value === "visitor") return editingVisitor.value ? "Change Visitor Weeks" : "Add Visitor"
-    if (dialog.value === "external") return editingExternal.value ? "Edit External Student" : "Add External Student"
-    return "Promote to UC Davis Account"
+    if (dialog.value === "visitor") return editingVisitor.value ? "Change visitor weeks" : "Add visitor"
+    if (dialog.value === "external") return editingExternal.value ? "Edit external student" : "Add external student"
+    return "Promote to UC Davis account"
 })
 
 // Student schedules are not in VIPER 2 yet, so the schedule buttons open them in VIPER 1
@@ -394,25 +476,30 @@ function externalScheduleLink(student: ExternalStudent) {
         : scheduleLink(`page=scheduleExternal&externalStudentId=${student.externalStudentId}`)
 }
 
+// VIPER 1's columns, in its order
 const visitorColumns: QTableColumn<Visitor>[] = [
+    { name: "actions", label: "Actions", field: "id", align: "left" },
     { name: "fullName", label: "Name", field: "fullName", align: "left", sortable: true },
-    { name: "mothraId", label: "Mothra ID", field: "mothraId", align: "left" },
-    {
-        name: "weeks",
-        label: "Weeks",
-        field: (v) => `Weeks ${v.startWeekNum ?? "?"} - ${v.endWeekNum ?? "?"}`,
-        align: "left",
-    },
-    { name: "actions", label: "Actions", field: "id" },
+    { name: "startWeek", label: "Start week", field: (v) => weekLabel(v.startWeekId), align: "left" },
+    { name: "endWeek", label: "End week", field: (v) => weekLabel(v.endWeekId), align: "left" },
 ]
-const externalColumns: QTableColumn<ExternalStudent>[] = [
-    { name: "name", label: "Name", field: (s) => `${s.lastName}, ${s.firstName}`, align: "left", sortable: true },
+const externalColumns = computed<QTableColumn<ExternalStudent>[]>(() => [
+    { name: "schedule", label: "Schedule", field: "externalStudentId", align: "left" },
+    { name: "name", label: "Student", field: (s) => `${s.lastName}, ${s.firstName}`, align: "left", sortable: true },
     { name: "email", label: "Email", field: "email", align: "left" },
-    { name: "weeks", label: "Weeks", field: (s) => weekLabel(s.startWeekId, s.endWeekId), align: "left" },
-    { name: "scheduledWeeks", label: "Scheduled Weeks", field: "scheduledWeeks", align: "left" },
-    { name: "mothraId", label: "Promoted To", field: (s) => s.mothraId ?? "", align: "left" },
-    { name: "actions", label: "Actions", field: "externalStudentId" },
-]
+    { name: "dates", label: "Dates", field: dateRange, align: "left" },
+    { name: "promote", label: "Actions", field: (s) => (s.mothraId ? "" : s.externalStudentId), align: "left" },
+    ...(includePromoted.value
+        ? [
+              {
+                  name: "campusEmail",
+                  label: "UC Davis email",
+                  field: (s: ExternalStudent) => (s.mailId ? `${s.mailId}@ucdavis.edu` : ""),
+                  align: "left" as const,
+              },
+          ]
+        : []),
+])
 
 function rowsOf<T>(response: { success: boolean; result: T[] }) {
     return response.success ? response.result : []
@@ -441,10 +528,10 @@ async function load() {
     loading.value = true
     const [visitorResponse, externalResponse, weekResponse] = await Promise.all([
         VisitingStudentService.getVisitors(year),
-        VisitingStudentService.getExternalStudents(year, includePromoted.value),
+        VisitingStudentService.getExternalStudents(year, true),
         sameYear ? Promise.resolve(ok(weeks.value)) : YearSettingsService.getWeeks(year),
     ])
-    // A newer year or filter has started its own load
+    // A newer load has started
     if (loadId !== latestLoadId) return
     loading.value = false
     visitorsFailed.value = !visitorResponse.success
@@ -493,7 +580,7 @@ function openExternal(student: ExternalStudent | null) {
 
 function openPromote(student: ExternalStudent) {
     promoting.value = student
-    campusEmail.value = ""
+    campusEmail.value = UC_DAVIS_EMAIL.test(student.email) ? student.email : ""
     open("promote")
 }
 
@@ -574,18 +661,23 @@ async function deleteExternal(student: ExternalStudent) {
         okColor: "negative",
     })
     if (!confirmed) return
+    const opened = openCount
     const response = await VisitingStudentService.deleteExternalStudent(year, student.externalStudentId)
     if (!response.success) {
-        error.value = response.errors.join(" ") || "The change could not be saved."
+        const reason = response.errors.join(" ") || "The change could not be saved."
+        error.value = opened === openCount ? reason : `${name} was not deleted: ${reason}`
         return
     }
-    error.value = null
+    if (opened === openCount) {
+        error.value = null
+        dialog.value = null
+    }
     showStatusNotification(`Deleted ${name}.`)
     await load()
     void refocusIfLost(addExternalButton.value)
 }
 
-watch([gradYear, includePromoted], load, { immediate: true })
+watch(gradYear, load, { immediate: true })
 // The dialog's weeks and wording are the page year's, so it cannot outlive a year change
 watch(gradYear, () => {
     dialog.value = null
@@ -593,7 +685,19 @@ watch(gradYear, () => {
 </script>
 
 <style scoped>
+/* Gap rather than gutter classes, whose negative margins shift the row off the table's edge */
+.control-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+}
+
+.control-row h2 {
+    margin: 0;
+}
+
 .year-select {
-    max-width: 12rem;
+    min-width: 8rem;
 }
 </style>
