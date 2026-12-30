@@ -19,6 +19,7 @@ public class ClinicalSchedulerContext : DbContext
     public virtual DbSet<Status> Statuses { get; set; }
     public virtual DbSet<ScheduleAudit> ScheduleAudits { get; set; }
     public virtual DbSet<RequestAudit> RequestAudits { get; set; }
+    public virtual DbSet<Didactic> Didactics { get; set; }
     public virtual DbSet<AdminAudit> AdminAudits { get; set; }
     public virtual DbSet<ExternalRequestAudit> ExternalRequestAudits { get; set; }
     public virtual DbSet<VWeek> VWeeks { get; set; }
@@ -58,6 +59,8 @@ public class ClinicalSchedulerContext : DbContext
             entity.Property(e => e.ScheduleEditPermission).HasColumnName("ScheduleEditPermission").IsRequired(false);
             entity.Property(e => e.MinConsecutiveWeeks).HasColumnName("MinConsecutiveWeeks").IsRequired(false);
             entity.Property(e => e.Active).HasColumnName("Active").IsRequired(false);
+            entity.Property(e => e.MinStudents).HasColumnName("MinStudents");
+            entity.Property(e => e.MaxStudents).HasColumnName("MaxStudents");
         });
 
         modelBuilder.Entity<ServiceChief>(entity =>
@@ -106,6 +109,25 @@ public class ClinicalSchedulerContext : DbContext
             entity.Property(e => e.TermCode).HasColumnName("TermCode");
             entity.Property(e => e.ExtendedRotation).HasColumnName("ExtendedRotation");
             entity.Property(e => e.StartWeek).HasColumnName("StartWeek");
+            entity.Property(e => e.ForcedVacation).HasColumnName("ForcedVacation");
+        });
+
+        modelBuilder.Entity<Didactic>(entity =>
+        {
+            entity.HasKey(e => e.DidacticId);
+            entity.ToTable("Didactic", schema: "dbo");
+            entity.Property(e => e.DidacticId).HasColumnName("Didactic_ID");
+            entity.Property(e => e.Name).HasColumnName("Didactic_Name").HasMaxLength(100);
+            entity.Property(e => e.StartWeekId).HasColumnName("StartWeek_ID");
+            entity.Property(e => e.EndWeekId).HasColumnName("EndWeek_ID");
+            entity.Property(e => e.GradYear).HasColumnName("GradYear");
+            entity.Property(e => e.CourseNum).HasColumnName("CourseNum").HasMaxLength(4);
+            entity.Property(e => e.NumWeeks).HasColumnName("NumWeeks");
+            entity.Property(e => e.DidacticType).HasColumnName("Didactic_Type").HasMaxLength(10);
+            entity.Property(e => e.Requires).HasColumnName("Requires").HasMaxLength(2);
+            entity.Property(e => e.RequiresPrimaryEmphasis).HasColumnName("RequiresPrimaryEmphasis").HasMaxLength(3);
+            entity.Property(e => e.ForcesClinicalEmphasisId).HasColumnName("ForcesClinicalEmphasis_ID");
+            entity.Property(e => e.Active).HasColumnName("active");
         });
 
         modelBuilder.Entity<WeekGradYear>(entity =>
@@ -146,8 +168,9 @@ public class ClinicalSchedulerContext : DbContext
             entity.Property(e => e.ExtRequestOpen).HasColumnName("ExtRequestOpen");
             entity.Property(e => e.ExtRequestDeadline).HasColumnName("ExtRequestDeadline");
             entity.Property(e => e.ExtRequestReopen).HasColumnName("ExtRequestReopen");
-            entity.Property(e => e.DefaultGradYear).HasColumnName("DefaultGradYear");
-            entity.Property(e => e.DefaultSelectionYear).HasColumnName("DefaultSelectionYear");
+            // Tokens, so two managers moving a default at once cannot leave two defaults
+            entity.Property(e => e.DefaultGradYear).HasColumnName("DefaultGradYear").IsConcurrencyToken();
+            entity.Property(e => e.DefaultSelectionYear).HasColumnName("DefaultSelectionYear").IsConcurrencyToken();
             entity.Property(e => e.PublishSchedule).HasColumnName("PublishSchedule");
         });
 

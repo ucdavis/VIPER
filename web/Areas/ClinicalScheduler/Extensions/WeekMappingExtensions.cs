@@ -23,8 +23,8 @@ namespace Viper.Areas.ClinicalScheduler.Extensions
                 DateEnd = week.DateEnd,
                 ExtendedRotation = week.ExtendedRotation,
                 TermCode = week.TermCode,
-                StartWeek = week.StartWeek,
-                ForcedVacation = week.ForcedVacation,
+                StartWeek = week.StartWeek == true,
+                ForcedVacation = week.ForcedVacation == true,
                 GradYear = week.GradYear,
                 WeekGradYearId = week.WeekGradYearId
             };
