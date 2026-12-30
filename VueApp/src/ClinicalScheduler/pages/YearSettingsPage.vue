@@ -174,7 +174,7 @@
                             dense
                             outlined
                             class="new-row"
-                            :rules="[weekCount]"
+                            :rules="[required, whole(99, 1)]"
                         />
                         <q-checkbox
                             ref="editCheckbox"
@@ -247,7 +247,7 @@ import { useConfirmDiscard } from "../composables/use-confirm-discard"
 import { useKeepFocus } from "../composables/use-keep-focus"
 import { useYearContext } from "../composables/use-year-context"
 import { YearSettingsService } from "../services/year-settings-service"
-import { required } from "../utils/form-rules"
+import { required, whole } from "../utils/form-rules"
 import type { ExpectedYearSettings, YearSettings, YearSettingsUpdate } from "../types/management-types"
 
 type DateKey = "openDate" | "closeDate" | "extRequestOpen" | "extRequestDeadline" | "extRequestReopen"
@@ -285,7 +285,6 @@ useKeepFocus(busy)
 const rolloverStart = ref("")
 const rolloverEnd = ref("")
 const notBeforeStart = (v: string) => v >= rolloverStart.value || "Before the start"
-const weekCount = (v: number) => (Number.isInteger(v) && v >= 1 && v <= 99) || "Whole number, 1 to 99"
 const creating = ref(false)
 const createButton = useTemplateRef<{ $el: HTMLElement }>("createButton")
 

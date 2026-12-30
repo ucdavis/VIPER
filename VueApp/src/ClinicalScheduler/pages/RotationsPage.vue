@@ -211,6 +211,7 @@ import { useYearContext } from "../composables/use-year-context"
 import { gradeModeName } from "../constants/rotation-constants"
 import { ManagementService } from "../services/management-service"
 import { required } from "../utils/form-rules"
+import { sameText } from "../utils/same-text"
 import type {
     ManagedRotation,
     ServiceSummary,
@@ -274,7 +275,9 @@ const serviceOptions = computed(() => {
 const courseKey = (subject: string | null, number: string | null) =>
     `${subject?.trim().toUpperCase() ?? ""} ${number?.trim() ?? ""}`.trim()
 
-const courseTitle = computed(() => courses.value?.get(courseKey(form.value!.subjectCode, form.value!.courseNumber)))
+const courseTitle = computed(
+    () => form.value && courses.value?.get(courseKey(form.value.subjectCode, form.value.courseNumber)),
+)
 
 const digitsOnly = (v: string | null) => /^\s*\d*\s*$/.test(v ?? "") || "Digits only"
 
@@ -286,10 +289,9 @@ function activeWarnings(edited: RotationSettings) {
     if (!edited.active) return []
     const found: string[] = []
     const others = rotations.value.filter((r) => r.active && r.rotId !== editingId.value)
-    const same = (a: string, b: string) => a.trim() !== "" && a.trim().toLowerCase() === b.trim().toLowerCase()
-    const named = others.find((r) => same(edited.name, r.name))
+    const named = others.find((r) => sameText(edited.name, r.name))
     if (named) found.push(`Another active rotation is already named ${named.name}.`)
-    const abbreviated = others.find((r) => same(edited.abbreviation, r.abbreviation))
+    const abbreviated = others.find((r) => sameText(edited.abbreviation, r.abbreviation))
     if (abbreviated) found.push(`${abbreviated.name} already uses the VOLES abbreviation ${abbreviated.abbreviation}.`)
     const service = services.value.find((s) => s.serviceId === edited.serviceId)
     if (service && !service.active) found.push(`The service ${service.serviceName} is inactive.`)

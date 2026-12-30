@@ -132,7 +132,8 @@ describe("didactics editor", () => {
         const { wrapper, dialogButton } = await mountSection()
 
         await wrapper.find("button[aria-label='Edit Equine Block']").trigger("click")
-        expect(dialogButton("Delete")!.attributes("aria-describedby")).toBe("didactic-in-use")
+        const reasonId = dialogButton("Delete")!.attributes("aria-describedby")
+        expect(document.querySelector(`[id='${reasonId}']`)?.textContent.trim()).toMatch(/^Chosen by \d+ students?\.$/u)
 
         await wrapper.find("button[aria-label='Edit Unused']").trigger("click")
         expect(dialogButton("Delete")!.attributes("aria-describedby")).toBeUndefined()

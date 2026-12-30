@@ -281,12 +281,15 @@ describe("visiting students page bad entries", () => {
             .find((b) => b.props("label") === "Delete")!
             .vm.$emit("click")
         await vi.waitFor(() => expect(VisitingStudentService.deleteExternalStudent).toHaveBeenCalledOnce())
+        // Blocks a second delete or a save until this one ends
+        await vi.waitFor(() => expect(dialog.props("saving")).toBeTruthy())
 
         await wrapper.find("[aria-label='Promote Sam Smith']").trigger("click")
         finishDelete(ok(true))
 
         await vi.waitFor(() => expect(VisitingStudentService.getExternalStudents).toHaveBeenCalledTimes(2))
         expect(dialog.props("modelValue")).toBeTruthy()
+        await vi.waitFor(() => expect(dialog.props("saving")).toBeFalsy())
     })
 
     it("says whose the campus email is before promoting", async () => {
@@ -299,7 +302,9 @@ describe("visiting students page bad entries", () => {
         const dialog = wrapper.findComponent({ name: "ManagementDialog" })
         await vi.waitFor(() => expect(dialog.findComponent({ name: "QInput" }).exists()).toBeTruthy())
 
-        await dialog.findComponent({ name: "QInput" }).find("input").setValue("ajones@ucdavis.edu")
+        const emailInput = dialog.findComponent({ name: "QInput" }).find("input")
+        await emailInput.setValue("jones@ucdavis.edu")
+        await emailInput.setValue("ajones@ucdavis.edu")
 
         await vi.waitFor(() =>
             expect(
@@ -309,6 +314,7 @@ describe("visiting students page bad entries", () => {
                     .join(" "),
             ).toContain("This email belongs to Jones, Alex, not Sam Smith."),
         )
-        expect(VisitingStudentService.searchPeople).toHaveBeenCalledWith("ajones")
+        // Only the finished address is looked up
+        expect(VisitingStudentService.searchPeople).toHaveBeenCalledExactlyOnceWith("ajones")
     })
 })

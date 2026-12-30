@@ -1,18 +1,18 @@
 import { inflect } from "inflection"
+import { sameText } from "./same-text"
 import type { CoreService, CoreServiceSave, ServiceSummary } from "../types/management-types"
 
 /** Names, orders and services that look wrong next to the emphasis's other cores */
 function identityWarnings(form: CoreServiceSave, others: CoreService[], chosen: ServiceSummary[]) {
     const found: string[] = []
-    const name = form.coreName.trim().toLowerCase()
-    if (name && others.some((c) => c.coreName.trim().toLowerCase() === name)) {
+    if (others.some((c) => sameText(form.coreName, c.coreName))) {
         found.push("Another core service has this name.")
     }
     const sameOrder = others.filter((c) => c.coreOrder === form.coreOrder).map((c) => c.coreName)
     if (sameOrder.length > 0) {
         found.push(`Order ${form.coreOrder} is also used by ${sameOrder.join(", ")}.`)
     }
-    if (name && form.serviceIds.length === 0) {
+    if (form.coreName.trim() && form.serviceIds.length === 0) {
         found.push("No service is selected, so students cannot meet this core.")
     }
     const inactive = chosen.filter((s) => !s.active).map((s) => s.serviceName)
@@ -50,7 +50,8 @@ function weekWarnings({ numWeeks, minWeeks, maxWeeks }: CoreServiceSave, chosen:
 
 /** Unusual but possible core service settings, so they warn and do not block the save */
 function coreServiceWarnings(form: CoreServiceSave, others: CoreService[], services: ServiceSummary[]) {
-    const chosen = services.filter((s) => form.serviceIds.includes(s.serviceId))
+    const chosenIds = new Set(form.serviceIds)
+    const chosen = services.filter((s) => chosenIds.has(s.serviceId))
     return [...identityWarnings(form, others, chosen), ...weekWarnings(form, chosen)]
 }
 

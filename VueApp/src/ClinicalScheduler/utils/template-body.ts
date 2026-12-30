@@ -1,3 +1,4 @@
+import { sameText } from "./same-text"
 import type { EmailTemplateSettings } from "../types/management-types"
 
 // The tokens ColdFusion's external.cfc getEmailArguments replaces, ignoring case
@@ -17,7 +18,7 @@ const KNOWN_TOKENS = new Set(MERGE_FIELDS.map((f) => f.token.toLowerCase()))
 function templateWarnings(template: EmailTemplateSettings, otherLabels: string[]): string[] {
     const warnings: string[] = []
     const label = template.label.trim()
-    if (label && otherLabels.some((other) => other.trim().toLowerCase() === label.toLowerCase())) {
+    if (otherLabels.some((other) => sameText(label, other))) {
         warnings.push(`Another template is already named ${label}.`)
     }
     const from = template.fromEmail.trim()

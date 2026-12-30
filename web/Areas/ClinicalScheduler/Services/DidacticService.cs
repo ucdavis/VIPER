@@ -42,13 +42,7 @@ namespace Viper.Areas.ClinicalScheduler.Services
 
         public async Task<List<DidacticCourseDto>> GetCoursesAsync(int gradYear, CancellationToken cancellationToken = default)
         {
-            var terms = (await _context.WeekGradYears.AsNoTracking()
-                    .Where(wg => wg.GradYear == gradYear)
-                    .Select(wg => wg.Week.TermCode)
-                    .Distinct()
-                    .ToListAsync(cancellationToken))
-                .Select(t => t.ToString())
-                .ToList();
+            var terms = await _context.WeekGradYears.Where(wg => wg.GradYear == gradYear).ToTermCodesAsync(cancellationToken);
             var courses = await _coursesContext.Baseinfos.AsNoTracking()
                 .Where(b => terms.Contains(b.BaseinfoTermCode) && b.BaseinfoSubjCode == "VET" && b.BaseinfoSeqNumb == "001")
                 .OrderBy(b => b.BaseinfoCrseNumb).ThenBy(b => b.BaseinfoTermCode)

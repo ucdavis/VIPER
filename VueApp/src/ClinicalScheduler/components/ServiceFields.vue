@@ -15,12 +15,10 @@
         outlined
         :rules="[required]"
     />
-    <StatusBanner
-        v-if="warnings.names"
+    <MessageBanner
         type="warning"
-    >
-        {{ warnings.names }}
-    </StatusBanner>
+        :messages="warnings.names"
+    />
     <q-input
         v-model="form.description"
         type="textarea"
@@ -65,12 +63,10 @@
             :rules="[required, whole(9)]"
         />
     </div>
-    <StatusBanner
-        v-if="warnings.weeks"
+    <MessageBanner
         type="warning"
-    >
-        {{ warnings.weeks }}
-    </StatusBanner>
+        :messages="warnings.weeks"
+    />
 
     <h2 class="q-mt-md">Student counts</h2>
     <div class="fields">
@@ -96,12 +92,10 @@
             v-model="applyLimits"
             :label="`Also set min and max students on every ${gradYear} week`"
         />
-        <StatusBanner
-            v-if="sharedWarning"
+        <MessageBanner
             type="warning"
-        >
-            {{ sharedWarning }}
-        </StatusBanner>
+            :messages="sharedWarning"
+        />
     </template>
     <div class="fields">
         <q-input
@@ -121,12 +115,10 @@
             :rules="[whole(99), notBelow(form.hardMin, 'hard minimum')]"
         />
     </div>
-    <StatusBanner
-        v-if="warnings.students"
+    <MessageBanner
         type="warning"
-    >
-        {{ warnings.students }}
-    </StatusBanner>
+        :messages="warnings.students"
+    />
 
     <h2 class="q-mt-md">Flags</h2>
     <div class="fields">
@@ -154,12 +146,10 @@
         outlined
         :rules="[whole(2147483647, 1)]"
     />
-    <StatusBanner
-        v-if="warnings.canvas"
+    <MessageBanner
         type="warning"
-    >
-        {{ warnings.canvas }}
-    </StatusBanner>
+        :messages="warnings.canvas"
+    />
     <q-input
         v-model="form.vmacsService"
         label="VMACS unit"
@@ -174,18 +164,17 @@
         dense
         outlined
     />
-    <StatusBanner
-        v-if="warnings.permission"
+    <MessageBanner
         type="warning"
-    >
-        {{ warnings.permission }}
-    </StatusBanner>
+        :messages="warnings.permission"
+    />
 </template>
 
 <script setup lang="ts">
 import { computed } from "vue"
-import StatusBanner from "@/components/StatusBanner.vue"
-import { required } from "../utils/form-rules"
+import MessageBanner from "./MessageBanner.vue"
+import { required, whole } from "../utils/form-rules"
+import { sameText } from "../utils/same-text"
 import type { ServiceSummary, ServiceSettings } from "../types/management-types"
 
 type FlagKey = {
@@ -223,16 +212,9 @@ const applyLimits = defineModel<boolean>("applyLimits", { required: true })
 // A cleared number input holds ""
 const num = (v: unknown) => (typeof v === "number" ? v : null)
 const blank = (v: unknown) => v === null || v === ""
-const whole =
-    (max: number, min = 0) =>
-    (v: unknown) =>
-        blank(v) ||
-        (Number.isInteger(v) && (v as number) >= min && (v as number) <= max) ||
-        `Whole number, ${min} to ${max}`
 const notBelow = (min: unknown, name: string) => (v: unknown) =>
     blank(v) || blank(min) || (v as number) >= (min as number) || `Below the ${name}`
 
-const same = (a: string | null, b: string | null) => !!a?.trim() && a.trim().toLowerCase() === b?.trim().toLowerCase()
 const above = (a: unknown, b: unknown) => num(a) !== null && num(b) !== null && num(a)! > num(b)!
 
 // Unusual but possible values, so they warn and do not block
@@ -240,30 +222,26 @@ const warnings = computed(() => {
     const f = form.value
     // Past years leave many inactive services with repeated names, so only active ones are compared
     const others = f.active ? props.services.filter((s) => s.active && s.serviceId !== props.serviceId) : []
-    const sameName = others.find((s) => same(s.serviceName, f.serviceName))
-    const sameShort = others.find((s) => same(s.shortName, f.shortName))
+    const sameName = others.find((s) => sameText(s.serviceName, f.serviceName))
+    const sameShort = others.find((s) => sameText(s.shortName, f.shortName))
     const sameCourse = others.find((s) => num(f.canvasCourseId) !== null && s.canvasCourseId === f.canvasCourseId)
     return {
         names: [
-            sameName && `Another active service is named ${sameName.serviceName}.`,
-            sameShort && `${sameShort.serviceName} already uses the short name ${sameShort.shortName}.`,
-        ]
-            .filter(Boolean)
-            .join(" "),
+            sameName ? `Another active service is named ${sameName.serviceName}.` : "",
+            sameShort ? `${sameShort.serviceName} already uses the short name ${sameShort.shortName}.` : "",
+        ],
         weeks: above(f.minConsecutiveWeeks, f.maxWeeks) ? "Min consecutive weeks is above maximum weeks." : "",
         students: [
-            above(f.hardMin, f.minStudents) && "Hard minimum is above minimum students.",
-            above(f.maxStudents, f.hardMax) && "Hard maximum is below maximum students.",
-        ]
-            .filter(Boolean)
-            .join(" "),
+            above(f.hardMin, f.minStudents) ? "Hard minimum is above minimum students." : "",
+            above(f.maxStudents, f.hardMax) ? "Hard maximum is below maximum students." : "",
+        ],
         canvas: sameCourse ? `${sameCourse.serviceName} already uses this Canvas course.` : "",
         permission: permissionWarning(f.scheduleEditPermission?.trim()),
     }
 })
 
 function permissionWarning(permission: string | undefined) {
-    if (!permission || !props.editPermissions.length || props.editPermissions.some((p) => same(p, permission)))
+    if (!permission || !props.editPermissions.length || props.editPermissions.some((p) => sameText(p, permission)))
         return ""
     return `RAPS has no permission named ${permission}, so it grants no one access.`
 }

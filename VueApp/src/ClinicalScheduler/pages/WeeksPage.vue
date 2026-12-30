@@ -59,7 +59,7 @@
                 stack-label
                 dense
                 outlined
-                :rules="[(v: string) => !!v || 'Required']"
+                :rules="[required]"
             />
             <q-input
                 v-model="form.dateEnd"
@@ -68,7 +68,7 @@
                 stack-label
                 dense
                 outlined
-                :rules="[(v: string) => !!v || 'Required', (v: string) => v >= form!.dateStart || 'Before the start']"
+                :rules="[required, (v: string) => v >= form!.dateStart || 'Before the start']"
             />
             <q-input
                 v-model.number="form.termCode"
@@ -108,6 +108,7 @@ import ManagementTable from "../components/ManagementTable.vue"
 import MessageBanner from "../components/MessageBanner.vue"
 import { useYearContext } from "../composables/use-year-context"
 import { YearSettingsService } from "../services/year-settings-service"
+import { required } from "../utils/form-rules"
 import { weekFormWarnings, weekListWarnings } from "../utils/week-checks"
 import type { ManagedWeek, WeekUpdate } from "../types/management-types"
 

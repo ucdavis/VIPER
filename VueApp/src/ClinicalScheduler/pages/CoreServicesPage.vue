@@ -147,7 +147,7 @@ import MessageBanner from "../components/MessageBanner.vue"
 import DeleteButton from "../components/DeleteButton.vue"
 import { ManagementService } from "../services/management-service"
 import { coreServiceWarnings } from "../utils/core-service-checks"
-import { required } from "../utils/form-rules"
+import { required, whole } from "../utils/form-rules"
 import type { ClinicalEmphasis, CoreService, CoreServiceSave, ServiceSummary } from "../types/management-types"
 
 type NumberKey = "numWeeks" | "minWeeks" | "maxWeeks" | "coreOrder"
@@ -211,16 +211,12 @@ const minNotAboveMax: ValidationRule = () => {
     const { minWeeks, maxWeeks } = form.value ?? {}
     return typeof minWeeks !== "number" || typeof maxWeeks !== "number" || minWeeks <= maxWeeks || "Min is above max"
 }
-// The server's limits; a blank passes, as the other rules decide whether it may be blank
-const wholeUpTo =
-    (limit: number): ValidationRule =>
-    (v) =>
-        typeof v !== "number" || (Number.isInteger(v) && v >= 0 && v <= limit) || `Whole number, 0 to ${limit}`
+// The server's limits
 const FIELD_RULES: Record<NumberKey, ValidationRule[]> = {
-    numWeeks: [required, wholeUpTo(52)],
-    minWeeks: [bothOrNeither, wholeUpTo(52), minNotAboveMax],
-    maxWeeks: [bothOrNeither, wholeUpTo(52)],
-    coreOrder: [required, wholeUpTo(999)],
+    numWeeks: [required, whole(52)],
+    minWeeks: [bothOrNeither, whole(52), minNotAboveMax],
+    maxWeeks: [bothOrNeither, whole(52)],
+    coreOrder: [required, whole(999)],
 }
 
 const emphasisId = computed(() => {

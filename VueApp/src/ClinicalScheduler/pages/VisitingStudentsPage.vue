@@ -286,6 +286,7 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, useTemplateRef, watch } from "vue"
 import type { QTableColumn } from "quasar"
+import { watchDebounced } from "@vueuse/core"
 import { inflect } from "inflection"
 import StatusBanner from "@/components/StatusBanner.vue"
 import YearErrorBanner from "../components/YearErrorBanner.vue"
@@ -425,15 +426,18 @@ const ucDavisEmail = (v: string) => UC_DAVIS_EMAIL.test(v.trim()) || "Use name@u
 
 // Null until the typed campus email has been looked up
 const emailOwner = ref<{ person: PersonOption | null } | null>(null)
-watch(campusEmail, async (value) => {
+watch(campusEmail, () => {
     emailOwner.value = null
+})
+async function findEmailOwner(value: string) {
     const email = value.trim()
     if (!UC_DAVIS_EMAIL.test(email)) return
     const mailId = email.slice(0, email.indexOf("@")).toLowerCase()
     const response = await VisitingStudentService.searchPeople(mailId)
     if (!response.success || email !== campusEmail.value.trim()) return
     emailOwner.value = { person: response.result.find((p) => p.mailId?.toLowerCase() === mailId) ?? null }
-})
+}
+watchDebounced(campusEmail, findEmailOwner, { debounce: 300 })
 
 const warning = (message: string) => ({ type: "warning" as const, message })
 const checks = computed(() => {
@@ -655,7 +659,9 @@ async function deleteExternal(student: ExternalStudent) {
     })
     if (!confirmed) return
     const opened = openCount
+    saving.value = true
     const response = await VisitingStudentService.deleteExternalStudent(year, student.externalStudentId)
+    saving.value = false
     if (!response.success) {
         const reason = response.errors.join(" ") || "The change could not be saved."
         error.value = opened === openCount ? reason : `${name} was not deleted: ${reason}`

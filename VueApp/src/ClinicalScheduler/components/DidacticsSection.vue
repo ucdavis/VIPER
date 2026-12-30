@@ -20,17 +20,10 @@
         >
             {{ allErrors }}
         </StatusBanner>
-        <StatusBanner
-            v-if="courseWarnings.length"
+        <MessageBanner
             type="warning"
-        >
-            <div
-                v-for="warning in courseWarnings"
-                :key="warning.id"
-            >
-                {{ warning.text }}
-            </div>
-        </StatusBanner>
+            :messages="courseWarnings"
+        />
         <ManagementTable
             :rows="didactics"
             :columns="columns"
@@ -186,22 +179,13 @@
                 />
             </div>
             <template #actions>
-                <q-btn
+                <DeleteButton
                     v-if="editingDidactic"
-                    flat
-                    color="negative"
-                    label="Delete"
-                    :disable="editingDidactic.studentCount > 0 || saving"
-                    :aria-describedby="editingDidactic.studentCount > 0 ? 'didactic-in-use' : undefined"
-                    @click="remove"
+                    :blocked="editingDidactic.studentCount > 0"
+                    :reason="`Chosen by ${editingDidactic.studentCount} ${inflect('student', editingDidactic.studentCount)}.`"
+                    :saving="saving"
+                    @delete="remove"
                 />
-                <span
-                    v-if="editingDidactic?.studentCount"
-                    id="didactic-in-use"
-                    class="text-grey"
-                >
-                    Chosen by {{ editingDidactic.studentCount }} {{ inflect("student", editingDidactic.studentCount) }}.
-                </span>
                 <q-space />
             </template>
         </ManagementDialog>
@@ -216,9 +200,11 @@ import "@/styles/compact-form.css"
 import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
+import DeleteButton from "./DeleteButton.vue"
 import EditNameButton from "./EditNameButton.vue"
 import ManagementTable from "./ManagementTable.vue"
 import ManagementDialog from "./ManagementDialog.vue"
+import MessageBanner from "./MessageBanner.vue"
 import { DidacticService } from "../services/didactic-service"
 import { ManagementService } from "../services/management-service"
 import { YearSettingsService } from "../services/year-settings-service"
@@ -327,7 +313,7 @@ const formCheck = computed(() => checkCourse(form.value))
 const courseWarnings = computed(() =>
     didactics.value.flatMap((d) => {
         const result = checkCourse(d)
-        return result && !result.matches ? [{ id: d.didacticId, text: `${d.name}: ${result.text}` }] : []
+        return result && !result.matches ? [`${d.name}: ${result.text}`] : []
     }),
 )
 

@@ -46,13 +46,7 @@ namespace Viper.Areas.ClinicalScheduler.Services
         {
             // Weeks of current and future grad years cover about the last two years of Banner terms
             var minGradYear = DateTime.Today.Year;
-            var terms = (await _context.WeekGradYears.AsNoTracking()
-                    .Where(wg => wg.GradYear >= minGradYear)
-                    .Select(wg => wg.Week.TermCode)
-                    .Distinct()
-                    .ToListAsync(cancellationToken))
-                .Select(t => t.ToString())
-                .ToList();
+            var terms = await _context.WeekGradYears.Where(wg => wg.GradYear >= minGradYear).ToTermCodesAsync(cancellationToken);
             var courses = await _coursesContext.Baseinfos.AsNoTracking()
                 .Where(b => EF.Parameter(terms).Contains(b.BaseinfoTermCode) && (b.BaseinfoSubjCode == "DVM" || b.BaseinfoSubjCode == "VET"))
                 .Select(b => new { b.BaseinfoSubjCode, b.BaseinfoCrseNumb, b.BaseinfoTitle, b.BaseinfoTermCode })

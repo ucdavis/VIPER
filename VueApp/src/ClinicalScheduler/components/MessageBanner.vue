@@ -5,8 +5,8 @@
         :type="type"
     >
         <div
-            v-for="line in lines"
-            :key="line"
+            v-for="(line, index) in lines"
+            :key="index"
         >
             {{ line }}
         </div>
