@@ -695,11 +695,22 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
             _logger.LogInformation("Getting initial page data, publishedOnly: {PublishedOnly}", publishedOnly);
 
             var currentGradYear = await GetCurrentGradYearAsync();
+            // Optional: only student selection needs it, so a missing default must not break the schedule pages
+            int? currentSelectionYear = null;
+            try
+            {
+                currentSelectionYear = await _gradYearService.GetCurrentSelectionYearAsync();
+            }
+            catch (InvalidOperationException)
+            {
+                // Already logged by GradYearService
+            }
             var availableGradYears = await _gradYearService.GetAvailableGradYearsAsync(publishedOnly);
 
             return Ok(new
             {
                 currentGradYear,
+                currentSelectionYear,
                 availableGradYears,
             });
         }

@@ -1,16 +1,14 @@
 <template>
-    <div
-        class="q-pa-md"
-        style="max-width: 800px"
-    >
+    <div class="q-pa-md home-width">
         <div class="row items-center q-mb-md">
-            <h1 class="text-h4 text-primary q-my-none">Clinical Scheduler</h1>
+            <h1 class="text-primary q-my-none">Clinical Scheduler</h1>
         </div>
 
         <!-- Loading state -->
         <div
             v-if="permissionsStore.isLoading"
             class="text-center q-my-lg"
+            role="status"
         >
             <q-spinner-dots
                 :size="LOADING_SPINNER_SIZE"
@@ -18,6 +16,13 @@
             />
             <div class="q-mt-md text-body1">Loading permissions...</div>
         </div>
+
+        <StatusBanner
+            v-else-if="permissionsStore.error"
+            type="error"
+        >
+            Your permissions could not be loaded. Reload the page to try again.
+        </StatusBanner>
 
         <!-- Access denied for users without any edit permissions -->
         <AccessDeniedCard
@@ -29,7 +34,7 @@
         <!-- Main content for users with permissions -->
         <div v-else>
             <div>
-                <h2 class="text-h5 text-grey-8 q-mb-md">Select Scheduling View:</h2>
+                <h2 class="text-grey-8 q-mb-md">Select Scheduling View:</h2>
 
                 <div class="row q-col-gutter-md">
                     <!-- Schedule by Rotation - available to rotation-specific and full access users -->
@@ -40,24 +45,17 @@
                         <q-card
                             flat
                             bordered
-                            class="cursor-pointer view-card-custom"
-                            :class="{
-                                'view-card-hover': rotationHovered,
-                                'shadow-2': !rotationHovered,
-                                'shadow-4': rotationHovered,
-                            }"
-                            tabindex="0"
-                            @click="navigateToRotationView"
-                            @keydown.enter="navigateToRotationView"
-                            @keydown.space="navigateToRotationView"
-                            @mouseenter="rotationHovered = true"
-                            @mouseleave="rotationHovered = false"
-                            @focus="rotationHovered = true"
-                            @blur="rotationHovered = false"
+                            class="view-card-custom"
                         >
                             <q-card-section>
                                 <div class="row items-center justify-between q-mb-sm">
-                                    <h3 class="text-h6 text-primary q-my-none">Schedule by Rotation</h3>
+                                    <h3 class="q-my-none">
+                                        <router-link
+                                            to="/ClinicalScheduler/rotation"
+                                            class="card-link"
+                                            >Schedule by Rotation</router-link
+                                        >
+                                    </h3>
                                     <q-icon
                                         name="assignment"
                                         size="24px"
@@ -78,25 +76,16 @@
                         <q-card
                             flat
                             bordered
-                            class="cursor-pointer view-card-custom"
-                            :class="{
-                                'view-card-hover': clinicianHovered,
-                                'shadow-2': !clinicianHovered,
-                                'shadow-4': clinicianHovered,
-                            }"
-                            tabindex="0"
-                            @click="navigateToClinicianView"
-                            @keydown.enter="navigateToClinicianView"
-                            @keydown.space="navigateToClinicianView"
-                            @mouseenter="clinicianHovered = true"
-                            @mouseleave="clinicianHovered = false"
-                            @focus="clinicianHovered = true"
-                            @blur="clinicianHovered = false"
+                            class="view-card-custom"
                         >
                             <q-card-section>
                                 <div class="row items-center justify-between q-mb-sm">
-                                    <h3 class="text-h6 text-primary q-my-none">
-                                        {{ permissionsStore.clinicianViewLabel }}
+                                    <h3 class="q-my-none">
+                                        <router-link
+                                            to="/ClinicalScheduler/clinician"
+                                            class="card-link"
+                                            >{{ permissionsStore.clinicianViewLabel }}</router-link
+                                        >
                                     </h3>
                                     <q-icon
                                         name="person"
@@ -127,26 +116,24 @@
                     </div>
                 </div>
             </div>
+
+            <ManagementPageList />
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue"
-import { useRouter } from "vue-router"
+import { computed, onMounted } from "vue"
 import { usePermissionsStore } from "../stores/permissions"
+import StatusBanner from "@/components/StatusBanner.vue"
 import AccessDeniedCard from "../components/AccessDeniedCard.vue"
+import ManagementPageList from "../components/ManagementPageList.vue"
 import { ACCESS_DENIED_MESSAGES, ACCESS_DENIED_SUBTITLES } from "../constants/permission-messages"
 
 const LOADING_SPINNER_SIZE = "3rem"
 
 // Composables
-const router = useRouter()
 const permissionsStore = usePermissionsStore()
-
-// Reactive hover states for cards
-const rotationHovered = ref(false)
-const clinicianHovered = ref(false)
 
 // Computed
 const canAccessRotationView = computed(() => {
@@ -174,19 +161,6 @@ const clinicianViewDescription = computed(() =>
     isPersonalClinicianView.value ? "Schedule your own rotations" : "Schedule rotations for a clinician",
 )
 
-// Methods
-const navigateToRotationView = () => {
-    if (canAccessRotationView.value) {
-        void router.push("/ClinicalScheduler/rotation")
-    }
-}
-
-const navigateToClinicianView = () => {
-    if (canAccessClinicianView.value) {
-        void router.push("/ClinicalScheduler/clinician")
-    }
-}
-
 // Lifecycle
 async function initPage() {
     // Set page title
@@ -207,13 +181,30 @@ onMounted(() => initPage())
 
 <style scoped>
 /* Custom card styling to work with Quasar */
-.view-card-custom {
-    background-color: #f9f9f9;
-    transition: all 0.3s ease;
+.home-width {
+    max-width: 50rem;
 }
 
-.view-card-hover {
-    transform: translateY(-2px);
+.view-card-custom {
+    background-color: var(--surface-tint);
+    transition: border-color 0.2s ease;
+}
+
+.view-card-custom:hover,
+.view-card-custom:focus-within {
+    border-color: var(--q-primary);
+}
+
+/* The heading's link covers the card, so the whole card is clickable and the heading stays a heading */
+.card-link {
+    color: var(--q-primary);
+    text-decoration: none;
+}
+
+.card-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
 }
 
 .opacity-70 {
@@ -224,10 +215,6 @@ onMounted(() => initPage())
 @media screen and (prefers-reduced-motion: reduce) {
     .view-card-custom {
         transition: none;
-    }
-
-    .view-card-hover {
-        transform: none;
     }
 }
 </style>

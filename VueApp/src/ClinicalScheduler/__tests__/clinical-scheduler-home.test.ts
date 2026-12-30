@@ -186,7 +186,7 @@ describe("ClinicalSchedulerHome Component - Navigation", () => {
             const routerPush = vi.spyOn(router, "push")
 
             // Find and click the rotation view card
-            const rotationCard = wrapper.find(".view-card-custom")
+            const rotationCard = wrapper.find(".card-link")
             await rotationCard.trigger("click")
 
             expect(routerPush).toHaveBeenCalledWith("/ClinicalScheduler/rotation")
@@ -202,8 +202,7 @@ describe("ClinicalSchedulerHome Component - Navigation", () => {
             const wrapper = createWrapper(router)
 
             // Find the clinician card (second view card)
-            const viewCards = wrapper.findAll(".view-card-custom:not(.bg-grey-1)")
-            const [, clinicianCard] = viewCards
+            const [, clinicianCard] = wrapper.findAll(".card-link")
             await clinicianCard!.trigger("click")
 
             expect(routerPush).toHaveBeenCalledWith("/ClinicalScheduler/clinician")
@@ -221,38 +220,6 @@ describe("ClinicalSchedulerHome Component - Navigation", () => {
             const viewCards = wrapper.findAll(".view-card-custom")
             expect(viewCards).toHaveLength(1)
             expect(wrapper.text()).not.toContain("Schedule by Clinician")
-        })
-    })
-
-    describe("Keyboard Navigation", () => {
-        it("navigates on Enter key press", async () => {
-            mockPermissionsStore.hasAnyEditPermission = true
-            mockPermissionsStore.hasFullAccessPermission = true
-            mockPermissionsStore.canAccessClinicianView = true
-            mockPermissionsStore.canAccessRotationView = true
-
-            const routerPush = vi.spyOn(router, "push")
-            const wrapper = createWrapper(router)
-
-            const rotationCard = wrapper.find(".view-card-custom")
-            await rotationCard.trigger("keydown.enter")
-
-            expect(routerPush).toHaveBeenCalledWith("/ClinicalScheduler/rotation")
-        })
-
-        it("navigates on Space key press", async () => {
-            mockPermissionsStore.hasAnyEditPermission = true
-            mockPermissionsStore.hasFullAccessPermission = true
-            mockPermissionsStore.canAccessClinicianView = true
-            mockPermissionsStore.canAccessRotationView = true
-
-            const wrapper = createWrapper(router)
-            const routerPush = vi.spyOn(router, "push")
-
-            const rotationCard = wrapper.find(".view-card-custom")
-            await rotationCard.trigger("keydown.space")
-
-            expect(routerPush).toHaveBeenCalledWith("/ClinicalScheduler/rotation")
         })
     })
 })
@@ -279,7 +246,7 @@ describe("ClinicalSchedulerHome Component - Accessibility & Error Handling", () 
             expect(document.title).toBe("VIPER - Clinical Scheduler")
         })
 
-        it("provides proper ARIA attributes for view cards", () => {
+        it("names each view card with a heading link", () => {
             mockPermissionsStore.hasAnyEditPermission = true
             mockPermissionsStore.hasFullAccessPermission = true
 
@@ -287,8 +254,7 @@ describe("ClinicalSchedulerHome Component - Accessibility & Error Handling", () 
 
             const viewCards = wrapper.findAll(".view-card-custom")
             for (const card of viewCards) {
-                expect(card.attributes("role")).toBe("button")
-                expect(card.attributes("tabindex")).toBe("0")
+                expect(card.find("h3 a").exists()).toBeTruthy()
             }
         })
 

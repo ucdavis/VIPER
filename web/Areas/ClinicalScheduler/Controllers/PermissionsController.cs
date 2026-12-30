@@ -57,6 +57,7 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
             // Get service permissions and editable services
             var servicePermissions = await _permissionService.GetUserServicePermissionsAsync(HttpContext.RequestAborted);
             var editableServices = await _permissionService.GetUserEditableServicesAsync(HttpContext.RequestAborted);
+            var capabilities = await _permissionService.GetCapabilitiesAsync(HttpContext.RequestAborted);
 
             // Check for all permission levels
             var rapsContext = HttpContext.RequestServices.GetRequiredService<RAPSContext>();
@@ -81,6 +82,7 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
                     servicePermissions,
                     editableServiceCount = editableServices.Count
                 },
+                capabilities,
                 editableServices = editableServices.Select(s =>
                 {
                     var serviceId = s.ServiceId;

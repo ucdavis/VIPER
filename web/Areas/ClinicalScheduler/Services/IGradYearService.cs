@@ -24,5 +24,10 @@ namespace Viper.Areas.ClinicalScheduler.Services
         /// <param name="publishedOnly">If true, only return years where PublishSchedule is true</param>
         /// <returns>List of available grad years in descending order</returns>
         Task<List<int>> GetAvailableGradYearsAsync(bool publishedOnly = false);
+
+        /// <summary>
+        /// True when the year is configured in the Status table
+        /// </summary>
+        Task<bool> IsValidGradYearAsync(int year, CancellationToken cancellationToken = default);
     }
 }

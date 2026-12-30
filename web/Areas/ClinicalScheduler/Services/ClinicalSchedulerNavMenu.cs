@@ -14,13 +14,29 @@ namespace Viper.Areas.ClinicalScheduler.Services
             _permissionService = permissionService;
         }
 
+        // Keep in step with the manage routes in VueApp/src/ClinicalScheduler/router/routes.ts
+        private static readonly (string Text, string Path)[] ManagementPages =
+        [
+            ("Year Settings", "manage/year-settings"),
+            ("Weeks", "manage/weeks"),
+            ("Services", "manage/services"),
+            ("Rotations", "manage/rotations"),
+            ("Weekly Preferences", "manage/weekly-prefs"),
+            ("Core Services", "manage/core-services"),
+            ("Templates", "manage/templates"),
+            ("Audit Trail", "audit"),
+            ("Visiting Students", "manage/visiting-students"),
+            ("External Evaluations", "manage/external-evaluations"),
+            ("Welcome Letters", "manage/welcome-letters"),
+        ];
+
         public async Task<NavMenu> Nav(CancellationToken cancellationToken = default)
         {
             var oldViperUrl = HttpHelper.GetOldViperRootURL();
             var userHelper = new UserHelper();
             var user = userHelper.GetCurrentUser();
             var hasAccess = userHelper.HasPermission(_rapsContext, user, ClinicalSchedulePermissions.Base);
-            var hasManage = userHelper.HasPermission(_rapsContext, user, ClinicalSchedulePermissions.Manage);
+            var capabilities = await _permissionService.GetCapabilitiesAsync(cancellationToken);
 
             var nav = new List<NavMenuItem>
             {
@@ -45,13 +61,17 @@ namespace Viper.Areas.ClinicalScheduler.Services
                     nav.Add(new NavMenuItem { MenuItemText = clinicianLabel, MenuItemURL = "~/ClinicalScheduler/clinician", IndentLevel = 1 });
                 }
 
-                if (hasManage)
+                nav.Add(new NavMenuItem { MenuItemText = "Clinical Scheduler 1.0", MenuItemURL = $"{oldViperUrl}/clinicalScheduler/" });
+
+                if (capabilities.Manage)
                 {
-                    nav.Add(new NavMenuItem { MenuItemText = "Audit Trail", MenuItemURL = "~/ClinicalScheduler/audit", IndentLevel = 1 });
+                    nav.Add(new NavMenuItem { MenuItemText = "Management", IsHeader = true });
+                    foreach (var (text, path) in ManagementPages)
+                    {
+                        nav.Add(new NavMenuItem { MenuItemText = text, MenuItemURL = $"~/ClinicalScheduler/{path}", IndentLevel = 1 });
+                    }
                 }
 
-
-                nav.Add(new NavMenuItem { MenuItemText = "Clinical Scheduler 1.0", MenuItemURL = $"{oldViperUrl}/clinicalScheduler/" });
             }
 
             return new NavMenu("Clinical Scheduler", nav);
