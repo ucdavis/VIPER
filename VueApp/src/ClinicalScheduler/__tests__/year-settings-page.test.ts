@@ -73,7 +73,13 @@ describe("year settings and weeks pages", () => {
             errors: [],
         })
         vi.mocked(YearSettingsService.getWeeks).mockResolvedValue({ result: [], success: true, errors: [] })
+        vi.mocked(YearSettingsService.getExpected).mockResolvedValue({
+            result: { saStreamCrn: "11111", laStreamCrn: "22222", numWeeks: 52 },
+            success: true,
+            errors: [],
+        })
         vi.mocked(DidacticService.getDidactics).mockResolvedValue({ result: [], success: true, errors: [] })
+        vi.mocked(DidacticService.getCourses).mockResolvedValue({ result: [], success: true, errors: [] })
         vi.mocked(DidacticService.getPrimaryEmphases).mockResolvedValue({ result: [], success: true, errors: [] })
         vi.mocked(ManagementService.getEmphases).mockResolvedValue({ result: [], success: true, errors: [] })
         mockConfirmAction.mockResolvedValue(true)
@@ -250,6 +256,90 @@ describe("year settings and weeks pages", () => {
                 expect.objectContaining({ openDate: "2025-01-11T09:00", closeDate: "2025-02-10T23:59:59" }),
             ),
         )
+    })
+
+    it("saves a cleared reopen date as null", async () => {
+        const saved = year(2026)
+        vi.mocked(YearSettingsService.updateYear).mockResolvedValue({ result: saved, success: true, errors: [] })
+        const { wrapper, input } = await openChecked()
+
+        await input("Reopen").setValue("")
+        wrapper.findComponent({ name: "QForm" }).vm.$emit("submit")
+
+        await vi.waitFor(() =>
+            expect(YearSettingsService.updateYear).toHaveBeenCalledWith(
+                2026,
+                expect.objectContaining({ extRequestDeadline: saved.extRequestDeadline, extRequestReopen: null }),
+            ),
+        )
+    })
+
+    async function openChecked() {
+        const { router } = setupTest()
+        const wrapper = createTestWrapper({ component: YearSettingsPage, router })
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Fall CRNs and weeks"))
+        await flushPromises()
+        const input = (label: string) => wrapper.find<HTMLInputElement>(`input[aria-label='${label}']`)
+        return { wrapper, input }
+    }
+
+    it("flags values that differ from Banner and fills in the expected ones", async () => {
+        const { wrapper, input } = await openChecked()
+        expect(wrapper.text()).toContain("Fall VET433A CRN: Banner has 11111.")
+        expect(wrapper.text()).not.toContain("the Weeks page has")
+
+        await wrapper
+            .findAllComponents({ name: "QBtn" })
+            .find((b) => b.props("label") === "Use expected values")!
+            .trigger("click")
+
+        expect(input("Fall VET433A CRN").element.value).toBe("11111")
+        expect(input("Fall VET434A CRN").element.value).toBe("22222")
+        expect(wrapper.text()).toContain("The CRNs match Banner")
+        expect(YearSettingsService.updateYear).not.toHaveBeenCalled()
+    })
+
+    it("names the default year only on other years", async () => {
+        vi.mocked(YearSettingsService.getYears).mockResolvedValue({
+            result: [
+                { ...year(2027), defaultSelectionYear: true },
+                { ...year(2026), defaultGradYear: true },
+            ],
+            success: true,
+            errors: [],
+        })
+
+        const { wrapper } = await openChecked()
+        const labels = wrapper.findAllComponents({ name: "QCheckbox" }).map((c) => c.props("label"))
+
+        expect(labels).toContain("Default grad year")
+        expect(labels).toContain("Default student selection year (currently 2027)")
+    })
+
+    it("keeps the checked fields disabled until the box is ticked", async () => {
+        const { wrapper, input } = await openChecked()
+        const labels = ["Fall VET433A CRN", "Fall VET434A CRN", "Number of Weeks *"]
+        expect(labels.map((l) => input(l).element.disabled)).toStrictEqual([true, true, true])
+
+        await wrapper.find("[role='checkbox'][aria-label='Edit CRNs and number of weeks']").trigger("click")
+
+        expect(labels.map((l) => input(l).element.disabled)).toStrictEqual([false, false, false])
+    })
+
+    it.each([
+        ["the course is not in Banner yet", true, "Fall VET433A CRN: nothing in Banner to compare with."],
+        ["the check fails", false, "The CRNs and weeks could not be checked."],
+    ])("does not claim a match when %s", async (_name, success, message) => {
+        vi.mocked(YearSettingsService.getExpected).mockResolvedValue({
+            result: { saStreamCrn: null, laStreamCrn: null, numWeeks: 52 },
+            success,
+            errors: [],
+        })
+
+        const { wrapper } = await openChecked()
+
+        expect(wrapper.text()).toContain(message)
+        expect(wrapper.text()).not.toContain("match Banner")
     })
 
     it("loads the weeks of the grad year in the URL", async () => {

@@ -19,6 +19,13 @@ interface YearSettings {
 
 type YearSettingsUpdate = Omit<YearSettings, "gradYear">
 
+/** Null when there is nothing to compare with */
+interface ExpectedYearSettings {
+    saStreamCrn: string | null
+    laStreamCrn: string | null
+    numWeeks: number | null
+}
+
 interface RolloverResult {
     gradYear: number
     weeksCreated: number
@@ -41,7 +48,7 @@ interface ManagedWeek {
 
 type WeekUpdate = Pick<ManagedWeek, "dateStart" | "dateEnd" | "termCode" | "extendedRotation" | "startWeek">
 
-export type { YearSettings, YearSettingsUpdate, RolloverResult, ManagedWeek, WeekUpdate }
+export type { YearSettings, YearSettingsUpdate, ExpectedYearSettings, RolloverResult, ManagedWeek, WeekUpdate }
 
 interface ServiceChief {
     id: number
@@ -218,10 +225,16 @@ interface Didactic extends DidacticSettings {
     studentCount: number
 }
 
+interface DidacticCourse {
+    termCode: number
+    courseNum: string
+    title: string
+}
+
 interface PrimaryEmphasis {
     abbreviation: string
     name: string
     emphasisType: string
 }
 
-export type { DidacticSettings, Didactic, PrimaryEmphasis }
+export type { DidacticSettings, Didactic, DidacticCourse, PrimaryEmphasis }

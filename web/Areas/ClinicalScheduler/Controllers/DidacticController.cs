@@ -38,6 +38,11 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
         public async Task<IActionResult> GetDidactics(int gradYear, CancellationToken cancellationToken = default) =>
             Ok(await _didactics.GetDidacticsAsync(gradYear, cancellationToken));
 
+        [HttpGet("{gradYear:int}/courses")]
+        [ProducesResponseType(typeof(List<DidacticCourseDto>), 200)]
+        public async Task<IActionResult> GetCourses(int gradYear, CancellationToken cancellationToken = default) =>
+            Ok(await _didactics.GetCoursesAsync(gradYear, cancellationToken));
+
         [HttpPost("{gradYear:int}")]
         [ProducesResponseType(typeof(DidacticDto), 200)]
         public Task<IActionResult> CreateDidactic(int gradYear, [FromBody] SaveDidacticRequest request, CancellationToken cancellationToken = default) =>

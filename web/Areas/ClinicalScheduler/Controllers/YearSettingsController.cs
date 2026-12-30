@@ -36,6 +36,11 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
         public async Task<IActionResult> GetYears(CancellationToken cancellationToken = default) =>
             Ok(await _yearSettingsService.GetYearsAsync(cancellationToken));
 
+        [HttpGet("{gradYear:int}/expected")]
+        [ProducesResponseType(typeof(ExpectedYearSettingsDto), 200)]
+        public async Task<IActionResult> GetExpected(int gradYear, CancellationToken cancellationToken = default) =>
+            Ok(await _yearSettingsService.GetExpectedAsync(gradYear, cancellationToken));
+
         [HttpPut("{gradYear:int}")]
         [ProducesResponseType(typeof(YearSettingsDto), 200)]
         public async Task<IActionResult> UpdateYear(int gradYear, [FromBody] UpdateYearSettingsRequest request, CancellationToken cancellationToken = default)

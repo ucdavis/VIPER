@@ -121,27 +121,46 @@
                             :key="field.key"
                             v-model="form[field.key]"
                             type="datetime-local"
-                            :label="`${field.label} *`"
+                            :label="field.hint ? field.label : `${field.label} *`"
+                            :hint="field.hint"
                             stack-label
                             dense
                             outlined
-                            :rules="[required]"
+                            :rules="field.hint ? [] : [required]"
                         />
                     </div>
                 </fieldset>
                 <fieldset>
-                    <legend>Weeks and fall CRNs</legend>
+                    <legend>Fall CRNs and weeks</legend>
+                    <StatusBanner
+                        v-if="check"
+                        :type="check.type"
+                        class="text-width"
+                    >
+                        <div
+                            v-for="line in check.lines"
+                            :key="line"
+                        >
+                            {{ line }}
+                        </div>
+                        <template
+                            v-if="mismatches.length"
+                            #action
+                        >
+                            <q-btn
+                                flat
+                                dense
+                                no-caps
+                                padding="xs sm"
+                                :label="`Use expected ${inflect('value', mismatches.length)}`"
+                                @click="applyExpected"
+                            />
+                        </template>
+                    </StatusBanner>
                     <div class="field-grid">
                         <q-input
-                            v-model.number="form.numWeeks"
-                            type="number"
-                            label="Number of Weeks *"
-                            dense
-                            outlined
-                            :rules="[(v: number) => (v >= 1 && v <= 99) || 'Enter 1 to 99']"
-                        />
-                        <q-input
                             v-model="form.saStreamCrn"
+                            :disable="!editingChecked"
                             label="Fall VET433A CRN"
                             maxlength="5"
                             dense
@@ -149,10 +168,28 @@
                         />
                         <q-input
                             v-model="form.laStreamCrn"
+                            :disable="!editingChecked"
                             label="Fall VET434A CRN"
                             maxlength="5"
                             dense
                             outlined
+                        />
+                        <q-input
+                            v-model.number="form.numWeeks"
+                            :disable="!editingChecked"
+                            type="number"
+                            label="Number of Weeks *"
+                            dense
+                            outlined
+                            class="new-row"
+                            :rules="[(v: number) => (v >= 1 && v <= 99) || 'Enter 1 to 99']"
+                        />
+                        <q-checkbox
+                            ref="editCheckbox"
+                            v-model="editingChecked"
+                            dense
+                            label="Edit CRNs and number of weeks"
+                            class="beside-input"
                         />
                     </div>
                 </fieldset>
@@ -162,13 +199,13 @@
                         <q-checkbox
                             v-model="form.defaultGradYear"
                             dense
-                            label="Default grad year (clears it on other years)"
+                            :label="`Default grad year${defaultNote('defaultGradYear')}`"
                             class="q-mb-sm"
                         />
                         <q-checkbox
                             v-model="form.defaultSelectionYear"
                             dense
-                            label="Default student selection year (clears it on other years)"
+                            :label="`Default student selection year${defaultNote('defaultSelectionYear')}`"
                             class="q-mb-sm"
                         />
                         <q-checkbox
@@ -219,10 +256,11 @@ import { useKeepFocus } from "../composables/use-keep-focus"
 import { useYearContext } from "../composables/use-year-context"
 import { YearSettingsService } from "../services/year-settings-service"
 import { required } from "../utils/form-rules"
-import type { YearSettings, YearSettingsUpdate } from "../types/management-types"
+import type { ExpectedYearSettings, YearSettings, YearSettingsUpdate } from "../types/management-types"
 
 type DateKey = "openDate" | "closeDate" | "extRequestOpen" | "extRequestDeadline" | "extRequestReopen"
-const DATE_GROUPS: { legend: string; fields: { key: DateKey; label: string }[] }[] = [
+// A date with a hint is optional
+const DATE_GROUPS: { legend: string; fields: { key: DateKey; label: string; hint?: string }[] }[] = [
     {
         legend: "Student selection",
         fields: [
@@ -235,7 +273,7 @@ const DATE_GROUPS: { legend: string; fields: { key: DateKey; label: string }[] }
         fields: [
             { key: "extRequestOpen", label: "Open" },
             { key: "extRequestDeadline", label: "Deadline" },
-            { key: "extRequestReopen", label: "Reopen" },
+            { key: "extRequestReopen", label: "Reopen", hint: "Leave blank to keep requests closed" },
         ],
     },
 ]
@@ -260,6 +298,13 @@ const creating = ref(false)
 const createButton = useTemplateRef<{ $el: HTMLElement }>("createButton")
 
 const latestYear = computed(() => years.value[0]?.gradYear ?? null)
+
+// Blank on the default year itself, where the ticked box already says it
+function defaultNote(key: "defaultGradYear" | "defaultSelectionYear") {
+    const year = years.value.find((y) => y[key])?.gradYear
+    if (year === selectedYear.value) return ""
+    return year ? ` (currently ${year})` : " (none set)"
+}
 const nextYear = computed(() => (latestYear.value ?? 0) + 1)
 // Waits for the default year, so its arrival cannot replace a draft; the latest year stands in if it fails to load
 const selectedYear = computed(() => gradYear.value ?? (yearError.value ? latestYear.value : null))
@@ -280,12 +325,64 @@ function toUpdate(draft: YearSettingsUpdate, saved: YearSettings): YearSettingsU
         const date = saved[key]
         if (date && draft[key] === date.slice(0, DATETIME_LOCAL_LENGTH)) update[key] = date
     }
+    // A cleared input gives "", which the API rejects as a date
+    update.extRequestReopen ||= null
     return update
 }
 
 const { isDirty, setInitialState } = useUnsavedChanges(computed(() => form.value ?? {}))
 
+const expected = ref<ExpectedYearSettings | null>(null)
+const checkFailed = ref(false)
+const editingChecked = ref(false)
+const editCheckbox = useTemplateRef<{ $el: HTMLElement }>("editCheckbox")
+
+const CHECKED_FIELDS: { key: keyof ExpectedYearSettings; label: string; source: string }[] = [
+    { key: "saStreamCrn", label: "Fall VET433A CRN", source: "Banner" },
+    { key: "laStreamCrn", label: "Fall VET434A CRN", source: "Banner" },
+    { key: "numWeeks", label: "Number of Weeks", source: "the Weeks page" },
+]
+const mismatches = computed(() =>
+    CHECKED_FIELDS.filter(({ key }) => {
+        const value = expected.value?.[key] ?? null
+        return value !== null && String(form.value?.[key] ?? "").trim() !== String(value)
+    }),
+)
+const check = computed((): { type: "success" | "warning" | "info"; lines: string[] } | null => {
+    if (checkFailed.value) return { type: "warning", lines: ["The CRNs and weeks could not be checked."] }
+    const found = expected.value
+    if (!found) return null
+    const missing = CHECKED_FIELDS.filter(({ key }) => found[key] === null).map(
+        ({ label, source }) => `${label}: nothing in ${source} to compare with.`,
+    )
+    if (mismatches.value.length) {
+        const wrong = mismatches.value.map(({ key, label, source }) => `${label}: ${source} has ${found[key]}.`)
+        return { type: "warning", lines: [...wrong, ...missing] }
+    }
+    if (missing.length) return { type: "info", lines: missing }
+    return { type: "success", lines: ["The CRNs match Banner, and the number of weeks matches the Weeks page."] }
+})
+
+async function loadExpected(year: number | null) {
+    expected.value = null
+    checkFailed.value = false
+    if (year === null) return
+    const response = await YearSettingsService.getExpected(year)
+    // Another year has started its own check
+    if (selectedYear.value !== year) return
+    expected.value = response.success ? response.result : null
+    checkFailed.value = !response.success
+}
+watch(selectedYear, loadExpected, { immediate: true })
+
+function applyExpected() {
+    for (const { key } of mismatches.value) Object.assign(form.value!, { [key]: expected.value![key] })
+    // The button goes away once nothing mismatches
+    editCheckbox.value?.$el.focus()
+}
+
 function resetForm() {
+    editingChecked.value = false
     const year = years.value.find((y) => y.gradYear === selectedYear.value)
     form.value = year ? toForm(year) : null
     setInitialState()
@@ -410,6 +507,15 @@ onMounted(loadYears)
     grid-template-columns: repeat(auto-fill, 15rem);
     gap: 0.5rem;
     align-items: start;
+}
+
+.new-row {
+    grid-column-start: 1;
+}
+
+/* The height of a dense input, so the checkbox centers on the box and not on its error line */
+.beside-input {
+    min-height: 2.5rem;
 }
 
 fieldset {

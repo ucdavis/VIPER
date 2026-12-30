@@ -20,27 +20,31 @@
         >
             {{ allErrors }}
         </StatusBanner>
-        <q-table
+        <StatusBanner
+            v-if="courseWarnings.length"
+            type="warning"
+        >
+            <div
+                v-for="warning in courseWarnings"
+                :key="warning.id"
+            >
+                {{ warning.text }}
+            </div>
+        </StatusBanner>
+        <ManagementTable
             :rows="didactics"
             :columns="columns"
             row-key="didacticId"
             :loading="loading"
             :no-data-label="listFailed ? 'The didactics could not be loaded.' : 'This grad year has no didactics.'"
-            :pagination="{ rowsPerPage: 0 }"
-            hide-pagination
-            dense
-            flat
-            bordered
         >
-            <template #body-cell-name="cell">
-                <q-td :props="cell">
-                    <EditNameButton
-                        :name="cell.row.name"
-                        @click="startEdit(cell.row)"
-                    />
-                </q-td>
+            <template #cell-name="{ row }">
+                <EditNameButton
+                    :name="row.name"
+                    @click="startEdit(row)"
+                />
             </template>
-        </q-table>
+        </ManagementTable>
 
         <ManagementDialog
             v-model="editing"
@@ -52,7 +56,32 @@
             :return-focus="addButton"
             @submit="save"
         >
+            <StatusBanner
+                v-if="formCheck"
+                :type="formCheck.matches ? 'success' : 'warning'"
+            >
+                {{ formCheck.text }}
+            </StatusBanner>
             <div class="compact-form row q-col-gutter-sm">
+                <q-select
+                    v-model="bannerCourse"
+                    :options="filteredCourses"
+                    use-input
+                    input-debounce="0"
+                    label="Fill in from a Banner course"
+                    dense
+                    options-dense
+                    outlined
+                    class="col-12"
+                    @filter="filterCourses"
+                    @update:model-value="fillFromCourse"
+                >
+                    <template #no-option>
+                        <q-item>
+                            <q-item-section>No VET course in this grad year's terms matches.</q-item-section>
+                        </q-item>
+                    </template>
+                </q-select>
                 <q-input
                     v-model="form.name"
                     label="Name *"
@@ -114,7 +143,8 @@
                     options-dense
                     outlined
                     class="col-12 col-sm-6"
-                    :rules="[required]"
+                    reactive-rules
+                    :rules="[required, endsAfterStart]"
                 />
                 <q-select
                     v-model="form.requires"
@@ -187,6 +217,7 @@ import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
 import EditNameButton from "./EditNameButton.vue"
+import ManagementTable from "./ManagementTable.vue"
 import ManagementDialog from "./ManagementDialog.vue"
 import { DidacticService } from "../services/didactic-service"
 import { ManagementService } from "../services/management-service"
@@ -196,6 +227,7 @@ import { toWeekOptions } from "../utils/week-options"
 import type {
     ClinicalEmphasis,
     Didactic,
+    DidacticCourse,
     DidacticSettings,
     ManagedWeek,
     PrimaryEmphasis,
@@ -225,6 +257,7 @@ const didactics = ref<Didactic[]>([])
 const weeks = ref<ManagedWeek[]>([])
 const primaryEmphases = ref<PrimaryEmphasis[]>([])
 const clinicalEmphases = ref<ClinicalEmphasis[]>([])
+const courses = ref<DidacticCourse[]>([])
 const loading = ref(true)
 const saving = ref(false)
 const error = ref<string | null>(null)
@@ -244,31 +277,77 @@ const typeNames = new Map(TYPE_OPTIONS.map((o) => [o.value, o.label]))
 const weekNums = computed(() => new Map(weeks.value.map((w) => [w.weekId, w.weekNum])))
 const primaryNames = computed(() => new Map(primaryEmphases.value.map((e) => [e.abbreviation, e.name])))
 const clinicalNames = computed(() => new Map(clinicalEmphases.value.map((e) => [e.clinicalEmphasisId, e.name])))
-const weekNum = (id: number | null) => weekNums.value.get(id ?? 0) ?? "?"
+const weekLabels = computed(() => new Map(weekOptions.value.map((o) => [o.value, o.label])))
+const weekLabel = (id: number | null) => weekLabels.value.get(id ?? 0) ?? "?"
+// By week number, as the server checks it: a missing week is left to the required rule
+const endsAfterStart = (end: number | null) =>
+    (weekNums.value.get(end ?? 0) ?? Infinity) >= (weekNums.value.get(form.value.startWeekId ?? 0) ?? 0) ||
+    "Before the start week"
+
+type CourseOption = { label: string; value: string; title: string }
+const courseOptions = computed((): CourseOption[] =>
+    [...new Map(courses.value.map((c) => [c.courseNum, c])).values()].map((c) => ({
+        label: `VET ${c.courseNum} ${c.title}`,
+        value: c.courseNum,
+        title: c.title,
+    })),
+)
+const filteredCourses = ref<CourseOption[]>([])
+const bannerCourse = ref<CourseOption | null>(null)
+
+function filterCourses(text: string, update: (fn: () => void) => void) {
+    update(() => {
+        const needle = text.toLowerCase()
+        filteredCourses.value = courseOptions.value.filter((o) => o.label.toLowerCase().includes(needle))
+    })
+}
+
+// Names are often worded differently from Banner's titles, so one already entered stays
+function fillFromCourse(course: CourseOption) {
+    form.value.courseNum = course.value
+    form.value.name = form.value.name.trim() || course.title
+}
+
+const weekTerms = computed(() => new Map(weeks.value.map((w) => [w.weekId, w.termCode])))
+const bannerTerms = computed(() => new Set(courses.value.map((c) => c.termCode)))
+const offerings = computed(() => new Set(courses.value.map((c) => `${c.termCode} ${c.courseNum}`)))
+
+/** Null when there is nothing to compare: no course or start week, or a term without courses yet */
+function checkCourse({ courseNum, startWeekId }: DidacticSettings): { matches: boolean; text: string } | null {
+    const term = weekTerms.value.get(startWeekId ?? 0)
+    const course = courseNum?.trim().toUpperCase()
+    if (!course || !term || !bannerTerms.value.has(term)) return null
+    const matches = offerings.value.has(`${term} ${course}`)
+    return {
+        matches,
+        text: `VET ${course} is ${matches ? "" : "not "}in Banner for ${term}, the term of its start week.`,
+    }
+}
+const formCheck = computed(() => checkCourse(form.value))
+const courseWarnings = computed(() =>
+    didactics.value.flatMap((d) => {
+        const result = checkCourse(d)
+        return result && !result.matches ? [{ id: d.didacticId, text: `${d.name}: ${result.text}` }] : []
+    }),
+)
 
 const columns: QTableColumn<Didactic>[] = [
     { name: "name", label: "Didactic", field: "name", align: "left" },
+    { name: "courseNum", label: "Course", field: "courseNum", align: "left" },
     {
         name: "type",
         label: "Type",
         field: (d) => typeNames.get(d.didacticType ?? "") ?? d.didacticType,
         align: "left",
     },
-    { name: "courseNum", label: "Course", field: "courseNum", align: "left" },
+    { name: "numWeeks", label: "Weeks", field: "numWeeks", align: "left" },
+    { name: "startWeek", label: "Start Week", field: (d) => weekLabel(d.startWeekId), align: "left" },
+    { name: "endWeek", label: "End Week", field: (d) => weekLabel(d.endWeekId), align: "left" },
+    { name: "requires", label: "Requires Type", field: "requires", align: "left" },
     {
-        name: "dates",
-        label: "Dates",
-        field: (d) => `Weeks ${weekNum(d.startWeekId)} - ${weekNum(d.endWeekId)}`,
-        align: "left",
-    },
-    { name: "numWeeks", label: "Weeks", field: "numWeeks" },
-    {
-        name: "requires",
-        label: "Requires",
-        field: (d) =>
-            [d.requires, primaryNames.value.get(d.requiresPrimaryEmphasis ?? "") ?? d.requiresPrimaryEmphasis]
-                .filter(Boolean)
-                .join(", "),
+        name: "requiresPrimaryEmphasis",
+        label: "Requires Emphasis",
+        field: (d) => primaryNames.value.get(d.requiresPrimaryEmphasis ?? "") ?? d.requiresPrimaryEmphasis,
         align: "left",
     },
     {
@@ -277,28 +356,31 @@ const columns: QTableColumn<Didactic>[] = [
         field: (d) => clinicalNames.value.get(d.forcesClinicalEmphasisId ?? 0) ?? d.forcesClinicalEmphasisId,
         align: "left",
     },
-    { name: "studentCount", label: "Students", field: "studentCount" },
 ]
 
 async function loadAll() {
-    const [didacticResponse, weekResponse, primaryResponse, clinicalResponse] = await Promise.all([
+    const [didacticResponse, weekResponse, primaryResponse, clinicalResponse, courseResponse] = await Promise.all([
         DidacticService.getDidactics(props.gradYear),
         YearSettingsService.getWeeks(props.gradYear),
         DidacticService.getPrimaryEmphases(),
         ManagementService.getEmphases(),
+        DidacticService.getCourses(props.gradYear),
     ])
     listFailed.value = !didacticResponse.success
     didactics.value = didacticResponse.success ? didacticResponse.result : []
     weeks.value = weekResponse.success ? weekResponse.result : []
     primaryEmphases.value = primaryResponse.success ? primaryResponse.result : []
     clinicalEmphases.value = clinicalResponse.success ? clinicalResponse.result : []
+    courses.value = courseResponse.success ? courseResponse.result : []
     error.value = didacticResponse.errors.join(" ") || null
-    lookupError.value = [weekResponse, primaryResponse, clinicalResponse].flatMap((r) => r.errors).join(" ") || null
+    lookupError.value =
+        [weekResponse, primaryResponse, clinicalResponse, courseResponse].flatMap((r) => r.errors).join(" ") || null
     loading.value = false
 }
 
 function startEdit(didactic: Didactic | null) {
     editingDidactic.value = didactic
+    bannerCourse.value = null
     if (didactic) {
         const { didacticId: _id, studentCount: _count, ...settings } = didactic
         form.value = settings

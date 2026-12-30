@@ -6,6 +6,7 @@ using Viper.Areas.ClinicalScheduler.Models.DTOs.Requests;
 using Viper.Areas.ClinicalScheduler.Services;
 using Viper.Classes.SQLContext;
 using Viper.Models.ClinicalScheduler;
+using Baseinfo = Viper.Models.Courses.Baseinfo;
 using Terminfo = Viper.Models.Courses.Terminfo;
 
 namespace Viper.test.ClinicalScheduler
@@ -137,6 +138,40 @@ namespace Viper.test.ClinicalScheduler
         }
 
         [Fact]
+        public async Task Expected_ReadsTheFallCrnsTwoYearsBefore_AndCountsTheWeeks()
+        {
+            var ct = TestContext.Current.CancellationToken;
+            _courses.Baseinfos.AddRange(
+                Section("202409", "433A", "001", "90474"),
+                Section("202409", "433A", "002", "90999"),
+                Section("202509", "433A", "001", "90475"),
+                Section("202509", "434A", "001", "90477"));
+            await _courses.SaveChangesAsync(ct);
+
+            var current = await _service.GetExpectedAsync(CurrentYear, ct);
+            var next = await _service.GetExpectedAsync(NextYear, ct);
+
+            Assert.Equal(("90474", null, 1), (current.SAStreamCrn, current.LAStreamCrn, current.NumWeeks));
+            Assert.Equal(("90475", "90477", null), (next.SAStreamCrn, next.LAStreamCrn, next.NumWeeks));
+        }
+
+        private static Baseinfo Section(string term, string course, string seq, string crn) => new()
+        {
+            BaseinfoPkey = term + crn,
+            BaseinfoTermCode = term,
+            BaseinfoCrn = crn,
+            BaseinfoSubjCode = "VET",
+            BaseinfoCrseNumb = course,
+            BaseinfoSeqNumb = seq,
+            BaseinfoTitle = "Stream",
+            BaseinfoUnitType = "F",
+            BaseinfoCollCode = "VM",
+            BaseinfoDeptCode = "VM",
+            BaseinfoXlistFlag = "",
+            BaseinfoXlistGroup = "",
+        };
+
+        [Fact]
         public void RolloverRequest_RejectsDatesOutsideTheSupportedRange()
         {
             var request = Rollover(NextYear, new DateTime(9999, 12, 1, 0, 0, 0, DateTimeKind.Local), 1);
@@ -238,6 +273,24 @@ namespace Viper.test.ClinicalScheduler
                 ExtRequestReopen = OverlapStart.AddDays(20),
                 DefaultGradYear = true,
             };
+
+        [Fact]
+        public async Task UpdateYear_BlankReopenDate_IsSavedAndRolledOver()
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var request = DefaultYearRequest();
+            request.DefaultSelectionYear = true;
+            request.SAStreamCrn = "54321";
+            request.ExtRequestReopen = null;
+            Assert.True(Validator.TryValidateObject(request, new ValidationContext(request), null, validateAllProperties: true));
+
+            await _service.UpdateYearAsync(CurrentYear, request, ct);
+            await _service.RolloverAsync(Rollover(NextYear, OverlapStart, 2), "mgr1", ct);
+
+            var years = await _context.Statuses.AsNoTracking().ToListAsync(ct);
+            Assert.Equal(2, years.Count);
+            Assert.All(years, y => Assert.Null(y.ExtRequestReopen));
+        }
 
         [Fact]
         public async Task UpdateYear_WhenAnotherRequestMovedTheDefault_IsRejected()
