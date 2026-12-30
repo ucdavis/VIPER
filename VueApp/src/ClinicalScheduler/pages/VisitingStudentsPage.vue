@@ -287,7 +287,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, nextTick, reactive, ref, useTemplateRef, watch } from "vue"
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from "vue"
 import type { QTableColumn } from "quasar"
 import { inflect } from "inflection"
 import StatusBanner from "@/components/StatusBanner.vue"
@@ -296,6 +296,7 @@ import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
 import { usePersonSearch } from "@/composables/use-person-search"
 import ManagementDialog from "../components/ManagementDialog.vue"
+import { useViperOneLink } from "../composables/use-viper-one-link"
 import { useYearContext } from "../composables/use-year-context"
 import { VisitingStudentService } from "../services/visiting-student-service"
 import { YearSettingsService } from "../services/year-settings-service"
@@ -383,12 +384,8 @@ const dialogTitle = computed(() => {
 })
 
 // Student schedules are not in VIPER 2 yet, so the schedule buttons open them in VIPER 1
-const viperOneUrl = inject<string>("viperOneUrl", "/")
-// VIPER 1 schedules show its session's grad year, so the link sets it to this page's year first
-function scheduleLink(query: string) {
-    const schedule = `/clinicalscheduler/schedule/default.cfm?${query}`
-    return `${viperOneUrl}clinicalscheduler/default.cfm?page=gradYear&GradYear=${gradYear.value}&returnUrl=${encodeURIComponent(schedule)}`
-}
+const viperOneLink = useViperOneLink(gradYear)
+const scheduleLink = (query: string) => viperOneLink("schedule", query)
 const studentScheduleLink = (mothraId: string) => scheduleLink(`page=student&mothraId=${encodeURIComponent(mothraId)}`)
 // VIPER 1 does not open a promoted student's external record, so theirs is under their UC Davis account
 function externalScheduleLink(student: ExternalStudent) {

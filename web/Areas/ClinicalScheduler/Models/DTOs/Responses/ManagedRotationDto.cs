@@ -14,6 +14,14 @@ namespace Viper.Areas.ClinicalScheduler.Models.DTOs.Responses
         public bool Active { get; set; }
     }
 
+    /// <summary>A Banner course a rotation can point to</summary>
+    public class RotationCourseDto
+    {
+        public string SubjectCode { get; set; } = string.Empty;
+        public string CourseNumber { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+    }
+
     /// <summary>A rotation's grade mode for one grad year, as the rotations list shows it</summary>
     public class RotationGradeModesDto
     {
@@ -33,7 +41,17 @@ namespace Viper.Areas.ClinicalScheduler.Models.DTOs.Responses
         public int GradYear { get; set; }
         /// <summary>The rotation-level grade mode; null when unset or when rotation-level weeks disagree</summary>
         public string? GradeMode { get; set; }
+        public ServiceLimitsDto? ServiceLimits { get; set; }
         public List<WeeklyPrefDto> Weeks { get; set; } = [];
+    }
+
+    /// <summary>The student limits of a rotation's service, to warn about unusual weekly values</summary>
+    public class ServiceLimitsDto
+    {
+        public int? MinStudents { get; set; }
+        public int? MaxStudents { get; set; }
+        public int? HardMin { get; set; }
+        public int? HardMax { get; set; }
     }
 
     public class WeeklyPrefDto

@@ -4,6 +4,7 @@ import type {
     GradeMode,
     ManagedRotation,
     ManagedService,
+    RotationCourse,
     RotationGradeModes,
     RotationSettings,
     RotationWeeklyPrefs,
@@ -55,6 +56,10 @@ class ManagementService {
 
     static getRotations(): Promise<ApiResult<ManagedRotation[]>> {
         return useFetch().get(ROTATIONS_URL)
+    }
+
+    static getRotationCourses(): Promise<ApiResult<RotationCourse[]>> {
+        return useFetch().get(`${ROTATIONS_URL}/courses`)
     }
 
     static getGradeModes(gradYear: number): Promise<ApiResult<RotationGradeModes[]>> {

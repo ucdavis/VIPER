@@ -25,10 +25,12 @@ namespace Viper.Areas.ClinicalScheduler.Services
 
         private readonly ClinicalSchedulerContext _context;
         private readonly IScheduleAuditService _auditService;
+        private readonly CoursesContext _coursesContext;
 
-        public RotationManagementService(ClinicalSchedulerContext context, IScheduleAuditService auditService)
+        public RotationManagementService(ClinicalSchedulerContext context, CoursesContext coursesContext, IScheduleAuditService auditService)
         {
             _context = context;
+            _coursesContext = coursesContext;
             _auditService = auditService;
         }
 
@@ -38,6 +40,33 @@ namespace Viper.Areas.ClinicalScheduler.Services
                 .OrderBy(r => r.Name).ThenByDescending(r => r.RotId)
                 .ToListAsync(cancellationToken);
             return rotations.Select(ClinicalSchedulerMapper.ToManagedRotationDto).ToList();
+        }
+
+        public async Task<List<RotationCourseDto>> GetCoursesAsync(CancellationToken cancellationToken = default)
+        {
+            // Weeks of current and future grad years cover about the last two years of Banner terms
+            var minGradYear = DateTime.Today.Year;
+            var terms = (await _context.WeekGradYears.AsNoTracking()
+                    .Where(wg => wg.GradYear >= minGradYear)
+                    .Select(wg => wg.Week.TermCode)
+                    .Distinct()
+                    .ToListAsync(cancellationToken))
+                .Select(t => t.ToString())
+                .ToList();
+            var courses = await _coursesContext.Baseinfos.AsNoTracking()
+                .Where(b => EF.Parameter(terms).Contains(b.BaseinfoTermCode) && (b.BaseinfoSubjCode == "DVM" || b.BaseinfoSubjCode == "VET"))
+                .Select(b => new { b.BaseinfoSubjCode, b.BaseinfoCrseNumb, b.BaseinfoTitle, b.BaseinfoTermCode })
+                .ToListAsync(cancellationToken);
+            // One row per course, titled as its latest term has it
+            return courses
+                .GroupBy(c => (Subject: c.BaseinfoSubjCode.Trim(), Number: c.BaseinfoCrseNumb.Trim()))
+                .Select(g => new RotationCourseDto
+                {
+                    SubjectCode = g.Key.Subject,
+                    CourseNumber = g.Key.Number,
+                    Title = g.OrderByDescending(c => c.BaseinfoTermCode, StringComparer.Ordinal).First().BaseinfoTitle.Trim(),
+                })
+                .ToList();
         }
 
         public async Task<List<RotationGradeModesDto>> GetGradeModesAsync(int gradYear, CancellationToken cancellationToken = default)
@@ -82,7 +111,17 @@ namespace Viper.Areas.ClinicalScheduler.Services
 
         public async Task<RotationWeeklyPrefsDto?> GetWeeklyPrefsAsync(int rotId, int gradYear, CancellationToken cancellationToken = default)
         {
-            if (!await _context.Rotations.AnyAsync(r => r.RotId == rotId, cancellationToken)) return null;
+            var limits = await _context.Rotations.AsNoTracking()
+                .Where(r => r.RotId == rotId)
+                .Select(r => new ServiceLimitsDto
+                {
+                    MinStudents = r.Service.MinStudents,
+                    MaxStudents = r.Service.MaxStudents,
+                    HardMin = r.Service.HardMin,
+                    HardMax = r.Service.HardMax,
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (limits == null) return null;
 
             var weeks = await (
                     from p in _context.RotationWeeklyPrefs.AsNoTracking()
@@ -107,7 +146,7 @@ namespace Viper.Areas.ClinicalScheduler.Services
                 .ToListAsync(cancellationToken);
 
             var modes = RotationGradeModes(weeks.Select(w => (w.GradeMode, w.GradeModeLevel)).ToList());
-            return new RotationWeeklyPrefsDto { RotId = rotId, GradYear = gradYear, GradeMode = modes.Count == 1 ? modes[0] : null, Weeks = weeks };
+            return new RotationWeeklyPrefsDto { RotId = rotId, GradYear = gradYear, GradeMode = modes.Count == 1 ? modes[0] : null, ServiceLimits = limits, Weeks = weeks };
         }
 
         public async Task<RotationWeeklyPrefsDto?> UpdateWeeklyPrefsAsync(int rotId, int gradYear, UpdateWeeklyPrefsRequest request, string modifiedByMothraId, CancellationToken cancellationToken = default)

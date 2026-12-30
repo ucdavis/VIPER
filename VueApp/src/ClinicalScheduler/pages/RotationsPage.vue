@@ -16,7 +16,7 @@
         </StatusBanner>
         <YearErrorBanner :error="yearError" />
 
-        <div class="row items-center q-gutter-md q-mb-md">
+        <div class="row items-center controls q-mb-md">
             <q-btn
                 ref="addButton"
                 color="positive"
@@ -24,16 +24,17 @@
                 label="Add Rotation"
                 @click="startEdit(null)"
             />
-            <q-toggle
-                v-model="showInactive"
-                label="Show inactive rotations"
-            />
             <q-input
                 v-model="search"
                 label="Search"
+                type="search"
                 dense
                 outlined
                 clearable
+            />
+            <q-toggle
+                v-model="showInactive"
+                label="Show inactive"
             />
             <q-select
                 :model-value="gradYear"
@@ -47,58 +48,68 @@
             />
         </div>
 
-        <q-table
+        <ManagementTable
             :rows="visibleRotations"
             :columns="columns"
             row-key="rotId"
             :filter="search"
             :loading="loading"
-            :pagination="{ rowsPerPage: 0 }"
-            hide-pagination
-            dense
-            flat
-            bordered
         >
-            <template #body-cell-name="props">
-                <q-td :props="props">
-                    <EditNameButton
-                        :name="props.row.name"
-                        @click="startEdit(props.row)"
-                    />
-                    <StatusBadge
-                        v-if="!props.row.active"
-                        color="grey"
-                        label="Inactive"
-                        class="q-ml-sm"
-                    />
-                </q-td>
+            <template #cell-name="{ row }">
+                <EditNameButton
+                    :name="row.name"
+                    @click="startEdit(row)"
+                />
+                <StatusBadge
+                    v-if="!row.active"
+                    color="grey"
+                    label="Inactive"
+                    class="q-ml-sm"
+                />
             </template>
-            <template #body-cell-gradeMode="props">
-                <q-td :props="props">
+            <template #cell-gradeMode="{ row }">
+                <router-link
+                    v-if="gradeModes"
+                    :to="prefsLink(row.rotId)"
+                    :aria-label="`Grade mode for ${row.name}: ${gradeModeText(row.rotId)}`"
+                >
                     <span
-                        v-if="(gradeModes?.get(props.row.rotId)?.gradeModes.length ?? 0) > 1"
+                        v-if="(gradeModes.get(row.rotId)?.gradeModes.length ?? 0) > 1"
                         class="text-negative"
                     >
                         <q-icon
                             name="warning"
                             aria-hidden="true"
                         />
-                        More than one rotation grade mode. Set it again on Weekly preferences.
+                        More than one mode. Set it again.
                     </span>
-                    <template v-else>{{ gradeModeText(props.row.rotId) }}</template>
-                </q-td>
+                    <template v-else>{{ gradeModeText(row.rotId) }}</template>
+                </router-link>
             </template>
-            <template #body-cell-prefs="props">
-                <q-td :props="props">
-                    <router-link
-                        :to="{ name: 'ManageWeeklyPrefs', query: { ...route.query, rotation: props.row.rotId } }"
-                        :aria-label="`Weekly preferences for ${props.row.name}`"
-                    >
-                        Weekly preferences
-                    </router-link>
-                </q-td>
+            <template #cell-actions="{ row }">
+                <router-link
+                    :to="prefsLink(row.rotId)"
+                    :aria-label="`Weekly prefs for ${row.name}`"
+                    class="inline-block"
+                >
+                    Weekly Prefs
+                </router-link>
+                <a
+                    v-if="gradYear !== null"
+                    :href="preScheduleLink(row.rotId)"
+                    :aria-label="`Pre-Schedule for ${row.name} in Clinical Scheduler 1.0`"
+                    class="q-ml-md"
+                >
+                    Pre-Schedule
+                </a>
             </template>
-        </q-table>
+        </ManagementTable>
+        <div
+            v-if="anyWeeksDiffer"
+            class="text-caption q-mt-xs"
+        >
+            * Some weeks differ
+        </div>
 
         <ManagementDialog
             v-if="form"
@@ -112,6 +123,13 @@
             @submit="save"
             @hide="error = null"
         >
+            <StatusBanner
+                v-for="warning in warnings"
+                :key="warning"
+                type="warning"
+            >
+                {{ warning }}
+            </StatusBanner>
             <q-input
                 v-model="form.name"
                 label="Name *"
@@ -122,7 +140,7 @@
             />
             <q-input
                 v-model="form.abbreviation"
-                label="Abbreviation *"
+                label="VOLES abbreviation *"
                 maxlength="10"
                 dense
                 outlined
@@ -131,7 +149,7 @@
             <div class="row q-col-gutter-sm">
                 <q-input
                     v-model="form.subjectCode"
-                    label="Subject Code"
+                    label="Subject code"
                     maxlength="3"
                     dense
                     outlined
@@ -139,12 +157,20 @@
                 />
                 <q-input
                     v-model="form.courseNumber"
-                    label="Course Number"
+                    label="Course number"
                     maxlength="4"
+                    inputmode="numeric"
                     dense
                     outlined
                     class="col-6"
+                    :rules="[digitsOnly]"
                 />
+            </div>
+            <div
+                v-if="courseTitle"
+                class="text-caption"
+            >
+                {{ courseTitle }}
             </div>
             <q-select
                 v-model="form.serviceId"
@@ -178,33 +204,39 @@ import StatusBadge from "@/components/StatusBadge.vue"
 import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import EditNameButton from "../components/EditNameButton.vue"
+import ManagementTable from "../components/ManagementTable.vue"
 import ManagementDialog from "../components/ManagementDialog.vue"
 import YearErrorBanner from "../components/YearErrorBanner.vue"
+import { useViperOneLink } from "../composables/use-viper-one-link"
 import { useYearContext } from "../composables/use-year-context"
 import { gradeModeName } from "../constants/rotation-constants"
 import { ManagementService } from "../services/management-service"
 import { required } from "../utils/form-rules"
-import type { ManagedRotation, ManagedService, RotationGradeModes, RotationSettings } from "../types/management-types"
+import type {
+    ManagedRotation,
+    ManagedService,
+    RotationCourse,
+    RotationGradeModes,
+    RotationSettings,
+} from "../types/management-types"
 
+// ColdFusion's columns, in its order
 const columns: QTableColumn<ManagedRotation>[] = [
     { name: "name", label: "Rotation", field: "name", align: "left", sortable: true },
-    { name: "abbreviation", label: "Abbreviation", field: "abbreviation", align: "left", sortable: true },
-    { name: "serviceName", label: "Service", field: "serviceName", align: "left", sortable: true },
+    { name: "abbreviation", label: "VOLES", field: "abbreviation", align: "left", sortable: true },
     {
         name: "course",
         label: "Course",
-        field: (r) => [r.subjectCode, r.courseNumber].filter(Boolean).join(" "),
+        field: (r) => r.courseNumber ?? "",
         align: "left",
+        sortable: true,
+        headerClasses: "text-no-wrap",
     },
-    {
-        name: "assignable",
-        label: "Assignable",
-        field: "assignable",
-        format: (v: boolean) => (v ? "Yes" : ""),
-        align: "left",
-    },
-    { name: "gradeMode", label: "Grade Mode", field: "rotId", align: "left" },
-    { name: "prefs", label: "Weekly Preferences", field: "rotId" },
+    { name: "serviceName", label: "Service", field: "serviceName", align: "left", sortable: true },
+    { name: "assignable", label: "Assignable by Brain", field: "assignable", align: "left" },
+    // The slots draw these; the id keeps them on the phone cards
+    { name: "gradeMode", label: "Grade mode", field: "rotId", align: "left" },
+    { name: "actions", label: "Actions", field: "rotId", align: "left", classes: "text-no-wrap" },
 ]
 
 const route = useRoute()
@@ -224,6 +256,8 @@ const form = ref<RotationSettings | null>(null)
 const saving = ref(false)
 // Null until the selected year's modes load, so another year's modes or a failure never show as set
 const gradeModes = ref<Map<number, RotationGradeModes> | null>(null)
+// Null until Banner's courses load, so a failed load never warns
+const courses = ref<Map<string, string> | null>(null)
 
 const addButton = useTemplateRef<{ $el: HTMLElement }>("addButton")
 // The saved rotation, so the dialog title does not follow the name as it is typed
@@ -238,6 +272,58 @@ const serviceOptions = computed(() => {
         .map((s) => ({ label: s.active ? s.serviceName : `${s.serviceName} (inactive)`, value: s.serviceId }))
 })
 
+const courseKey = (subject: string | null, number: string | null) =>
+    `${subject?.trim().toUpperCase() ?? ""} ${number?.trim() ?? ""}`.trim()
+
+const courseTitle = computed(() => courses.value?.get(courseKey(form.value!.subjectCode, form.value!.courseNumber)))
+
+const digitsOnly = (v: string | null) => /^\s*\d*\s*$/.test(v ?? "") || "Digits only"
+
+// Unusual but allowed, so these warn and never block the save
+const warnings = computed(() => {
+    const edited = form.value
+    if (!edited) return []
+    const found: string[] = []
+    const others = rotations.value.filter((r) => r.active && r.rotId !== editingId.value)
+    const same = (a: string, b: string) => a.trim() !== "" && a.trim().toLowerCase() === b.trim().toLowerCase()
+    if (edited.active) {
+        const named = others.find((r) => same(edited.name, r.name))
+        if (named) found.push(`Another active rotation is already named ${named.name}.`)
+        const abbreviated = others.find((r) => same(edited.abbreviation, r.abbreviation))
+        if (abbreviated)
+            found.push(`${abbreviated.name} already uses the VOLES abbreviation ${abbreviated.abbreviation}.`)
+        const service = services.value.find((s) => s.serviceId === edited.serviceId)
+        if (service && !service.active) found.push(`The service ${service.serviceName} is inactive.`)
+    }
+    // No course number is normal (Vacation, Didactic Instruction)
+    const number = edited.courseNumber?.trim()
+    if (number && courses.value && !courseTitle.value) {
+        const course = courseKey(edited.subjectCode, number)
+        found.push(`Course ${course} is not in Banner. Check the subject code and number.`)
+    }
+    return found
+})
+
+const anyWeeksDiffer = computed(() =>
+    visibleRotations.value.some((r) => gradeModes.value?.get(r.rotId)?.hasOtherWeekModes),
+)
+
+const prefsLink = (rotId: number) => ({ name: "ManageWeeklyPrefs", query: { ...route.query, rotation: rotId } })
+
+// Pre-Schedule is not in VIPER 2 yet
+const viperOneLink = useViperOneLink(gradYear)
+const preScheduleLink = (rotId: number) => viperOneLink("manage", `page=preSchedule&rotID=${rotId}`)
+
+async function loadCourses() {
+    const response = await ManagementService.getRotationCourses()
+    // An empty list means Banner has nothing to compare against
+    if (response.success && response.result.length > 0) {
+        courses.value = new Map(
+            response.result.map((c: RotationCourse) => [courseKey(c.subjectCode, c.courseNumber), c.title]),
+        )
+    }
+}
+
 async function load() {
     loading.value = true
     const [rotationResponse, serviceResponse] = await Promise.all([
@@ -251,14 +337,14 @@ async function load() {
     error.value = errors.length ? errors.join(" ") : null
 }
 
-// As ColdFusion lists it: an unset rotation grades Letter Only, and blocks that differ are flagged
+// As ColdFusion lists it: an unset rotation grades Letter Only, and a * marks weeks that differ
 function gradeModeText(rotId: number) {
-    if (!gradeModes.value) return ""
-    const summary = gradeModes.value.get(rotId)
+    const summary = gradeModes.value?.get(rotId)
     const mode = summary?.gradeModes[0]
     if (!mode) return "Letter Only (default, not set)"
+    if (summary.gradeModes.length > 1) return "More than one mode. Set it again."
     const name = gradeModeName(mode)
-    return summary.hasOtherWeekModes ? `${name}, some blocks differ` : name
+    return summary.hasOtherWeekModes ? `${name} *` : name
 }
 
 async function loadGradeModes(year: number | null) {
@@ -314,10 +400,16 @@ async function save() {
 }
 
 onMounted(load)
+onMounted(loadCourses)
 watch(gradYear, loadGradeModes, { immediate: true })
 </script>
 
 <style scoped>
+/* gap, not q-gutter: its negative margins push the row out of line with the table */
+.controls {
+    gap: 1rem;
+}
+
 .year-select {
     width: 10rem;
 }

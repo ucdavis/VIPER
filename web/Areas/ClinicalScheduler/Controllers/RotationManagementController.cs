@@ -33,6 +33,11 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
         public async Task<IActionResult> GetRotations(CancellationToken cancellationToken = default) =>
             Ok(await _rotations.GetRotationsAsync(cancellationToken));
 
+        [HttpGet("courses")]
+        [ProducesResponseType(typeof(List<RotationCourseDto>), 200)]
+        public async Task<IActionResult> GetCourses(CancellationToken cancellationToken = default) =>
+            Ok(await _rotations.GetCoursesAsync(cancellationToken));
+
         [HttpGet("grade-modes/{gradYear:int}")]
         [ProducesResponseType(typeof(List<RotationGradeModesDto>), 200)]
         public async Task<IActionResult> GetGradeModes(int gradYear, CancellationToken cancellationToken = default) =>
@@ -50,8 +55,11 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
 
         [HttpGet("{rotId:int}/weekly-prefs/{gradYear:int}")]
         [ProducesResponseType(typeof(RotationWeeklyPrefsDto), 200)]
-        public Task<IActionResult> GetWeeklyPrefs(int rotId, int gradYear, CancellationToken cancellationToken = default) =>
-            OkOrNotFoundAsync(() => _rotations.GetWeeklyPrefsAsync(rotId, gradYear, cancellationToken));
+        public async Task<IActionResult> GetWeeklyPrefs(int rotId, int gradYear, CancellationToken cancellationToken = default)
+        {
+            var prefs = await _rotations.GetWeeklyPrefsAsync(rotId, gradYear, cancellationToken);
+            return prefs == null ? NotFound("That rotation does not exist. Choose one from the list.") : Ok(prefs);
+        }
 
         [HttpPut("{rotId:int}/weekly-prefs/{gradYear:int}")]
         [ProducesResponseType(typeof(RotationWeeklyPrefsDto), 200)]

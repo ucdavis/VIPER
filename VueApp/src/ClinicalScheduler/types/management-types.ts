@@ -114,6 +114,13 @@ interface ManagedRotation extends RotationSettings {
 
 type GradeMode = "letter" | "pnp" | "any"
 
+/** A Banner course a rotation can point to */
+interface RotationCourse {
+    subjectCode: string
+    courseNumber: string
+    title: string
+}
+
 /** A rotation's grade mode for one grad year: none set, one, or (needing a reset) several */
 interface RotationGradeModes {
     rotId: number
@@ -136,7 +143,16 @@ interface WeeklyPref {
     gradeModeLevel: string | null
 }
 
+/** The student limits of a rotation's service */
+interface ServiceLimits {
+    minStudents: number | null
+    maxStudents: number | null
+    hardMin: number | null
+    hardMax: number | null
+}
+
 interface RotationWeeklyPrefs {
+    serviceLimits?: ServiceLimits | null
     rotId: number
     gradYear: number
     gradeMode: GradeMode | null
@@ -154,8 +170,10 @@ export type {
     ManagedRotation,
     GradeMode,
     RotationGradeModes,
+    RotationCourse,
     WeeklyPref,
     RotationWeeklyPrefs,
+    ServiceLimits,
     WeeklyPrefUpdate,
 }
 
