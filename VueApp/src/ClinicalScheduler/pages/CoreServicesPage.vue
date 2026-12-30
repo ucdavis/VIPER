@@ -2,14 +2,12 @@
     <div class="q-pa-md">
         <h1>Core Services</h1>
 
-        <StatusBanner
-            v-if="pageError"
+        <MessageBanner
             type="error"
-        >
-            {{ pageError }}
-        </StatusBanner>
+            :messages="pageError"
+        />
 
-        <div class="row items-center q-gutter-md q-mb-md">
+        <div class="toolbar q-mb-md">
             <q-select
                 :model-value="emphasisId"
                 :options="emphases"
@@ -17,7 +15,7 @@
                 option-value="clinicalEmphasisId"
                 emit-value
                 map-options
-                label="Clinical Emphasis"
+                label="Clinical emphasis"
                 dense
                 options-dense
                 outlined
@@ -29,42 +27,37 @@
                 ref="addButton"
                 color="positive"
                 icon="add"
-                label="Add Core Service"
+                label="Add core service"
                 @click="startEdit(null)"
             />
         </div>
-        <p class="text-grey">Core services apply to every grad year.</p>
 
-        <q-table
+        <ManagementTable
             v-if="emphasisId"
             :rows="cores"
             :columns="columns"
+            title-column="coreName"
             row-key="coreId"
             :loading="loading"
             :no-data-label="
                 loadError ? 'The core services could not be loaded.' : 'This emphasis has no core services.'
             "
-            :pagination="{ rowsPerPage: 0 }"
-            hide-pagination
-            dense
-            flat
-            bordered
         >
-            <template #body-cell-coreName="props">
-                <q-td :props="props">
-                    <EditNameButton
-                        :name="props.row.coreName"
-                        @click="startEdit(props.row)"
-                    />
-                </q-td>
+            <template #cell-coreName="{ row }">
+                <EditNameButton
+                    :name="row.coreName"
+                    @click="startEdit(row)"
+                />
             </template>
-        </q-table>
-        <p
-            v-else
-            role="status"
-        >
-            Choose a clinical emphasis to see its core services.
-        </p>
+            <template #cell-services="{ row }">
+                <div
+                    v-for="service in row.services"
+                    :key="service.serviceId"
+                >
+                    {{ service.serviceName }}
+                </div>
+            </template>
+        </ManagementTable>
 
         <ManagementDialog
             v-if="form"
@@ -97,22 +90,15 @@
                     outlined
                     class="col-6 col-sm-3"
                     :rules="FIELD_RULES[field.key]"
-                    aria-describedby="core-weeks-hint"
                 />
             </div>
-            <p
-                id="core-weeks-hint"
-                class="text-grey"
-            >
-                Set both minimum and maximum weeks, or neither.
-            </p>
             <q-select
                 v-model="form.serviceIds"
                 :options="serviceOptions"
                 emit-value
                 map-options
                 multiple
-                label="Services that satisfy this core"
+                label="Services"
                 dense
                 options-dense
                 outlined
@@ -126,27 +112,22 @@
                         :remove-aria-label="`Remove ${scope.opt.label}`"
                         @remove="scope.removeAtIndex(scope.index)"
                     >
-                        {{ scope.opt.label }}
+                        <div class="ellipsis">{{ scope.opt.label }}</div>
                     </q-chip>
                 </template>
             </q-select>
+            <MessageBanner
+                type="warning"
+                :messages="warnings"
+            />
             <template #actions>
-                <q-btn
+                <DeleteButton
                     v-if="editingCore"
-                    flat
-                    color="negative"
-                    label="Delete"
-                    :disable="editingCore.inUse || saving"
-                    :aria-describedby="editingCore.inUse ? 'core-in-use' : undefined"
-                    @click="remove"
+                    :blocked="editingCore.inUse"
+                    reason="Students have chosen services for this core."
+                    :saving="saving"
+                    @delete="remove"
                 />
-                <span
-                    v-if="editingCore?.inUse"
-                    id="core-in-use"
-                    class="text-grey"
-                >
-                    Students have chosen services for this core.
-                </span>
                 <q-space />
             </template>
         </ManagementDialog>
@@ -157,20 +138,23 @@
 import { computed, onMounted, ref, useTemplateRef, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import type { QTableColumn, ValidationRule } from "quasar"
-import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
 import EditNameButton from "../components/EditNameButton.vue"
 import ManagementDialog from "../components/ManagementDialog.vue"
+import ManagementTable from "../components/ManagementTable.vue"
+import MessageBanner from "../components/MessageBanner.vue"
+import DeleteButton from "../components/DeleteButton.vue"
 import { ManagementService } from "../services/management-service"
-import { required } from "../utils/form-rules"
-import type { ClinicalEmphasis, CoreService, CoreServiceSave, ManagedService } from "../types/management-types"
+import { coreServiceWarnings } from "../utils/core-service-checks"
+import { required, whole } from "../utils/form-rules"
+import type { ClinicalEmphasis, CoreService, CoreServiceSave, ServiceSummary } from "../types/management-types"
 
 type NumberKey = "numWeeks" | "minWeeks" | "maxWeeks" | "coreOrder"
 const NUMBER_FIELDS: { key: NumberKey; label: string }[] = [
-    { key: "numWeeks", label: "Default Weeks *" },
-    { key: "minWeeks", label: "Min Weeks" },
-    { key: "maxWeeks", label: "Max Weeks" },
+    { key: "numWeeks", label: "Weeks *" },
+    { key: "minWeeks", label: "Min weeks" },
+    { key: "maxWeeks", label: "Max weeks" },
     { key: "coreOrder", label: "Order *" },
 ]
 
@@ -190,7 +174,7 @@ const weeks = (c: CoreService) =>
 
 const columns: QTableColumn<CoreService>[] = [
     { name: "coreOrder", label: "Order", field: "coreOrder", align: "left" },
-    { name: "coreName", label: "Core Service", field: "coreName", align: "left" },
+    { name: "coreName", label: "Core name", field: "coreName", align: "left" },
     { name: "weeks", label: "Weeks", field: weeks, align: "left" },
     {
         name: "services",
@@ -201,11 +185,12 @@ const columns: QTableColumn<CoreService>[] = [
 ]
 
 const route = useRoute()
+const pagePath = route.path
 const router = useRouter()
 const { confirmAction } = useConfirmDialog()
 
 const emphases = ref<ClinicalEmphasis[]>([])
-const services = ref<ManagedService[]>([])
+const services = ref<ServiceSummary[]>([])
 const cores = ref<CoreService[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
@@ -222,11 +207,16 @@ const addButton = useTemplateRef<{ $el: HTMLElement }>("addButton")
 const isBlank = (v: number | null | undefined) => typeof v !== "number"
 const bothOrNeither: ValidationRule = () =>
     isBlank(form.value?.minWeeks) === isBlank(form.value?.maxWeeks) || "Set both, or neither"
+const minNotAboveMax: ValidationRule = () => {
+    const { minWeeks, maxWeeks } = form.value ?? {}
+    return typeof minWeeks !== "number" || typeof maxWeeks !== "number" || minWeeks <= maxWeeks || "Min is above max"
+}
+// The server's limits
 const FIELD_RULES: Record<NumberKey, ValidationRule[]> = {
-    numWeeks: [required],
-    minWeeks: [bothOrNeither],
-    maxWeeks: [bothOrNeither],
-    coreOrder: [required],
+    numWeeks: [required, whole(52)],
+    minWeeks: [bothOrNeither, whole(52), minNotAboveMax],
+    maxWeeks: [bothOrNeither, whole(52)],
+    coreOrder: [required, whole(999)],
 }
 
 const emphasisId = computed(() => {
@@ -236,13 +226,18 @@ const emphasisId = computed(() => {
 const allErrors = computed(() => [optionsError.value, loadError.value, error.value].filter(Boolean).join(" ") || null)
 // While the dialog is open it shows the errors itself
 const pageError = computed(() => (editing.value ? null : allErrors.value))
-const dialogTitle = computed(() => editingCore.value?.coreName ?? "New Core Service")
+const dialogTitle = computed(() => editingCore.value?.coreName ?? "New core service")
 // Active services, plus any inactive ones linked to the core when the editor opened
 const serviceOptions = computed(() => {
     const linked = new Set(editingCore.value?.services.map((s) => s.serviceId))
     return services.value
         .filter((s) => s.active || linked.has(s.serviceId))
         .map((s) => ({ label: s.serviceName, value: s.serviceId }))
+})
+
+const warnings = computed(() => {
+    const others = cores.value.filter((c) => c.coreId !== editingCore.value?.coreId)
+    return form.value ? coreServiceWarnings(form.value, others, services.value) : []
 })
 
 function setEmphasis(value: number) {
@@ -277,6 +272,9 @@ async function loadOptions() {
     services.value = serviceResponse.success ? serviceResponse.result : []
     const errors = [...emphasisResponse.errors, ...serviceResponse.errors]
     optionsError.value = errors.length ? errors.join(" ") : null
+    // Show a list right away, unless the URL names one or the user has already left the page
+    const first = emphases.value[0]
+    if (first && !emphasisId.value && route.path === pagePath) setEmphasis(first.clinicalEmphasisId)
 }
 
 function startEdit(core: CoreService | null) {
@@ -288,7 +286,7 @@ function startEdit(core: CoreService | null) {
         numWeeks: settings.numWeeks,
         minWeeks: settings.minWeeks,
         maxWeeks: settings.maxWeeks,
-        coreOrder: settings.coreOrder ?? cores.value.length + 1,
+        coreOrder: settings.coreOrder ?? Math.max(0, ...cores.value.map((c) => c.coreOrder ?? 0)) + 1,
         serviceIds: settings.services.map((s) => s.serviceId),
     }
     error.value = null
@@ -346,6 +344,14 @@ onMounted(loadOptions)
 </script>
 
 <style scoped>
+/* A gap, not Quasar's gutters, whose negative margins misalign the row with the heading and table */
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+}
+
 .emphasis-select {
     min-width: 16rem;
 }

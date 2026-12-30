@@ -2,19 +2,15 @@
     <div class="q-pa-md">
         <h1>Weeks</h1>
 
-        <StatusBanner
-            v-if="error"
+        <MessageBanner
             type="error"
-        >
-            {{ error }}
-        </StatusBanner>
+            :messages="error"
+        />
         <YearErrorBanner :error="yearError" />
-        <StatusBanner
-            v-if="overlappingWeeks.length"
+        <MessageBanner
             type="warning"
-        >
-            Weeks {{ overlappingWeeks.join(", ") }} overlap. Fix their dates so each day falls in one week.
-        </StatusBanner>
+            :messages="listWarnings"
+        />
 
         <q-select
             :model-value="gradYear"
@@ -27,39 +23,20 @@
             @update:model-value="setGradYear"
         />
 
-        <q-table
+        <ManagementTable
             :rows="weeks"
             :columns="columns"
             row-key="weekId"
             :loading="loading"
-            :pagination="{ rowsPerPage: 0 }"
             :no-data-label="error || yearError ? 'The weeks could not be loaded.' : 'This grad year has no weeks.'"
-            hide-pagination
-            dense
-            flat
-            bordered
         >
-            <template #body-cell-shared="props">
-                <q-td :props="props">
-                    <span v-if="props.row.sharedWithGradYears.length">
-                        Also {{ props.row.sharedWithGradYears.join(", ") }}
-                    </span>
-                </q-td>
+            <template #cell-weekNum="{ row }">
+                <EditNameButton
+                    :name="`Week ${row.weekNum}`"
+                    @click="startEdit(row)"
+                />
             </template>
-            <template #body-cell-edit="props">
-                <q-td :props="props">
-                    <q-btn
-                        flat
-                        dense
-                        round
-                        icon="edit"
-                        color="primary"
-                        :aria-label="`Edit week ${props.row.weekNum}`"
-                        @click="startEdit(props.row)"
-                    />
-                </q-td>
-            </template>
-        </q-table>
+        </ManagementTable>
 
         <ManagementDialog
             v-if="form && editingWeek"
@@ -71,45 +48,49 @@
             is-edit
             @submit="save"
         >
-            <StatusBanner
-                v-if="editingWeek.sharedWithGradYears.length"
+            <MessageBanner
                 type="warning"
-            >
-                This week is shared with {{ editingWeek.sharedWithGradYears.join(", ") }}; changes apply there too.
-            </StatusBanner>
+                :messages="sharedWarning"
+            />
             <q-input
                 v-model="form.dateStart"
                 type="date"
-                label="Starts *"
+                label="Start *"
                 stack-label
                 dense
                 outlined
-                :rules="[(v: string) => !!v || 'Required']"
+                :rules="[required]"
             />
             <q-input
                 v-model="form.dateEnd"
                 type="date"
-                label="Ends *"
+                label="End *"
                 stack-label
                 dense
                 outlined
-                :rules="[(v: string) => !!v || 'Required', (v: string) => v >= form!.dateStart || 'Before the start']"
+                :rules="[required, (v: string) => v >= form!.dateStart || 'Before the start']"
             />
             <q-input
                 v-model.number="form.termCode"
                 type="number"
-                label="Term Code *"
+                label="Term code *"
                 dense
                 outlined
                 :rules="[(v: number) => /^\d{6}$/u.test(String(v)) || 'Six digits']"
             />
+            <!-- VIPER 1 builds its week blocks from the start weeks and fails if week 1 is not one -->
             <q-checkbox
                 v-model="form.startWeek"
-                label="Start week"
+                :label="startWeekLocked ? 'Start week (week 1 always is)' : 'Start week'"
+                :disable="startWeekLocked"
             />
             <q-checkbox
                 v-model="form.extendedRotation"
                 label="Extended rotation"
+            />
+            <MessageBanner
+                type="warning"
+                :messages="formWarnings"
             />
         </ManagementDialog>
     </div>
@@ -118,28 +99,32 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import type { QTableColumn } from "quasar"
-import StatusBanner from "@/components/StatusBanner.vue"
 import YearErrorBanner from "../components/YearErrorBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
+import { useDateFunctions } from "@/composables/DateFunctions"
+import EditNameButton from "../components/EditNameButton.vue"
 import ManagementDialog from "../components/ManagementDialog.vue"
+import ManagementTable from "../components/ManagementTable.vue"
+import MessageBanner from "../components/MessageBanner.vue"
 import { useYearContext } from "../composables/use-year-context"
 import { YearSettingsService } from "../services/year-settings-service"
+import { required } from "../utils/form-rules"
+import { weekFormWarnings, weekListWarnings } from "../utils/week-checks"
 import type { ManagedWeek, WeekUpdate } from "../types/management-types"
 
 // Length of "YYYY-MM-DD", the value a date input takes
 const DATE_LENGTH = 10
-const yesNo = (v: boolean) => (v ? "Yes" : "")
+const { formatDate } = useDateFunctions()
 
+// VIPER 1's columns, in its order
 const columns: QTableColumn<ManagedWeek>[] = [
     { name: "weekNum", label: "Week", field: "weekNum", align: "left" },
-    { name: "dateStart", label: "Starts", field: (w) => w.dateStart.slice(0, DATE_LENGTH), align: "left" },
-    { name: "dateEnd", label: "Ends", field: (w) => w.dateEnd.slice(0, DATE_LENGTH), align: "left" },
-    { name: "termCode", label: "Term", field: "termCode", align: "left" },
-    { name: "startWeek", label: "Start Week", field: "startWeek", format: yesNo, align: "left" },
-    { name: "extendedRotation", label: "Extended", field: "extendedRotation", format: yesNo, align: "left" },
-    { name: "forcedVacation", label: "Forced Vacation", field: "forcedVacation", format: yesNo, align: "left" },
-    { name: "shared", label: "Shared", field: "sharedWithGradYears", align: "left" },
-    { name: "edit", label: "Actions", field: "weekId" },
+    { name: "dateStart", label: "Start", field: "dateStart", format: formatDate, align: "left" },
+    { name: "dateEnd", label: "End", field: "dateEnd", format: formatDate, align: "left" },
+    { name: "extendedRotation", label: "Extended rotation", field: "extendedRotation", align: "left" },
+    { name: "termCode", label: "Term code", field: "termCode", align: "left" },
+    { name: "startWeek", label: "Start week", field: "startWeek", align: "left" },
+    { name: "forcedVacation", label: "Forced vacation", field: "forcedVacation", align: "left" },
 ]
 
 const { gradYear, availableGradYears, setGradYear, error: yearError } = useYearContext()
@@ -155,16 +140,18 @@ const form = ref<WeekUpdate | null>(null)
 const saving = ref(false)
 const editError = ref<string | null>(null)
 
-// Warned, not blocked: VIPER 1 never checked, and no PROD grad year has overlapping weeks
-const overlappingWeeks = computed(() => {
-    const found = new Set<number>()
-    let latest: ManagedWeek | undefined
-    for (const w of weeks.value.toSorted((a, b) => a.dateStart.localeCompare(b.dateStart))) {
-        if (latest && w.dateStart <= latest.dateEnd) found.add(latest.weekNum).add(w.weekNum)
-        if (!latest || w.dateEnd > latest.dateEnd) latest = w
-    }
-    return [...found].toSorted((a, b) => a - b)
+const listWarnings = computed(() => weekListWarnings(weeks.value))
+// The other weeks are only comparable while the page still shows the edited week's year
+const formWarnings = computed(() =>
+    form.value && editingWeek.value && editingYear.value === gradYear.value
+        ? weekFormWarnings(form.value, editingWeek.value, weeks.value)
+        : [],
+)
+const sharedWarning = computed(() => {
+    const years = editingWeek.value?.sharedWithGradYears ?? []
+    return years.length > 0 ? `This week is shared with ${years.join(", ")}; changes apply there too.` : null
 })
+const startWeekLocked = computed(() => editingWeek.value?.weekNum === 1 && editingWeek.value.startWeek)
 
 let latestLoadId = 0
 async function loadWeeks(year: number) {

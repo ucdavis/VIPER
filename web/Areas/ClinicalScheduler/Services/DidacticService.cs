@@ -14,11 +14,13 @@ namespace Viper.Areas.ClinicalScheduler.Services
         private const string AuditArea = "didactics";
 
         private readonly ClinicalSchedulerContext _context;
+        private readonly CoursesContext _coursesContext;
         private readonly IScheduleAuditService _auditService;
 
-        public DidacticService(ClinicalSchedulerContext context, IScheduleAuditService auditService)
+        public DidacticService(ClinicalSchedulerContext context, CoursesContext coursesContext, IScheduleAuditService auditService)
         {
             _context = context;
+            _coursesContext = coursesContext;
             _auditService = auditService;
         }
 
@@ -37,6 +39,22 @@ namespace Viper.Areas.ClinicalScheduler.Services
         public Task<List<DidacticDto>> GetDidacticsAsync(int gradYear, CancellationToken cancellationToken = default) =>
             ToDtos(_context.Didactics.Where(d => d.GradYear == gradYear).OrderBy(d => d.DidacticType).ThenBy(d => d.Name))
                 .ToListAsync(cancellationToken);
+
+        public async Task<List<DidacticCourseDto>> GetCoursesAsync(int gradYear, CancellationToken cancellationToken = default)
+        {
+            var terms = await _context.WeekGradYears.Where(wg => wg.GradYear == gradYear).ToTermCodesAsync(cancellationToken);
+            var courses = await _coursesContext.Baseinfos.AsNoTracking()
+                .Where(b => terms.Contains(b.BaseinfoTermCode) && b.BaseinfoSubjCode == "VET" && b.BaseinfoSeqNumb == "001")
+                .OrderBy(b => b.BaseinfoCrseNumb).ThenBy(b => b.BaseinfoTermCode)
+                .Select(b => new { b.BaseinfoTermCode, b.BaseinfoCrseNumb, b.BaseinfoTitle })
+                .ToListAsync(cancellationToken);
+            return courses.Select(c => new DidacticCourseDto
+            {
+                TermCode = int.Parse(c.BaseinfoTermCode),
+                CourseNum = c.BaseinfoCrseNumb.Trim(),
+                Title = c.BaseinfoTitle.Trim(),
+            }).ToList();
+        }
 
         public async Task<DidacticDto?> SaveDidacticAsync(int gradYear, int? id, SaveDidacticRequest request, string modifiedByMothraId, CancellationToken cancellationToken = default)
         {

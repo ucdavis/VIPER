@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Viper.Areas.ClinicalScheduler.Models.DTOs.Requests;
@@ -111,6 +112,30 @@ namespace Viper.test.ClinicalScheduler
             Assert.Equal("<p>Hi %student%</p>", saved!.Text);
             Assert.Equal("<p>Hi %student%</p>", (await _context.ExternalEmailTemplates.SingleAsync(t => t.TemplateId == 3, ct)).Text);
             Assert.Equal("<p>Hi %student%</p>", imported.Text);
+        }
+
+        [Fact]
+        public async Task HtmlTemplate_WithNoWords_IsNotSaved()
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var request = Template(isDefault: false, letter: false);
+            request.Html = true;
+            request.Text = "<p>&nbsp;<br></p>";
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _templates.SaveTemplateAsync(3, request, "mgr1", ct));
+        }
+
+        [Theory]
+        [InlineData("a@ucdavis.edu", true)]
+        [InlineData("someone@example.com", true)]
+        [InlineData("a@ucdavis", false)]
+        [InlineData("Ann <a@ucdavis.edu>", false)]
+        public void Template_FromEmail_MustBeAnAddress(string email, bool valid)
+        {
+            var request = Template(isDefault: false, letter: false);
+            request.FromEmail = email;
+
+            Assert.Equal(valid, Validator.TryValidateObject(request, new ValidationContext(request), null, validateAllProperties: true));
         }
 
         [Fact]

@@ -15,7 +15,8 @@ namespace Viper.Areas.ClinicalScheduler.Models.DTOs.Requests
         [StringLength(5)] public string? LAStreamCrn { get; set; }
         [Required] public DateTime? ExtRequestOpen { get; set; }
         [Required] public DateTime? ExtRequestDeadline { get; set; }
-        [Required] public DateTime? ExtRequestReopen { get; set; }
+        /// <summary>Null when externship requests do not reopen after the deadline</summary>
+        public DateTime? ExtRequestReopen { get; set; }
         [JsonRequired] public bool DefaultGradYear { get; set; }
         [JsonRequired] public bool DefaultSelectionYear { get; set; }
         [JsonRequired] public bool PublishSchedule { get; set; }

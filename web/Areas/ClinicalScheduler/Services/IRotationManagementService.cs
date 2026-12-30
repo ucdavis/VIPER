@@ -10,6 +10,8 @@ namespace Viper.Areas.ClinicalScheduler.Services
     public interface IRotationManagementService
     {
         Task<List<ManagedRotationDto>> GetRotationsAsync(CancellationToken cancellationToken = default);
+        /// <summary>Recent DVM and VET courses in Banner, to check a rotation's course against</summary>
+        Task<List<RotationCourseDto>> GetCoursesAsync(CancellationToken cancellationToken = default);
         /// <summary>Each rotation's grade mode summary for the year, for the rotations list</summary>
         Task<List<RotationGradeModesDto>> GetGradeModesAsync(int gradYear, CancellationToken cancellationToken = default);
         Task<ManagedRotationDto> CreateRotationAsync(SaveRotationRequest request, CancellationToken cancellationToken = default);

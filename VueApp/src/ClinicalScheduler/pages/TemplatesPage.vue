@@ -2,12 +2,10 @@
     <div class="q-pa-md">
         <h1>Email Templates</h1>
 
-        <StatusBanner
-            v-if="allErrors"
+        <MessageBanner
             type="error"
-        >
-            {{ allErrors }}
-        </StatusBanner>
+            :messages="allErrors"
+        />
         <StatusBanner
             v-for="conflict in roleConflicts"
             :key="conflict.use"
@@ -17,152 +15,122 @@
             the others.
         </StatusBanner>
 
-        <div class="row q-col-gutter-lg">
-            <div class="col-12 col-md-8 relative-position">
-                <!-- Blocks selection and edits while a request runs, so its reload cannot discard them.
+        <div class="template-editor relative-position">
+            <!-- Blocks selection and edits while a request runs, so its reload cannot discard them.
                      The overlay stops the mouse; inert stops the keyboard -->
-                <q-inner-loading :showing="saving" />
-                <q-select
-                    ref="templateSelect"
-                    :model-value="selectedId"
-                    :inert="saving"
-                    :options="templateOptions"
-                    emit-value
-                    map-options
-                    label="Template"
-                    dense
-                    options-dense
-                    outlined
-                    class="q-mb-md"
-                    @update:model-value="select"
-                />
+            <q-inner-loading :showing="saving" />
+            <q-select
+                ref="templateSelect"
+                :model-value="selectedId"
+                :inert="saving"
+                :options="templateOptions"
+                emit-value
+                map-options
+                label="Template"
+                dense
+                options-dense
+                outlined
+                class="q-mb-md"
+                @update:model-value="select"
+            />
 
-                <q-form
-                    v-if="form"
-                    :inert="saving"
-                    class="q-gutter-sm"
-                    @submit="save"
-                >
+            <q-form
+                v-if="form"
+                :inert="saving"
+                @submit="save"
+            >
+                <q-input
+                    v-model="form.label"
+                    label="Name *"
+                    maxlength="50"
+                    dense
+                    outlined
+                    :rules="[required]"
+                />
+                <div class="from-fields">
                     <q-input
-                        v-model="form.label"
-                        label="Label *"
-                        maxlength="50"
+                        v-model="form.fromName"
+                        label="From name *"
+                        maxlength="250"
                         dense
                         outlined
                         :rules="[required]"
                     />
-                    <div class="row q-col-gutter-sm">
-                        <q-input
-                            v-model="form.fromName"
-                            label="From Name *"
-                            maxlength="250"
-                            dense
-                            outlined
-                            class="col-12 col-sm-6"
-                            :rules="[required]"
-                        />
-                        <q-input
-                            v-model="form.fromEmail"
-                            type="email"
-                            label="From Email *"
-                            maxlength="250"
-                            dense
-                            outlined
-                            class="col-12 col-sm-6"
-                            :rules="[required]"
-                        />
-                    </div>
-                    <TemplateBodyField
-                        v-model="form.text"
-                        :html="form.html"
-                        :error="bodyError"
+                    <q-input
+                        v-model="form.fromEmail"
+                        type="email"
+                        label="From email *"
+                        maxlength="250"
+                        dense
+                        outlined
+                        :rules="[required, emailAddress]"
                     />
-                    <div class="column">
-                        <q-checkbox
-                            :model-value="form.html"
-                            label="Body is HTML"
-                            @update:model-value="setHtml"
-                        />
-                        <q-checkbox
-                            v-model="form.isDefault"
-                            label="Use for scheduled evaluation request emails (clears it on other templates)"
-                        />
-                        <q-checkbox
-                            v-model="form.externshipLetter"
-                            label="Use for scheduled externship welcome letters (clears it on other templates)"
-                        />
-                    </div>
-                    <p
+                </div>
+                <TemplateBodyField
+                    v-model="form.text"
+                    :html="form.html"
+                    :error="bodyError"
+                />
+                <div class="column">
+                    <q-checkbox
+                        :model-value="form.html"
+                        label="HTML"
+                        @update:model-value="setHtml"
+                    />
+                    <q-checkbox
+                        v-model="form.isDefault"
+                        :label="roleLabel('isDefault', 'Default for evaluation emails')"
+                    />
+                    <q-checkbox
+                        v-model="form.externshipLetter"
+                        :label="roleLabel('externshipLetter', 'Externship welcome letter')"
+                    />
+                </div>
+                <p
+                    v-if="selected"
+                    class="text-grey"
+                >
+                    Last changed {{ formatDate(selected.modified) }}
+                </p>
+                <MessageBanner
+                    type="warning"
+                    :messages="warnings"
+                    class="q-mb-md"
+                />
+                <div class="row q-gutter-sm">
+                    <q-btn
+                        type="submit"
+                        color="primary"
+                        label="Save"
+                        :loading="saving"
+                    >
+                        <template #loading>
+                            <q-spinner
+                                size="1em"
+                                class="q-mr-sm"
+                            />
+                            Save
+                        </template>
+                    </q-btn>
+                    <DeleteButton
                         v-if="selected"
-                        class="text-grey"
-                    >
-                        Last changed {{ selected.modified.slice(0, 10) }} by {{ selected.modifiedBy }}
-                    </p>
-                    <div class="row q-gutter-sm">
-                        <q-btn
-                            type="submit"
-                            color="primary"
-                            label="Save"
-                            :loading="saving"
-                        >
-                            <template #loading>
-                                <q-spinner
-                                    size="1em"
-                                    class="q-mr-sm"
-                                />
-                                Save
-                            </template>
-                        </q-btn>
-                        <q-btn
-                            v-if="selected"
-                            flat
-                            color="negative"
-                            label="Delete"
-                            :disable="inUse"
-                            :aria-describedby="inUse ? 'template-in-use' : undefined"
-                            @click="remove"
-                        />
-                        <span
-                            v-if="inUse"
-                            id="template-in-use"
-                            class="text-grey self-center"
-                        >
-                            Templates used for scheduled emails cannot be deleted.
-                        </span>
-                    </div>
-                </q-form>
+                        :blocked="inUse"
+                        reason="In use by scheduled emails."
+                        :saving="saving"
+                        @delete="remove"
+                    />
+                </div>
+            </q-form>
 
-                <template v-if="form && !form.html && form.text">
-                    <h2>Preview</h2>
-                    <q-card
-                        flat
-                        bordered
-                    >
-                        <q-card-section class="template-preview">{{ form.text }}</q-card-section>
-                    </q-card>
-                </template>
-            </div>
-
-            <div class="col-12 col-md-4">
+            <template v-if="form && !form.html && form.text">
+                <h2 class="q-mt-lg">Preview</h2>
                 <q-card
                     flat
                     bordered
                 >
-                    <q-card-section>
-                        <h2>Merge fields</h2>
-                        <p>These are replaced when the email is sent:</p>
-                        <dl>
-                            <template
-                                v-for="field in MERGE_FIELDS"
-                                :key="field.token"
-                            >
-                                <dt><code>{{ field.token }}</code></dt>
-                                <dd>{{ field.meaning }}</dd>
-                            </template>
-                        </dl>
-                    </q-card-section>
+                    <q-card-section class="template-preview">{{ form.text }}</q-card-section>
                 </q-card>
-            </div>
+            </template>
         </div>
     </div>
 </template>
@@ -171,28 +139,20 @@
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import StatusBanner from "@/components/StatusBanner.vue"
+import DeleteButton from "../components/DeleteButton.vue"
+import MessageBanner from "../components/MessageBanner.vue"
 import TemplateBodyField from "../components/TemplateBodyField.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
 import { useUnsavedChanges } from "@/composables/use-unsaved-changes"
 import { useConfirmDiscard } from "../composables/use-confirm-discard"
 import { useKeepFocus } from "../composables/use-keep-focus"
+import { useDateFunctions } from "@/composables/DateFunctions"
 import { ManagementService } from "../services/management-service"
 import { required } from "../utils/form-rules"
-import { htmlText, plainTextToHtml } from "../utils/template-body"
+import { htmlText, plainTextToHtml, templateWarnings } from "../utils/template-body"
 import type { EmailTemplate, EmailTemplateSettings } from "../types/management-types"
 
-// The tokens ColdFusion's external.cfc getEmailArguments replaces
-const MERGE_FIELDS = [
-    { token: "%student%", meaning: "Student name" },
-    { token: "%name%", meaning: "Evaluator name" },
-    { token: "%rotation%", meaning: "Rotation" },
-    { token: "%daterange%", meaning: "Rotation dates" },
-    { token: "%date%", meaning: "Today's date" },
-    { token: "%url%", meaning: "Link to the evaluation form" },
-    { token: "%practiceName%", meaning: "Practice name" },
-    { token: "%practiceEditUrl%", meaning: "Link for the practice to update its details" },
-]
 const NEW_TEMPLATE = 0
 const EMPTY: EmailTemplateSettings = {
     label: "",
@@ -207,6 +167,7 @@ const EMPTY: EmailTemplateSettings = {
 const route = useRoute()
 const router = useRouter()
 const { confirmAction } = useConfirmDialog()
+const { formatDate } = useDateFunctions()
 
 const templates = ref<EmailTemplate[]>([])
 const form = ref<EmailTemplateSettings | null>(null)
@@ -246,6 +207,20 @@ const inUse = computed(() => !!selected.value && (selected.value.isDefault || se
 const bodyError = computed(() =>
     checkedBody.value && form.value?.html && !htmlText(form.value.text).trim() ? "Enter a body." : null,
 )
+
+const emailAddress = (value: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/u.test(value) || "Enter an email address."
+
+const warnings = computed(() => {
+    if (!form.value) return []
+    const others = templates.value.filter((t) => t.templateId !== selectedId.value).map((t) => t.label)
+    return templateWarnings(form.value, others)
+})
+
+// Names the template that would lose the role
+function roleLabel(role: "isDefault" | "externshipLetter", label: string) {
+    const holder = templates.value.find((t) => t[role] && t.templateId !== selectedId.value)
+    return holder ? `${label} (currently ${holder.label})` : label
+}
 
 const templateOptions = computed(() => [
     { label: "Create new template", value: NEW_TEMPLATE },
@@ -357,6 +332,7 @@ async function save() {
     checkedBody.value = true
     if (bodyError.value) return
     saving.value = true
+    error.value = null
     const since = selection
     const response = await ManagementService.saveTemplate(selected.value?.templateId ?? null, form.value)
     if (!response.success) {
@@ -368,7 +344,6 @@ async function save() {
     // A list request started before the save would drop the saved template
     latestLoadId++
     keepSaved(saved)
-    error.value = null
     if (since === selection) setInitialState()
     else syncOpenForm(saved)
     showStatusNotification(`Saved ${saved.label}.`)
@@ -389,6 +364,7 @@ async function remove() {
     })
     if (!confirmed) return
     saving.value = true
+    error.value = null
     const response = await ManagementService.deleteTemplate(template.templateId)
     if (!response.success) {
         saving.value = false
@@ -396,7 +372,6 @@ async function remove() {
         return
     }
     templates.value = templates.value.filter((t) => t.templateId !== template.templateId)
-    error.value = null
     showStatusNotification(`Deleted ${template.label}.`)
     // Back and Forward can reopen the deleted template during the request, and its form would save as a new one
     if (since === selection || selectedId.value === template.templateId) await select(NEW_TEMPLATE)
@@ -411,7 +386,18 @@ onMounted(() => load())
 </script>
 
 <style scoped>
+.template-editor {
+    max-width: 60rem;
+}
+
+.from-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    column-gap: 0.5rem;
+}
+
 .template-preview {
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 </style>

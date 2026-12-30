@@ -10,7 +10,9 @@
         >
             Management
         </h2>
+        <!-- QList is a list by default, which may not hold links directly -->
         <q-list
+            role="none"
             bordered
             separator
         >

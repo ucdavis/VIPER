@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Viper.Areas.ClinicalScheduler.Models.DTOs.Requests;
 using Viper.Areas.ClinicalScheduler.Models.DTOs.Responses;
 using Viper.Areas.ClinicalScheduler.Services;
+using Viper.Classes.SQLContext;
 using Web.Authorization;
 
 namespace Viper.Areas.ClinicalScheduler.Controllers
@@ -28,10 +30,20 @@ namespace Viper.Areas.ClinicalScheduler.Controllers
             _userHelper = userHelper;
         }
 
+        /// <summary>All services, or only the active or inactive ones, without their descriptions and equipment</summary>
         [HttpGet]
-        [ProducesResponseType(typeof(List<ManagedServiceDto>), 200)]
-        public async Task<IActionResult> GetServices(CancellationToken cancellationToken = default) =>
-            Ok(await _services.GetServicesAsync(cancellationToken));
+        [ProducesResponseType(typeof(List<ManagedServiceSummaryDto>), 200)]
+        public async Task<IActionResult> GetServices([FromQuery] bool? active = null, CancellationToken cancellationToken = default) =>
+            Ok(await _services.GetServicesAsync(active, cancellationToken));
+
+        /// <summary>RAPS permission names, so the page can warn about one that does not exist</summary>
+        [HttpGet("edit-permissions")]
+        [ProducesResponseType(typeof(List<string>), 200)]
+        public async Task<IActionResult> GetEditPermissions([FromServices] RAPSContext raps, CancellationToken cancellationToken = default) =>
+            Ok(await raps.TblPermissions.AsNoTracking()
+                .Where(p => p.Permission.StartsWith("SVMSecure"))
+                .Select(p => p.Permission)
+                .ToListAsync(cancellationToken));
 
         [HttpGet("{serviceId:int}")]
         [ProducesResponseType(typeof(ManagedServiceDto), 200)]

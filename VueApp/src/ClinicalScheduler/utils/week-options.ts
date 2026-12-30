@@ -1,10 +1,10 @@
+import { useDateFunctions } from "@/composables/DateFunctions"
 import type { ManagedWeek } from "../types/management-types"
 
-// Length of "YYYY-MM-DD"
-const DATE_LENGTH = 10
+const { formatDate } = useDateFunctions()
 
-/** Options for a week select, such as "Week 3 (2026-05-11)" */
+/** Options for a week select, such as "Week 3 (5/11/2026)" */
 const toWeekOptions = (weeks: ManagedWeek[]) =>
-    weeks.map((w) => ({ label: `Week ${w.weekNum} (${w.dateStart.slice(0, DATE_LENGTH)})`, value: w.weekId }))
+    weeks.map((w) => ({ label: `Week ${w.weekNum} (${formatDate(w.dateStart)})`, value: w.weekId }))
 
 export { toWeekOptions }

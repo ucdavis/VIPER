@@ -48,6 +48,9 @@ describe("leaving a scheduler form", () => {
             availableGradYears: [2027],
         })
         vi.mocked(YearSettingsService.getWeeks).mockResolvedValue(ok([]))
+        vi.mocked(YearSettingsService.getExpected).mockResolvedValue(
+            ok({ saStreamCrn: null, laStreamCrn: null, numWeeks: null }),
+        )
         vi.mocked(YearSettingsService.getYears).mockResolvedValue(
             ok([
                 {
@@ -67,6 +70,7 @@ describe("leaving a scheduler form", () => {
             ]),
         )
         vi.mocked(DidacticService.getDidactics).mockResolvedValue(ok([]))
+        vi.mocked(DidacticService.getCourses).mockResolvedValue(ok([]))
         vi.mocked(DidacticService.getPrimaryEmphases).mockResolvedValue(ok([]))
         vi.mocked(ManagementService.getEmphases).mockResolvedValue(ok([]))
         vi.mocked(ManagementService.getTemplates).mockResolvedValue(ok([]))
@@ -97,8 +101,8 @@ describe("leaving a scheduler form", () => {
     })
 
     const PAGES: [string, Component, string, string][] = [
-        ["year settings", YearSettingsPage, "/form?year=2027", "input[aria-label='Fall VET433A CRN']"],
-        ["email templates", TemplatesPage, "/form", "input[aria-label='Label *']"],
+        ["year settings", YearSettingsPage, "/form?year=2027", "input[aria-label='Opens *']"],
+        ["email templates", TemplatesPage, "/form", "input[aria-label='Name *']"],
         [
             "weekly preferences",
             WeeklyPrefsPage,

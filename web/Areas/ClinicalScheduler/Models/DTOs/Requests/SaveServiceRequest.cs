@@ -12,7 +12,7 @@ namespace Viper.Areas.ClinicalScheduler.Models.DTOs.Requests
         [Required, StringLength(50)] public string ShortName { get; set; } = string.Empty;
         [Range(0, 99)] public int? MinWeeks { get; set; }
         [Range(0, 99)] public int? MaxWeeks { get; set; }
-        [Range(0, 9)] public int? MinConsecutiveWeeks { get; set; }
+        [Required, Range(0, 9)] public int? MinConsecutiveWeeks { get; set; }
         [Range(0, 99)] public int? MinStudents { get; set; }
         [Range(0, 99)] public int? MaxStudents { get; set; }
         [Range(0, 99)] public int? HardMin { get; set; }

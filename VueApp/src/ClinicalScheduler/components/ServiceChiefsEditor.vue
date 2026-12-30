@@ -1,7 +1,7 @@
 <template>
     <div>
-        <h2 class="q-mt-md">Service Chiefs</h2>
-        <p class="text-caption">Adding or removing a chief saves it right away.</p>
+        <h2 class="q-mt-md">Chiefs</h2>
+        <p class="text-caption">Adding or removing a chief saves right away.</p>
         <q-list
             dense
             bordered
@@ -33,7 +33,7 @@
                 ref="emailInput"
                 v-model="email"
                 type="email"
-                label="Add chief by UC Davis email"
+                label="Add chief (UC Davis email)"
                 dense
                 outlined
                 class="col"

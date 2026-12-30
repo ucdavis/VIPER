@@ -18,6 +18,14 @@ namespace Viper.Areas.ClinicalScheduler.Models.DTOs.Responses
         public int StudentCount { get; set; }
     }
 
+    /// <summary>A VET course offered in one of the terms of a grad year's weeks</summary>
+    public class DidacticCourseDto
+    {
+        public int TermCode { get; set; }
+        public string CourseNum { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+    }
+
     public class PrimaryEmphasisDto
     {
         public string Abbreviation { get; set; } = string.Empty;

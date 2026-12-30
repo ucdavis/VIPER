@@ -1,9 +1,9 @@
 namespace Viper.Areas.ClinicalScheduler.Models.DTOs.Responses
 {
     /// <summary>
-    /// A service with every setting the manage services page edits, and its chiefs
+    /// A service as the management lists use it: every setting except the two long texts, and its chiefs
     /// </summary>
-    public class ManagedServiceDto
+    public class ManagedServiceSummaryDto
     {
         public int ServiceId { get; set; }
         public string ServiceName { get; set; } = string.Empty;
@@ -19,8 +19,6 @@ namespace Viper.Areas.ClinicalScheduler.Models.DTOs.Responses
         public string? VmacsService { get; set; }
         public int? CanvasCourseId { get; set; }
         public string? ScheduleEditPermission { get; set; }
-        public string? Description { get; set; }
-        public string? Equipment { get; set; }
         public bool Intensive { get; set; }
         public bool Approval { get; set; }
         public bool Externship { get; set; }
@@ -35,7 +33,17 @@ namespace Viper.Areas.ClinicalScheduler.Models.DTOs.Responses
         public bool LAService { get; set; }
         public DateTime? LastModified { get; set; }
         public string? ModifiedBy { get; set; }
+        public string? ModifiedByName { get; set; }
         public List<ServiceChiefDto> Chiefs { get; set; } = [];
+    }
+
+    /// <summary>
+    /// A service with every setting the manage services page edits
+    /// </summary>
+    public class ManagedServiceDto : ManagedServiceSummaryDto
+    {
+        public string? Description { get; set; }
+        public string? Equipment { get; set; }
     }
 
     public class ServiceChiefDto

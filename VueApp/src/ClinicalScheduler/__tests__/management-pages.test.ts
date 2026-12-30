@@ -59,9 +59,11 @@ describe("services, rotations and weekly preferences pages", () => {
         vi.mocked(ManagementService.getServices).mockResolvedValue(
             ok([service(1, "Surgery", true), service(2, "Retired", false)]),
         )
+        vi.mocked(ManagementService.getEditPermissions).mockResolvedValue(ok([]))
         vi.mocked(ManagementService.getRotations).mockResolvedValue(ok([rotation]))
         vi.mocked(ManagementService.getWeeklyPrefs).mockResolvedValue(ok(prefs))
         vi.mocked(ManagementService.getGradeModes).mockResolvedValue(ok([]))
+        vi.mocked(ManagementService.getRotationCourses).mockResolvedValue(ok([]))
     })
 
     it("hides inactive services until asked", async () => {
@@ -80,6 +82,7 @@ describe("services, rotations and weekly preferences pages", () => {
                 finishWeeks = resolve
             }) as never,
         )
+        vi.mocked(ManagementService.getService).mockResolvedValue(ok(service(1, "Surgery", true)))
         const { router } = setupTest()
         const wrapper = createTestWrapper({ component: ServicesPage, router })
         await vi.waitFor(() => expect(wrapper.text()).toContain("Surgery"))
@@ -128,8 +131,8 @@ describe("services, rotations and weekly preferences pages", () => {
 
     it.each([
         [[], false, "Letter Only (default, not set)"],
-        [["pnp"], true, "Pass/No Pass Only, some blocks differ"],
-        [["letter", "any"], false, "More than one rotation grade mode"],
+        [["pnp"], true, "Pass/No Pass Only *"],
+        [["letter", "any"], false, "More than one mode. Set it again."],
     ] as const)("shows grade modes %j for the grad year as ColdFusion did", async (modes, differ, text) => {
         vi.mocked(ManagementService.getGradeModes).mockResolvedValue(
             ok([{ rotId: 10, gradeModes: [...modes], hasOtherWeekModes: differ }]),
@@ -149,10 +152,10 @@ describe("services, rotations and weekly preferences pages", () => {
 
         const wrapper = createTestWrapper({ component: WeeklyPrefsPage, router })
         await vi.waitFor(() => expect(ManagementService.getWeeklyPrefs).toHaveBeenCalledWith(10, 2027))
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Save Weekly Preferences"))
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Set grade mode"))
         await wrapper.find("input[aria-label='Week 1 maximum students']").setValue(6)
         await wrapper.findComponent("[aria-label='Week 1 closed']").trigger("click")
-        const saveButton = wrapper.findAll("button").find((b) => b.text().includes("Save Weekly Preferences"))
+        const saveButton = wrapper.findAll("button").find((b) => b.text().includes("Save"))
         await saveButton!.trigger("click")
 
         expect(ManagementService.updateWeeklyPrefs).toHaveBeenCalledWith(10, 2027, [
@@ -164,13 +167,13 @@ describe("services, rotations and weekly preferences pages", () => {
         const { router } = setupTest()
         await router.replace({ query: { rotation: "10", year: "2027" } })
         const wrapper = createTestWrapper({ component: WeeklyPrefsPage, router })
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Save Weekly Preferences"))
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Set grade mode"))
 
         const input = wrapper.find("input[aria-label='Week 1 maximum students']")
         await input.setValue(0)
         const minimum = wrapper.find("input[aria-label='Week 1 minimum students']")
         const focus = vi.spyOn(minimum.element as HTMLInputElement, "focus")
-        const saveButton = wrapper.findAll("button").find((b) => b.text().includes("Save Weekly Preferences"))
+        const saveButton = wrapper.findAll("button").find((b) => b.text().includes("Save"))
         await saveButton!.trigger("click")
         await flushPromises()
 
@@ -179,6 +182,29 @@ describe("services, rotations and weekly preferences pages", () => {
         // The message is far above on a long table, so the first invalid week takes focus
         expect(focus).toHaveBeenCalledOnce()
         expect(ManagementService.updateWeeklyPrefs).not.toHaveBeenCalled()
+    })
+
+    it("warns about weeks outside the service's limits and lets them be saved", async () => {
+        vi.mocked(ManagementService.getWeeklyPrefs).mockResolvedValue(
+            ok({ ...prefs, serviceLimits: { minStudents: 2, maxStudents: 3, hardMin: 1, hardMax: 5 } }),
+        )
+        vi.mocked(ManagementService.updateWeeklyPrefs).mockResolvedValue(ok(prefs))
+        const { router } = setupTest()
+        await router.replace({ query: { rotation: "10", year: "2027" } })
+        const wrapper = createTestWrapper({ component: WeeklyPrefsPage, router })
+
+        await vi.waitFor(() =>
+            expect(wrapper.text()).toContain("Week 1: minimum is below the service's usual minimum of 2."),
+        )
+        expect(wrapper.text()).toContain("Week 1: maximum is above the service's usual maximum of 3.")
+        await wrapper.find("input[aria-label='Week 1 maximum students']").setValue(6)
+        expect(wrapper.text()).toContain("maximum is above the service's hard maximum of 5.")
+        await wrapper
+            .findAll("button")
+            .find((b) => b.text().includes("Save"))!
+            .trigger("click")
+
+        expect(ManagementService.updateWeeklyPrefs).toHaveBeenCalledOnce()
     })
 
     it("asks for a rotation before showing weekly preferences", async () => {
@@ -224,7 +250,7 @@ describe("services, rotations and weekly preferences pages", () => {
 
         finish(ok(prefs))
 
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Save Weekly Preferences"))
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Set grade mode"))
         expect(wrapper.text()).toContain("No rotations")
     })
 
@@ -241,7 +267,7 @@ describe("services, rotations and weekly preferences pages", () => {
             const { router } = setupTest()
             await router.replace({ query: { rotation: "10", year: "2027" } })
             const wrapper = createTestWrapper({ component: WeeklyPrefsPage, router })
-            await vi.waitFor(() => expect(wrapper.text()).toContain("Save Weekly Preferences"))
+            await vi.waitFor(() => expect(wrapper.text()).toContain("Set grade mode"))
             if (gradeMode) {
                 const select = wrapper
                     .findAllComponents({ name: "QSelect" })
@@ -249,7 +275,7 @@ describe("services, rotations and weekly preferences pages", () => {
                 select.vm.$emit("update:modelValue", "pnp")
                 await flushPromises()
             }
-            const label = gradeMode ? "Set Grade Mode" : "Save Weekly Preferences"
+            const label = gradeMode ? "Set grade mode" : "Save"
             const saveButton = wrapper.findAll("button").find((b) => b.text().includes(label))
             await saveButton!.trigger("click")
             await router.replace({ query: { rotation: "11", year: "2027" } })

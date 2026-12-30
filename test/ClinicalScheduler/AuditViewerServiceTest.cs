@@ -60,6 +60,32 @@ namespace Viper.test.ClinicalScheduler
         }
 
         [Fact]
+        public async Task RequestAudit_ShowsNamesForDidacticAndEmphasisIds()
+        {
+            var ct = TestContext.Current.CancellationToken;
+            _context.Didactics.Add(new Didactic { DidacticId = 103, Name = "Block A" });
+            _context.Didactics.Add(new Didactic { DidacticId = 109, Name = "Selective B" });
+            _context.PrimaryEmphases.Add(new PrimaryEmphasis { PrimaryEmphasisId = 1, Abbreviation = "SA" });
+            _context.ClinicalEmphases.Add(new ClinicalEmphasis { ClinicalEmphasisId = 1, Name = "Equine" });
+            AddRequest(1, "stu1", "Didactic", "Set didactic B: 103,105 SE: 109", Day1);
+            AddRequest(2, "stu1", "Didactic", "Set Primary Emphasis: 1 and Holiday: Christmas", Day1.AddMinutes(1));
+            AddRequest(3, "stu1", "ClinicalEmphasis", "Set Clinical Emphasis: 1", Day1.AddMinutes(2));
+            AddRequest(4, "stu1", "Vacation", "Set Clinical Emphasis: 1", Day1.AddMinutes(3));
+            await _context.SaveChangesAsync(ct);
+
+            var rows = await _viewer.GetRequestAuditAsync(new RequestAuditFilter(null, null, null, null, null, null), ct);
+
+            Assert.Equal(
+                [
+                    "Set Clinical Emphasis: 1",
+                    "Set Clinical Emphasis: Equine",
+                    "Set Primary Emphasis: SA and Holiday: Christmas",
+                    "Set didactic B: Block A, 105 SE: Selective B",
+                ],
+                rows.Select(r => r.Detail));
+        }
+
+        [Fact]
         public async Task RequestAudit_SearchAndInclusiveEndDate_AreApplied()
         {
             var ct = TestContext.Current.CancellationToken;

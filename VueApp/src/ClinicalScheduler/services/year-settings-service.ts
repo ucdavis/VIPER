@@ -1,6 +1,7 @@
 import { useFetch } from "../../composables/ViperFetch"
 import type { ApiResult } from "../types/api"
 import type {
+    ExpectedYearSettings,
     ManagedWeek,
     RolloverResult,
     WeekUpdate,
@@ -17,6 +18,10 @@ const BASE_URL = `${import.meta.env.VITE_API_URL}clinicalscheduler/years`
 class YearSettingsService {
     static getYears(): Promise<ApiResult<YearSettings[]>> {
         return useFetch().get(BASE_URL)
+    }
+
+    static getExpected(gradYear: number): Promise<ApiResult<ExpectedYearSettings>> {
+        return useFetch().get(`${BASE_URL}/${gradYear}/expected`)
     }
 
     static async updateYear(gradYear: number, settings: YearSettingsUpdate): Promise<ApiResult<YearSettings>> {

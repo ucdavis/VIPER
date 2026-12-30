@@ -11,6 +11,9 @@ namespace Viper.Areas.ClinicalScheduler.Services
     {
         Task<List<YearSettingsDto>> GetYearsAsync(CancellationToken cancellationToken = default);
 
+        /// <summary>What the CRNs and week count of a year should be, to check the saved values against.</summary>
+        Task<ExpectedYearSettingsDto> GetExpectedAsync(int gradYear, CancellationToken cancellationToken = default);
+
         /// <summary>Update an existing year. Returns null when the year does not exist.</summary>
         Task<YearSettingsDto?> UpdateYearAsync(int gradYear, UpdateYearSettingsRequest request, CancellationToken cancellationToken = default);
 

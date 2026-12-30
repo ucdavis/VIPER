@@ -5,6 +5,7 @@ using Viper.Areas.ClinicalScheduler.Models.DTOs.Requests;
 using Viper.Areas.ClinicalScheduler.Services;
 using Viper.Classes.SQLContext;
 using Viper.Models.ClinicalScheduler;
+using Baseinfo = Viper.Models.Courses.Baseinfo;
 
 namespace Viper.test.ClinicalScheduler
 {
@@ -19,11 +20,14 @@ namespace Viper.test.ClinicalScheduler
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .Options);
+        private readonly CoursesContext _courses = new(new DbContextOptionsBuilder<CoursesContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options);
         private readonly DidacticService _service;
 
         public DidacticServiceTest()
         {
-            _service = new DidacticService(_context, new ScheduleAuditService(_context, NullLogger<ScheduleAuditService>.Instance));
+            _service = new DidacticService(_context, _courses, new ScheduleAuditService(_context, NullLogger<ScheduleAuditService>.Instance));
             _context.WeekGradYears.AddRange(
                 new WeekGradYear { WeekId = 1, GradYear = Year, WeekNum = 1 },
                 new WeekGradYear { WeekId = 2, GradYear = Year, WeekNum = 2 },
@@ -37,7 +41,11 @@ namespace Viper.test.ClinicalScheduler
             _context.SaveChanges();
         }
 
-        public void Dispose() => _context.Dispose();
+        public void Dispose()
+        {
+            _context.Dispose();
+            _courses.Dispose();
+        }
 
         private static SaveDidacticRequest Request(Action<SaveDidacticRequest>? change = null)
         {
@@ -45,6 +53,44 @@ namespace Viper.test.ClinicalScheduler
             change?.Invoke(request);
             return request;
         }
+
+        [Fact]
+        public async Task Courses_AreTheVetCoursesInTheTermsOfTheYearsWeeks()
+        {
+            var ct = TestContext.Current.CancellationToken;
+            _context.Weeks.AddRange(
+                new Week { WeekId = 1, TermCode = 202602 },
+                new Week { WeekId = 2, TermCode = 202604 },
+                new Week { WeekId = 9, TermCode = 202502 });
+            await _context.SaveChangesAsync(ct);
+            _courses.Baseinfos.AddRange(
+                Section("202604", "VET", "438", "001"),
+                Section("202602", "VET", "437", "001"),
+                Section("202602", "VET", "437", "011"),
+                Section("202502", "VET", "435A", "001"),
+                Section("202602", "VMB", "100", "001"));
+            await _courses.SaveChangesAsync(ct);
+
+            var courses = await _service.GetCoursesAsync(Year, ct);
+
+            Assert.Equal([(202602, "437", "Title"), (202604, "438", "Title")], courses.Select(c => (c.TermCode, c.CourseNum, c.Title)));
+        }
+
+        private static Baseinfo Section(string term, string subject, string course, string seq) => new()
+        {
+            BaseinfoPkey = term + subject + course + seq,
+            BaseinfoTermCode = term,
+            BaseinfoCrn = "00000",
+            BaseinfoSubjCode = subject,
+            BaseinfoCrseNumb = course,
+            BaseinfoSeqNumb = seq,
+            BaseinfoTitle = "Title",
+            BaseinfoUnitType = "F",
+            BaseinfoCollCode = "VM",
+            BaseinfoDeptCode = "VM",
+            BaseinfoXlistFlag = "",
+            BaseinfoXlistGroup = "",
+        };
 
         [Fact]
         public async Task AddedDidactic_IsActive_Listed_AndAudited()

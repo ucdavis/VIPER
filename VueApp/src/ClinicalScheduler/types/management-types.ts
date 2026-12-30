@@ -19,6 +19,13 @@ interface YearSettings {
 
 type YearSettingsUpdate = Omit<YearSettings, "gradYear">
 
+/** Null when there is nothing to compare with */
+interface ExpectedYearSettings {
+    saStreamCrn: string | null
+    laStreamCrn: string | null
+    numWeeks: number | null
+}
+
 interface RolloverResult {
     gradYear: number
     weeksCreated: number
@@ -41,7 +48,7 @@ interface ManagedWeek {
 
 type WeekUpdate = Pick<ManagedWeek, "dateStart" | "dateEnd" | "termCode" | "extendedRotation" | "startWeek">
 
-export type { YearSettings, YearSettingsUpdate, RolloverResult, ManagedWeek, WeekUpdate }
+export type { YearSettings, YearSettingsUpdate, ExpectedYearSettings, RolloverResult, ManagedWeek, WeekUpdate }
 
 interface ServiceChief {
     id: number
@@ -83,8 +90,12 @@ interface ManagedService extends ServiceSettings {
     serviceId: number
     lastModified: string | null
     modifiedBy: string | null
+    modifiedByName: string | null
     chiefs: ServiceChief[]
 }
+
+/** A service in a list, which leaves out the two long texts */
+type ServiceSummary = Omit<ManagedService, "description" | "equipment">
 
 type ServiceSave = ServiceSettings & { applyStudentLimitsToGradYear: number | null }
 
@@ -105,6 +116,13 @@ interface ManagedRotation extends RotationSettings {
 }
 
 type GradeMode = "letter" | "pnp" | "any"
+
+/** A Banner course a rotation can point to */
+interface RotationCourse {
+    subjectCode: string
+    courseNumber: string
+    title: string
+}
 
 /** A rotation's grade mode for one grad year: none set, one, or (needing a reset) several */
 interface RotationGradeModes {
@@ -128,7 +146,16 @@ interface WeeklyPref {
     gradeModeLevel: string | null
 }
 
+/** The student limits of a rotation's service */
+interface ServiceLimits {
+    minStudents: number | null
+    maxStudents: number | null
+    hardMin: number | null
+    hardMax: number | null
+}
+
 interface RotationWeeklyPrefs {
+    serviceLimits?: ServiceLimits | null
     rotId: number
     gradYear: number
     gradeMode: GradeMode | null
@@ -141,13 +168,16 @@ export type {
     ServiceChief,
     ServiceSettings,
     ManagedService,
+    ServiceSummary,
     ServiceSave,
     RotationSettings,
     ManagedRotation,
     GradeMode,
     RotationGradeModes,
+    RotationCourse,
     WeeklyPref,
     RotationWeeklyPrefs,
+    ServiceLimits,
     WeeklyPrefUpdate,
 }
 
@@ -218,10 +248,16 @@ interface Didactic extends DidacticSettings {
     studentCount: number
 }
 
+interface DidacticCourse {
+    termCode: number
+    courseNum: string
+    title: string
+}
+
 interface PrimaryEmphasis {
     abbreviation: string
     name: string
     emphasisType: string
 }
 
-export type { DidacticSettings, Didactic, PrimaryEmphasis }
+export type { DidacticSettings, Didactic, DidacticCourse, PrimaryEmphasis }

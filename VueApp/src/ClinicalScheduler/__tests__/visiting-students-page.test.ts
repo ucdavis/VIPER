@@ -7,6 +7,7 @@ import { createTestWrapper, setupTest } from "./test-utils"
 vi.mock("../services/visiting-student-service")
 vi.mock("../services/year-settings-service")
 vi.mock("../services/page-data-service")
+vi.mock("@/composables/use-confirm-dialog", () => ({ useConfirmDialog: () => ({ confirmAction: async () => true }) }))
 
 const ok = <T>(result: T) => ({ result, success: true, errors: [] })
 
@@ -64,7 +65,11 @@ describe("visiting students page", () => {
 
         await vi.waitFor(() => expect(wrapper.text()).toContain("Smith, Sam"))
         expect(wrapper.text()).toContain("Doe, Jane")
-        expect(VisitingStudentService.getExternalStudents).toHaveBeenCalledWith(2027, false)
+        expect(VisitingStudentService.getExternalStudents).toHaveBeenCalledWith(2027, true)
+        // Promoted students are loaded but hidden until asked for
+        expect(wrapper.text()).not.toContain("Lee, Pat")
+        await wrapper.findComponent({ name: "QToggle" }).trigger("click")
+        expect(wrapper.text()).toContain("Lee, Pat")
         // As in ColdFusion, each student links to their schedule, which is still in VIPER 1
         const schedules = wrapper.findAll("a[aria-label^='Schedule for']").map((a) => a.attributes("href"))
         expect(wrapper.find("[aria-label='Promote Sam Smith']").exists()).toBeTruthy()
@@ -94,30 +99,6 @@ describe("visiting students page", () => {
         await vi.waitFor(() => expect(wrapper.text()).toContain("Smith, Sam"))
     })
 
-    it("keeps the rows and weeks while showing promoted students in the same year", async () => {
-        vi.mocked(PageDataService.getPageData).mockResolvedValue({
-            currentGradYear: 2026,
-            currentSelectionYear: 2027,
-            availableGradYears: [2026, 2027],
-        })
-        vi.mocked(VisitingStudentService.getVisitors).mockResolvedValue(
-            ok([{ id: 1, mothraId: "stu1", fullName: "Doe, Jane", startWeekId: 1, endWeekId: 2 }] as never),
-        )
-        vi.mocked(VisitingStudentService.getExternalStudents).mockResolvedValue(ok([]))
-        vi.mocked(YearSettingsService.getWeeks).mockResolvedValue(ok([]))
-        const { router } = setupTest()
-        await router.replace({ query: { year: "2027" } })
-        const wrapper = createTestWrapper({ component: VisitingStudentsPage, router })
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Doe, Jane"))
-        vi.mocked(VisitingStudentService.getVisitors).mockReturnValue(new Promise(() => undefined))
-
-        await wrapper.findComponent({ name: "QToggle" }).trigger("click")
-
-        await vi.waitFor(() => expect(VisitingStudentService.getExternalStudents).toHaveBeenLastCalledWith(2027, true))
-        expect(wrapper.text()).toContain("Doe, Jane")
-        expect(YearSettingsService.getWeeks).toHaveBeenCalledTimes(1)
-    })
-
     it("closes the dialog when the year changes, and a save already sent keeps its year", async () => {
         vi.mocked(PageDataService.getPageData).mockResolvedValue({
             currentGradYear: 2026,
@@ -137,7 +118,7 @@ describe("visiting students page", () => {
         const { router } = setupTest()
         await router.replace({ query: { year: "2027" } })
         const wrapper = createTestWrapper({ component: VisitingStudentsPage, router })
-        const add = () => wrapper.findAll("button").find((b) => b.text().includes("Add External Student"))!
+        const add = () => wrapper.findAll("button").find((b) => b.text().includes("Add external student"))!
         await vi.waitFor(() => expect(add().attributes("disabled")).toBeUndefined())
         await add().trigger("click")
         const dialog = wrapper.findComponent({ name: "ManagementDialog" })
@@ -149,7 +130,7 @@ describe("visiting students page", () => {
         await vi.waitFor(() => expect(dialog.props("modelValue")).toBe(false))
         expect(VisitingStudentService.saveExternalStudent).toHaveBeenCalledWith(2027, null, expect.anything())
         finishSave({ result: undefined as never, success: false, errors: ["Boom"] })
-        await vi.waitFor(() => expect(VisitingStudentService.getExternalStudents).toHaveBeenLastCalledWith(2026, false))
+        await vi.waitFor(() => expect(VisitingStudentService.getExternalStudents).toHaveBeenLastCalledWith(2026, true))
         await vi.waitFor(() => expect(wrapper.text()).toContain("Boom"))
     })
 
@@ -172,7 +153,7 @@ describe("visiting students page", () => {
         const { router } = setupTest()
         await router.replace({ query: { year: "2027" } })
         const wrapper = createTestWrapper({ component: VisitingStudentsPage, router })
-        const add = () => wrapper.findAll("button").find((b) => b.text().includes("Add External Student"))!
+        const add = () => wrapper.findAll("button").find((b) => b.text().includes("Add external student"))!
         await vi.waitFor(() => expect(add().attributes("disabled")).toBeUndefined())
         await add().trigger("click")
         wrapper.findComponent({ name: "RecordFormDialog" }).vm.$emit("submit")
@@ -221,7 +202,7 @@ describe("visiting students page when a load fails", () => {
         const wrapper = createTestWrapper({ component: VisitingStudentsPage, router })
 
         await vi.waitFor(() => expect(wrapper.text()).toContain("The visiting students could not be loaded."))
-        expect(wrapper.text()).toContain("This grad year has no external students.")
+        expect(wrapper.text()).toContain("No external students for this year.")
     })
 
     it("says so when the grad years fail to load", async () => {
@@ -231,5 +212,109 @@ describe("visiting students page when a load fails", () => {
         const wrapper = createTestWrapper({ component: VisitingStudentsPage, router })
 
         await vi.waitFor(() => expect(wrapper.text()).toContain("The grad years could not be loaded"))
+    })
+})
+
+describe("visiting students page bad entries", () => {
+    async function mountWithExternal(scheduledWeeks = 2) {
+        vi.mocked(PageDataService.getPageData).mockResolvedValue({
+            currentGradYear: 2027,
+            currentSelectionYear: 2027,
+            availableGradYears: [2027],
+        })
+        vi.mocked(VisitingStudentService.getVisitors).mockResolvedValue(ok([]))
+        vi.mocked(VisitingStudentService.getExternalStudents).mockResolvedValue(
+            ok([
+                {
+                    externalStudentId: 4,
+                    firstName: "Sam",
+                    lastName: "Smith",
+                    email: "sam@vet.edu",
+                    gradYear: 2027,
+                    mothraId: null,
+                    startWeekId: 2,
+                    endWeekId: 1,
+                    scheduledWeeks,
+                },
+            ]),
+        )
+        vi.mocked(YearSettingsService.getWeeks).mockResolvedValue(
+            ok([
+                { weekId: 1, weekNum: 1, dateStart: "2026-05-11", dateEnd: "2026-05-17" },
+                { weekId: 2, weekNum: 2, dateStart: "2026-05-18", dateEnd: "2026-05-24" },
+            ] as never),
+        )
+        const { router } = setupTest()
+        const wrapper = createTestWrapper({ component: VisitingStudentsPage, router })
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Smith, Sam"))
+        return wrapper
+    }
+
+    it("flags an end week before the start week, and will not delete a scheduled student", async () => {
+        expect.hasAssertions()
+        const wrapper = await mountWithExternal()
+
+        await wrapper.find("[aria-label='Edit Smith, Sam']").trigger("click")
+
+        const dialog = wrapper.findComponent({ name: "ManagementDialog" })
+        await vi.waitFor(() => expect(dialog.findAllComponents({ name: "QSelect" })).toHaveLength(2))
+        const endRules = dialog.findAllComponents({ name: "QSelect" })[1]!.props("rules") as ((v: number) => unknown)[]
+        expect(endRules.map((rule) => rule(1))).toStrictEqual([true, "Before the start week"])
+        const remove = dialog.findAllComponents({ name: "QBtn" }).find((b) => b.props("label") === "Delete")!
+        expect(remove.props("disable")).toBeTruthy()
+    })
+
+    it("leaves a dialog opened during a delete open", async () => {
+        expect.hasAssertions()
+        const wrapper = await mountWithExternal(0)
+        let finishDelete!: (response: ReturnType<typeof ok<boolean>>) => void
+        vi.mocked(VisitingStudentService.deleteExternalStudent).mockReturnValue(
+            new Promise((resolve) => {
+                finishDelete = resolve
+            }),
+        )
+        await wrapper.find("[aria-label='Edit Smith, Sam']").trigger("click")
+        const dialog = wrapper.findComponent({ name: "ManagementDialog" })
+        await vi.waitFor(() => expect(dialog.findAllComponents({ name: "QSelect" })).toHaveLength(2))
+        dialog
+            .findAllComponents({ name: "QBtn" })
+            .find((b) => b.props("label") === "Delete")!
+            .vm.$emit("click")
+        await vi.waitFor(() => expect(VisitingStudentService.deleteExternalStudent).toHaveBeenCalledOnce())
+        // Blocks a second delete or a save until this one ends
+        await vi.waitFor(() => expect(dialog.props("saving")).toBeTruthy())
+
+        await wrapper.find("[aria-label='Promote Sam Smith']").trigger("click")
+        finishDelete(ok(true))
+
+        await vi.waitFor(() => expect(VisitingStudentService.getExternalStudents).toHaveBeenCalledTimes(2))
+        expect(dialog.props("modelValue")).toBeTruthy()
+        await vi.waitFor(() => expect(dialog.props("saving")).toBeFalsy())
+    })
+
+    it("says whose the campus email is before promoting", async () => {
+        expect.hasAssertions()
+        const wrapper = await mountWithExternal()
+        vi.mocked(VisitingStudentService.searchPeople).mockResolvedValue(
+            ok([{ mothraId: "b", fullName: "Jones, Alex", mailId: "ajones" }]),
+        )
+        await wrapper.find("[aria-label='Promote Sam Smith']").trigger("click")
+        const dialog = wrapper.findComponent({ name: "ManagementDialog" })
+        await vi.waitFor(() => expect(dialog.findComponent({ name: "QInput" }).exists()).toBeTruthy())
+
+        const emailInput = dialog.findComponent({ name: "QInput" }).find("input")
+        await emailInput.setValue("jones@ucdavis.edu")
+        await emailInput.setValue("ajones@ucdavis.edu")
+
+        await vi.waitFor(() =>
+            expect(
+                dialog
+                    .findAllComponents({ name: "StatusBanner" })
+                    .map((b) => b.text())
+                    .join(" "),
+            ).toContain("This email belongs to Jones, Alex, not Sam Smith."),
+        )
+        // Only the finished address is looked up
+        expect(VisitingStudentService.searchPeople).toHaveBeenCalledExactlyOnceWith("ajones")
     })
 })

@@ -34,6 +34,18 @@
         >
             <div class="row q-col-gutter-sm">
                 <div
+                    v-if="definition.quickSearch"
+                    class="col-12 col-sm-6 col-md-3"
+                >
+                    <q-input
+                        v-model="search"
+                        label="Search"
+                        dense
+                        outlined
+                        clearable
+                    />
+                </div>
+                <div
                     v-for="filter in definition.filters"
                     :key="filter.key"
                     class="col-12 col-sm-6 col-md-3"
@@ -75,6 +87,8 @@
                         v-model="values.to"
                         type="date"
                         label="Date To"
+                        :error="!!dateError"
+                        :error-message="dateError"
                         dense
                         outlined
                         clearable
@@ -88,27 +102,31 @@
         >
             {{ resultSummary }}
         </p>
+        <StatusBanner
+            v-if="rows.length >= MAX_ROWS"
+            type="warning"
+        >
+            {{ ROW_CAP_MESSAGE }}
+        </StatusBanner>
 
-        <q-table
-            :rows="rows"
+        <!-- ManagementTable gives the cards below 1024px; these attributes turn its paging back on -->
+        <ManagementTable
+            v-model:pagination="pagination"
+            :hide-pagination="false"
+            :rows="shownRows"
             :columns="definition.columns"
+            :title-column="definition.titleColumn"
             row-key="id"
             :loading="isLoading"
-            :pagination="{ sortBy: 'timeStamp', descending: true, rowsPerPage: 25 }"
-            :title="definition.label"
-            flat
-            bordered
-            dense
-            wrap-cells
+            no-data-label="No audit entries found matching this filter."
         >
-            <template #bottom-row>
-                <q-tr v-if="rows.length >= MAX_ROWS">
-                    <q-td :colspan="definition.columns.length">
-                        Showing the newest {{ MAX_ROWS }} entries. Narrow the filters to see older ones.
-                    </q-td>
-                </q-tr>
+            <template #cell-detail="{ value }">
+                <div class="audit-detail">{{ value }}</div>
             </template>
-        </q-table>
+            <template #cell-message="{ value }">
+                <div class="audit-detail">{{ value }}</div>
+            </template>
+        </ManagementTable>
     </div>
 </template>
 
@@ -116,9 +134,12 @@
 import { reactive, ref, computed, watch } from "vue"
 import { watchDebounced } from "@vueuse/core"
 import { useQuasar } from "quasar"
+import type { QTableProps } from "quasar"
 import { inflect } from "inflection"
 import StatusBanner from "@/components/StatusBanner.vue"
 import YearErrorBanner from "./YearErrorBanner.vue"
+import ManagementTable from "./ManagementTable.vue"
+import { MAX_ROWS, ROW_CAP_MESSAGE, dateRangeError, monthsAgo } from "../constants/audit-logs"
 import { AuditLogService } from "../services/audit-log-service"
 import { useYearContext } from "../composables/use-year-context"
 import type { AuditLogDefinition, FilterOption } from "../constants/audit-logs"
@@ -126,16 +147,32 @@ import type { AuditLogDefinition, FilterOption } from "../constants/audit-logs"
 const props = defineProps<{ definition: AuditLogDefinition }>()
 
 const INPUT_DEBOUNCE_MS = 300
-// Server-side row cap (AuditViewerService.MaxRows)
-const MAX_ROWS = 2500
 
 const { selectionYear, availableGradYears, error: yearError } = useYearContext()
-const values = reactive<Record<string, string | number | null>>({ from: null, to: null })
+const { defaultMonths } = props.definition
+const values = reactive<Record<string, string | number | null>>({
+    from: defaultMonths ? monthsAgo(defaultMonths) : null,
+    to: null,
+})
 const options = ref<Record<string, unknown>>({})
 const rows = ref<Record<string, unknown>[]>([])
 const isLoading = ref(false)
 const error = ref<string | null>(null)
 const optionsError = ref<string | null>(null)
+const pagination = ref<QTableProps["pagination"]>({ sortBy: "timeStamp", descending: true, rowsPerPage: 25 })
+const dateError = computed(() => dateRangeError(values.from, values.to))
+const search = ref<string | null>(null)
+const shownRows = computed(() => {
+    const needle = search.value?.trim().toLowerCase()
+    if (!needle) return rows.value
+    return rows.value.filter((row) =>
+        props.definition.columns.some((c) => {
+            const value = row[c.name]
+            // Both the stored value and the text the column shows for it
+            return `${value ?? ""}\n${c.format?.(value, row) ?? ""}`.toLowerCase().includes(needle)
+        }),
+    )
+})
 
 const $q = useQuasar()
 const filtersExpanded = ref(false)
@@ -149,8 +186,9 @@ const filtersOpen = computed({
 // Announces the results after the filters change, since they apply without a button
 const resultSummary = computed(() => {
     if (isLoading.value || error.value) return ""
-    const count = rows.value.length >= MAX_ROWS ? `The newest ${MAX_ROWS}` : `${rows.value.length}`
-    return `${count} ${inflect("entry", rows.value.length)} shown`
+    const total = shownRows.value.length
+    const count = total >= MAX_ROWS ? `The newest ${MAX_ROWS}` : `${total}`
+    return `${count} ${inflect("entry", total)} shown`
 })
 
 const yearFilter = computed(() => props.definition.filters.find((f) => f.kind === "year")?.key)
@@ -213,8 +251,13 @@ watchDebounced(values, () => void loadRows(), { debounce: INPUT_DEBOUNCE_MS, dee
 </script>
 
 <style scoped>
-:deep(.audit-detail) {
+.audit-detail {
     white-space: pre-line;
-    min-width: 16rem;
+    overflow-wrap: anywhere;
+}
+
+/* Only in the table: a minimum width would push a phone card off the screen */
+:deep(td) .audit-detail {
+    min-width: 12rem;
 }
 </style>

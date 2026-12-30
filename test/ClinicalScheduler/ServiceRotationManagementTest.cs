@@ -28,7 +28,7 @@ namespace Viper.test.ClinicalScheduler
                 .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
                 .Options);
             _services = new ServiceManagementService(_context);
-            _rotations = new RotationManagementService(_context, new ScheduleAuditService(_context, NullLogger<ScheduleAuditService>.Instance));
+            _rotations = new RotationManagementService(_context, new CoursesContext(new DbContextOptionsBuilder<CoursesContext>().Options), new ScheduleAuditService(_context, NullLogger<ScheduleAuditService>.Instance));
 
             _context.Services.AddRange(
                 new Service { ServiceId = 1, ServiceName = "Surgery", Active = true },
@@ -227,12 +227,15 @@ namespace Viper.test.ClinicalScheduler
         }
 
         [Fact]
-        public void SaveServiceRequest_AllowsNoConsecutiveWeeks_AndRejectsReversedLimits()
+        public void SaveServiceRequest_RequiresConsecutiveWeeks_AndRejectsReversedLimits()
         {
             var request = ServiceRequest("Surgery");
-            request.MinConsecutiveWeeks = null;
             Assert.Empty(Errors(request));
 
+            request.MinConsecutiveWeeks = null;
+            Assert.Single(Errors(request));
+
+            request.MinConsecutiveWeeks = 1;
             request.MinWeeks = 3;
             request.MaxWeeks = 2;
             request.HardMin = 5;
@@ -245,6 +248,20 @@ namespace Viper.test.ClinicalScheduler
                 Validator.TryValidateObject(request, new ValidationContext(request), results, validateAllProperties: true);
                 return results;
             }
+        }
+
+        [Fact]
+        public async Task WeeklyPrefs_CarryTheServicesStudentLimits()
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var service = await _context.Services.SingleAsync(s => s.ServiceId == 1, ct);
+            (service.MinStudents, service.MaxStudents, service.HardMin, service.HardMax) = (2, 4, 1, 6);
+            await _context.SaveChangesAsync(ct);
+
+            var limits = (await _rotations.GetWeeklyPrefsAsync(10, Year, ct))!.ServiceLimits!;
+
+            Assert.Equal((2, 4, 1, 6), (limits.MinStudents, limits.MaxStudents, limits.HardMin, limits.HardMax));
+            Assert.Null(await _rotations.GetWeeklyPrefsAsync(999, Year, ct));
         }
 
         [Fact]

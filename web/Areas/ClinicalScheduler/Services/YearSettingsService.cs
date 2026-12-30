@@ -15,6 +15,8 @@ namespace Viper.Areas.ClinicalScheduler.Services
         /// <summary>Term code ColdFusion stores when no semester term covers a new week</summary>
         public const int UnknownTermCode = 999999;
         private const string SemesterTermType = "S";
+        private const string SAStreamCourse = "433A";
+        private const string LAStreamCourse = "434A";
 
         private readonly ClinicalSchedulerContext _context;
         private readonly CoursesContext _coursesContext;
@@ -31,6 +33,23 @@ namespace Viper.Areas.ClinicalScheduler.Services
                 .OrderByDescending(s => s.GradYear)
                 .ToListAsync(cancellationToken);
             return years.Select(ClinicalSchedulerMapper.ToYearSettingsDto).ToList();
+        }
+
+        public async Task<ExpectedYearSettingsDto> GetExpectedAsync(int gradYear, CancellationToken cancellationToken = default)
+        {
+            // VIPER 1's student selection looks up stream enrollment in this same term
+            var termCode = $"{gradYear - 2}09";
+            var crns = await _coursesContext.Baseinfos.AsNoTracking()
+                .Where(b => b.BaseinfoTermCode == termCode && b.BaseinfoSubjCode == "VET" && b.BaseinfoSeqNumb == "001"
+                    && (b.BaseinfoCrseNumb == SAStreamCourse || b.BaseinfoCrseNumb == LAStreamCourse))
+                .ToDictionaryAsync(b => b.BaseinfoCrseNumb.Trim(), b => b.BaseinfoCrn.Trim(), cancellationToken);
+            var weeks = await _context.WeekGradYears.AsNoTracking().CountAsync(wg => wg.GradYear == gradYear, cancellationToken);
+            return new ExpectedYearSettingsDto
+            {
+                SAStreamCrn = crns.GetValueOrDefault(SAStreamCourse),
+                LAStreamCrn = crns.GetValueOrDefault(LAStreamCourse),
+                NumWeeks = weeks == 0 ? null : weeks,
+            };
         }
 
         public async Task<YearSettingsDto?> UpdateYearAsync(int gradYear, UpdateYearSettingsRequest request, CancellationToken cancellationToken = default)
@@ -247,6 +266,12 @@ namespace Viper.Areas.ClinicalScheduler.Services
             var inYear = await _context.WeekGradYears.AnyAsync(wg => wg.GradYear == gradYear && wg.WeekId == weekId, cancellationToken);
             var week = inYear ? await _context.Weeks.FirstOrDefaultAsync(w => w.WeekId == weekId, cancellationToken) : null;
             if (week == null) return null;
+            // VIPER 1 builds week blocks from the start weeks and fails when week 1 is not one
+            if (week.StartWeek == true && !request.StartWeek
+                && await _context.WeekGradYears.AnyAsync(wg => wg.WeekId == weekId && wg.WeekNum == 1, cancellationToken))
+            {
+                throw new InvalidOperationException("Week 1 of a grad year must be a start week.");
+            }
 
             week.DateStart = request.DateStart!.Value.Date;
             week.DateEnd = request.DateEnd!.Value.Date;

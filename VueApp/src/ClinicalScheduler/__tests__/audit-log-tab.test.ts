@@ -44,6 +44,20 @@ describe("audit log tabs", () => {
         expect(AuditLogService.getLogOptions).toHaveBeenCalledWith("external-requests", { gradYear: 2027 })
     })
 
+    it("starts the externship log two months back, and shows all of it once Date From is cleared", async () => {
+        vi.useFakeTimers({ toFake: ["Date"], now: new Date(2027, 0, 15) })
+        const { router } = setupTest()
+        const wrapper = createTestWrapper({ component: AuditLogTab, props: { definition: externshipLog }, router })
+        vi.useRealTimers()
+        const lastFrom = () => vi.mocked(AuditLogService.getLog).mock.lastCall?.[1]?.from
+        await vi.waitFor(() => expect(lastFrom()).toBe("2026-11-15"))
+
+        const from = wrapper.findAllComponents({ name: "QInput" }).find((i) => i.props("label") === "Date From")!
+        from.vm.$emit("update:modelValue", null)
+
+        await vi.waitFor(() => expect(lastFrom()).toBeNull())
+    })
+
     it("drops the previous year's students when the year changes", async () => {
         vi.mocked(AuditLogService.getLogOptions).mockResolvedValue({
             result: { students: [{ mothraId: "A", displayName: "Old Student" }] },
@@ -173,6 +187,70 @@ describe("audit log tabs", () => {
                 expect.objectContaining({ rotationId: 7 }),
             ),
         )
+    })
+
+    it("keeps paging on the management table", async () => {
+        const { router } = setupTest()
+
+        const wrapper = createTestWrapper({ component: AuditLogTab, props: { definition: AUDIT_LOGS[0]! }, router })
+        await flushPromises()
+
+        expect(wrapper.findComponent({ name: "QTable" }).props("pagination")).toStrictEqual(
+            expect.objectContaining({ rowsPerPage: 25 }),
+        )
+    })
+
+    it("says so when the newest 2500 entries are all that is shown", async () => {
+        vi.mocked(AuditLogService.getLog).mockResolvedValue({
+            result: Array.from({ length: 2500 }, (_, id) => ({ id })),
+            success: true,
+            errors: [],
+        })
+        const { router } = setupTest()
+
+        const wrapper = createTestWrapper({ component: AuditLogTab, props: { definition: externshipLog }, router })
+
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Narrow the filters to see older ones."))
+    })
+
+    it("flags a date range that ends before it starts", async () => {
+        const { router } = setupTest()
+        const wrapper = createTestWrapper({ component: AuditLogTab, props: { definition: externshipLog }, router })
+        const date = (label: string) =>
+            wrapper.findAllComponents({ name: "QInput" }).find((i) => i.props("label") === label)!
+
+        date("Date From").vm.$emit("update:modelValue", "2026-02-01")
+        date("Date To").vm.$emit("update:modelValue", "2026-01-01")
+        await flushPromises()
+
+        expect(date("Date To").props("errorMessage")).toBe("Date To is before Date From.")
+    })
+
+    it("searches the loaded rows by any column", async () => {
+        vi.mocked(AuditLogService.getLog).mockResolvedValue({
+            result: [
+                { id: 1, area: "didactic", message: "Added didactic Surgery" },
+                { id: 2, area: "gradeMode", message: "Set to Letter Only" },
+            ],
+            success: true,
+            errors: [],
+        })
+        const { router } = setupTest()
+        const definition = AUDIT_LOGS.find((log) => log.key === "admin")!
+        const wrapper = createTestWrapper({ component: AuditLogTab, props: { definition }, router })
+        await vi.waitFor(() => expect(wrapper.find("[aria-live='polite']").text()).toBe("2 entries shown"))
+
+        const search = wrapper.findAllComponents({ name: "QInput" }).find((i) => i.props("label") === "Search")!
+        search.vm.$emit("update:modelValue", "surgery")
+        await flushPromises()
+
+        expect(wrapper.find("[aria-live='polite']").text()).toBe("1 entry shown")
+
+        // The column shows "Grade mode" for the stored "gradeMode"
+        search.vm.$emit("update:modelValue", "grade mode")
+        await flushPromises()
+
+        expect(wrapper.find("[aria-live='polite']").text()).toBe("1 entry shown")
     })
 
     it("shows the error when the log fails to load", async () => {

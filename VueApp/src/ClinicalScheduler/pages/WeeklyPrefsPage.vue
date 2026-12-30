@@ -2,28 +2,40 @@
     <div class="q-pa-md">
         <h1>Weekly Preferences</h1>
 
-        <StatusBanner
-            v-if="error"
+        <MessageBanner
             type="error"
-        >
-            {{ error }}
-        </StatusBanner>
-        <StatusBanner
-            v-if="lateSaveError"
+            :messages="error"
+        />
+        <MessageBanner
             type="error"
-        >
-            {{ lateSaveError }}
-        </StatusBanner>
-        <StatusBanner
-            v-if="rotationsError"
+            :messages="lateSaveError"
+        />
+        <MessageBanner
             type="error"
-        >
-            {{ rotationsError }}
-        </StatusBanner>
+            :messages="rotationsError"
+        />
         <YearErrorBanner :error="yearError" />
 
+        <DefineSaveButton>
+            <q-btn
+                color="primary"
+                label="Save"
+                :loading="saving"
+                :disable="pendingSaves > 0"
+                @click="savePrefs"
+            >
+                <template #loading>
+                    <q-spinner
+                        size="1em"
+                        class="q-mr-sm"
+                    />
+                    Save
+                </template>
+            </q-btn>
+        </DefineSaveButton>
+
         <!-- Locked while weeks save: a year sharing those weeks could load their old values and save them back -->
-        <div class="row q-gutter-md q-mb-md">
+        <div class="row items-center controls q-mb-md">
             <q-select
                 :model-value="rotId"
                 :disable="pendingSaves > 0"
@@ -51,6 +63,8 @@
                 class="year-select"
                 @update:model-value="setGradYear"
             />
+            <!-- Also above the table: a year has up to 59 weeks -->
+            <ReuseSaveButton v-if="prefs" />
         </div>
 
         <div
@@ -59,7 +73,7 @@
         >
             <!-- Blocks edits while a change is saving, so its response cannot overwrite them -->
             <q-inner-loading :showing="saving && !loading" />
-            <div class="row items-center q-gutter-md q-mb-md">
+            <div class="row items-center controls q-mb-md">
                 <q-select
                     ref="gradeSelect"
                     v-model="rotationGradeMode"
@@ -75,119 +89,118 @@
                 />
                 <q-btn
                     color="primary"
-                    label="Set Grade Mode"
+                    outline
+                    no-caps
+                    label="Set grade mode"
                     :disable="!rotationGradeMode || rotationGradeMode === prefs.gradeMode"
                     aria-describedby="grade-mode-hint"
                     @click="setRotationGradeMode"
                 />
                 <span
                     id="grade-mode-hint"
-                    class="text-grey"
+                    class="text-grey-8"
                 >
-                    Choose another grade mode to change it. Blocks with their own grade mode keep it.
+                    Blocks with their own grade mode keep it.
                 </span>
             </div>
 
-            <q-table
-                ref="prefsTable"
-                :rows="rows"
-                :columns="columns"
-                row-key="rotationWeeklyPrefId"
-                :pagination="{ rowsPerPage: 0 }"
-                hide-pagination
-                dense
-                flat
-                bordered
-                role="region"
-                aria-label="Weekly preferences by week"
-                :inert="pendingSaves > 0"
-            >
-                <template #body-cell-minStudents="props">
-                    <q-td :props="props">
-                        <q-input
-                            v-model.number="props.row.minStudents"
-                            type="number"
-                            dense
-                            outlined
-                            class="number-input"
-                            :error="invalidWeekIds.has(props.row.weekId)"
-                            no-error-icon
-                            :aria-label="`Week ${props.row.weekNum} minimum students`"
-                        />
-                    </q-td>
-                </template>
-                <template #body-cell-maxStudents="props">
-                    <q-td :props="props">
-                        <q-input
-                            v-model.number="props.row.maxStudents"
-                            type="number"
-                            dense
-                            outlined
-                            class="number-input"
-                            :error="invalidWeekIds.has(props.row.weekId)"
-                            no-error-icon
-                            :aria-label="`Week ${props.row.weekNum} maximum students`"
-                        />
-                    </q-td>
-                </template>
-                <template #body-cell-closed="props">
-                    <q-td :props="props">
+            <MessageBanner
+                type="warning"
+                :messages="warnings"
+                class="q-mb-md"
+            />
+
+            <div ref="prefsTable">
+                <ManagementTable
+                    :rows="rows"
+                    :columns="columns"
+                    row-key="rotationWeeklyPrefId"
+                    role="region"
+                    aria-label="Weekly preferences by week"
+                    :inert="pendingSaves > 0"
+                >
+                    <template #cell-weekNum="{ row }">
+                        <template v-if="$q.screen.lt.md">Week </template>{{ row.weekNum }}
+                    </template>
+                    <template #cell-students="{ row }">
+                        <div class="row no-wrap items-center">
+                            <q-input
+                                v-model.number="row.minStudents"
+                                type="number"
+                                dense
+                                outlined
+                                hide-bottom-space
+                                class="number-input"
+                                :error="invalidWeekIds.has(row.weekId)"
+                                no-error-icon
+                                :aria-label="`Week ${row.weekNum} minimum students`"
+                                :aria-describedby="studentsErrorId(row)"
+                            />
+                            <span
+                                class="q-mx-xs"
+                                aria-hidden="true"
+                                >/</span
+                            >
+                            <q-input
+                                v-model.number="row.maxStudents"
+                                type="number"
+                                dense
+                                outlined
+                                hide-bottom-space
+                                class="number-input"
+                                :error="invalidWeekIds.has(row.weekId)"
+                                no-error-icon
+                                :aria-label="`Week ${row.weekNum} maximum students`"
+                                :aria-describedby="studentsErrorId(row)"
+                            />
+                        </div>
+                        <div
+                            v-if="invalidWeekIds.has(row.weekId)"
+                            :id="studentsErrorId(row)"
+                            class="text-negative text-caption"
+                        >
+                            0 to 99, min no larger than max
+                        </div>
+                    </template>
+                    <template #cell-closed="{ row }">
                         <q-checkbox
-                            v-model="props.row.closed"
+                            v-model="row.closed"
                             dense
-                            :aria-label="`Week ${props.row.weekNum} closed`"
+                            :aria-label="`Week ${row.weekNum} closed`"
                         />
-                    </q-td>
-                </template>
-                <template #body-cell-virtual="props">
-                    <q-td :props="props">
+                    </template>
+                    <template #cell-virtual="{ row }">
                         <q-checkbox
-                            v-model="props.row.virtual"
+                            v-model="row.virtual"
                             dense
-                            :aria-label="`Week ${props.row.weekNum} virtual`"
+                            :aria-label="`Week ${row.weekNum} virtual`"
                         />
-                    </q-td>
-                </template>
-                <template #body-cell-gradeMode="props">
-                    <q-td :props="props">
+                    </template>
+                    <template #cell-gradeMode="{ row }">
                         <q-select
-                            v-if="props.row.startWeek"
-                            :model-value="props.row.gradeModeLevel === 'week' ? props.row.gradeMode : null"
+                            v-if="row.startWeek"
+                            :model-value="row.gradeModeLevel === 'week' ? row.gradeMode : null"
                             :options="BLOCK_OPTIONS"
                             emit-value
                             map-options
                             dense
                             options-dense
                             outlined
-                            :aria-label="`Grade mode for the block starting week ${props.row.weekNum}`"
-                            @update:model-value="(mode: GradeMode | null) => setBlockGradeMode(props.row.weekId, mode)"
+                            class="block-select"
+                            :aria-label="`Grade mode for the block starting week ${row.weekNum}`"
+                            @update:model-value="(mode: GradeMode | null) => setBlockGradeMode(row.weekId, mode)"
                         />
                         <span
                             v-else
-                            class="text-grey"
+                            class="text-grey-8"
                         >
-                            {{ gradeModeName(props.row.gradeMode) }}
+                            {{ gradeModeName(row.gradeMode) }}
                         </span>
-                    </q-td>
-                </template>
-            </q-table>
+                    </template>
+                </ManagementTable>
+            </div>
 
-            <q-btn
-                color="primary"
-                label="Save Weekly Preferences"
-                class="q-mt-md"
-                :loading="saving"
-                :disable="pendingSaves > 0"
-                @click="savePrefs"
-            >
-                <template #loading>
-                    <q-spinner
-                        size="1em"
-                        class="q-mr-sm"
-                    />
-                    Save Weekly Preferences
-                </template>
-            </q-btn>
+            <ReuseSaveButton class="q-mt-md" />
         </div>
         <p
             v-else-if="emptyMessage"
@@ -202,8 +215,11 @@
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue"
 import { inflect } from "inflection"
 import { useRoute, useRouter } from "vue-router"
+import { createReusableTemplate } from "@vueuse/core"
 import type { QTableColumn } from "quasar"
-import StatusBanner from "@/components/StatusBanner.vue"
+import { useDateFunctions } from "@/composables/DateFunctions"
+import ManagementTable from "../components/ManagementTable.vue"
+import MessageBanner from "../components/MessageBanner.vue"
 import YearErrorBanner from "../components/YearErrorBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDiscard } from "../composables/use-confirm-discard"
@@ -211,25 +227,26 @@ import { useKeepFocus } from "../composables/use-keep-focus"
 import { useYearContext } from "../composables/use-year-context"
 import { GRADE_MODE_OPTIONS, gradeModeName } from "../constants/rotation-constants"
 import { ManagementService } from "../services/management-service"
+import { isInvalidWeek, weeklyPrefWarnings } from "../utils/weekly-pref-checks"
 import type { GradeMode, ManagedRotation, RotationWeeklyPrefs, WeeklyPref } from "../types/management-types"
 
 const BLOCK_OPTIONS: { label: string; value: GradeMode | null }[] = [
     { label: "Use rotation setting", value: null },
     ...GRADE_MODE_OPTIONS,
 ]
-// Length of "YYYY-MM-DD"
-const DATE_LENGTH = 10
-
+// A blank field leaves its line off the card, so the columns drawn by a slot use the week number
 const columns: QTableColumn<WeeklyPref>[] = [
     { name: "weekNum", label: "Week", field: "weekNum", align: "left" },
-    { name: "dateStart", label: "Starts", field: (w) => w.dateStart.slice(0, DATE_LENGTH), align: "left" },
-    { name: "minStudents", label: "Min", field: "minStudents", align: "left" },
-    { name: "maxStudents", label: "Max", field: "maxStudents", align: "left" },
-    { name: "closed", label: "Closed", field: "closed", align: "center" },
-    { name: "virtual", label: "Virtual", field: "virtual", align: "center" },
-    { name: "gradeMode", label: "Block Grade Mode", field: "gradeMode", align: "left" },
+    { name: "dateStart", label: "Start", field: (w) => formatDate(w.dateStart), align: "left" },
+    { name: "dateEnd", label: "End", field: (w) => formatDate(w.dateEnd), align: "left" },
+    { name: "students", label: "Students (min / max)", field: "weekNum", align: "left" },
+    { name: "closed", label: "Closed", field: "weekNum", align: "center" },
+    { name: "virtual", label: "Virtual", field: "weekNum", align: "center" },
+    { name: "gradeMode", label: "Grade mode", field: "weekNum", align: "left" },
 ]
 
+const [DefineSaveButton, ReuseSaveButton] = createReusableTemplate()
+const { formatDate } = useDateFunctions()
 const route = useRoute()
 const router = useRouter()
 const { gradYear, availableGradYears, setGradYear, error: yearError } = useYearContext()
@@ -250,14 +267,15 @@ const rotationsError = ref<string | null>(null)
 // Set by a save the checks stopped, so the weeks to fix stay marked until they are fixed
 const checkedSave = ref(false)
 const gradeSelect = useTemplateRef<{ focus: () => void }>("gradeSelect")
-const prefsTable = useTemplateRef<{ $el: HTMLElement }>("prefsTable")
+const prefsTable = useTemplateRef<HTMLElement>("prefsTable")
 useKeepFocus(() => pendingSaves.value > 0)
 
-const isInvalid = (w: WeeklyPref) =>
-    !Number.isInteger(w.minStudents) || !Number.isInteger(w.maxStudents) || w.minStudents > w.maxStudents
 const invalidWeekIds = computed(
-    () => new Set(checkedSave.value ? rows.value.filter(isInvalid).map((w) => w.weekId) : []),
+    () => new Set(checkedSave.value ? rows.value.filter(isInvalidWeek).map((w) => w.weekId) : []),
 )
+const studentsErrorId = (week: WeeklyPref) =>
+    invalidWeekIds.value.has(week.weekId) ? `week-${week.weekId}-students-error` : undefined
+const warnings = computed(() => (prefs.value ? weeklyPrefWarnings(rows.value, prefs.value.serviceLimits) : []))
 const emptyMessage = computed(() => {
     if (loading.value) return "Loading weekly preferences..."
     if (!rotId.value) return "Choose a rotation to see its weekly preferences."
@@ -347,7 +365,11 @@ async function run(
         return true
     }
     saving.value = true
-    if (message) lateSaveError.value = null
+    if (message) {
+        // Cleared first, so the same error twice scrolls into view twice
+        error.value = null
+        lateSaveError.value = null
+    }
     const response = await request(rotation, year)
     if (requestId !== latestRequestId) {
         if (message) reportLateSave(response, message, rotation, year, gradeModesOnly)
@@ -376,13 +398,13 @@ async function loadPrefs(gradeModesOnly = false) {
 
 async function savePrefs() {
     if (!rotId.value || gradYear.value === null || pendingSaves.value > 0) return
-    const invalid = rows.value.filter(isInvalid).map((w) => w.weekNum)
+    const invalid = rows.value.filter(isInvalidWeek).map((w) => w.weekNum)
     if (invalid.length) {
         checkedSave.value = true
-        error.value = `Fix the minimum and maximum students for ${inflect("week", invalid.length)} ${invalid.join(", ")}: each needs a whole number, with the minimum no larger than the maximum.`
-        // The message is at the top of a long table, far from this button
+        error.value = `Fix the minimum and maximum students for ${inflect("week", invalid.length)} ${invalid.join(", ")}: each needs a whole number from 0 to 99, with the minimum no larger than the maximum.`
+        // The message is at the top of a long table; the week to fix has its own
         await nextTick()
-        prefsTable.value?.$el.querySelector<HTMLElement>("[aria-invalid='true']")?.focus()
+        prefsTable.value?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus()
         return
     }
     const weeks = rows.value.map(({ rotationWeeklyPrefId, minStudents, maxStudents, closed, virtual }) => ({
@@ -439,8 +461,13 @@ onMounted(loadRotations)
 </script>
 
 <style scoped>
+.controls {
+    gap: 1rem;
+}
+
 .rotation-select {
-    min-width: 20rem;
+    width: 20rem;
+    max-width: 100%;
 }
 
 .year-select {
@@ -453,5 +480,15 @@ onMounted(loadRotations)
 
 .number-input {
     width: 4rem;
+}
+
+.block-select {
+    min-width: 13rem;
+}
+
+@media (width <= 599.98px) {
+    .block-select {
+        min-width: 0;
+    }
 }
 </style>

@@ -17,7 +17,8 @@ namespace Viper.Areas.ClinicalScheduler.Services
     /// </summary>
     public interface IServiceManagementService
     {
-        Task<List<ManagedServiceDto>> GetServicesAsync(CancellationToken cancellationToken = default);
+        /// <summary>All services, or only the active or inactive ones, without their descriptions and equipment</summary>
+        Task<List<ManagedServiceSummaryDto>> GetServicesAsync(bool? active = null, CancellationToken cancellationToken = default);
         Task<ManagedServiceDto?> GetServiceAsync(int serviceId, CancellationToken cancellationToken = default);
         Task<ManagedServiceDto> CreateServiceAsync(SaveServiceRequest request, string modifiedByMothraId, CancellationToken cancellationToken = default);
         Task<ManagedServiceDto?> UpdateServiceAsync(int serviceId, SaveServiceRequest request, string modifiedByMothraId, CancellationToken cancellationToken = default);

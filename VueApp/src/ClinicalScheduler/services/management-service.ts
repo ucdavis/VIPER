@@ -4,6 +4,8 @@ import type {
     GradeMode,
     ManagedRotation,
     ManagedService,
+    ServiceSummary,
+    RotationCourse,
     RotationGradeModes,
     RotationSettings,
     RotationWeeklyPrefs,
@@ -25,8 +27,13 @@ const TEMPLATES_URL = `${import.meta.env.VITE_API_URL}clinicalscheduler/manage/t
  * Services, chiefs, rotations, weekly preferences and grade modes for the management pages.
  */
 class ManagementService {
-    static getServices(): Promise<ApiResult<ManagedService[]>> {
-        return useFetch().get(SERVICES_URL)
+    /** All services, or only the active or inactive ones */
+    static getServices(active?: boolean): Promise<ApiResult<ServiceSummary[]>> {
+        return useFetch().get(active === undefined ? SERVICES_URL : `${SERVICES_URL}?active=${active}`)
+    }
+
+    static getService(serviceId: number): Promise<ApiResult<ManagedService>> {
+        return useFetch().get(`${SERVICES_URL}/${serviceId}`)
     }
 
     static saveService(serviceId: number | null, service: ServiceSave): Promise<ApiResult<ManagedService>> {
@@ -40,6 +47,11 @@ class ManagementService {
         return useFetch().del(`${SERVICES_URL}/${serviceId}`)
     }
 
+    /** RAPS permission names a service's schedule edit permission can use */
+    static getEditPermissions(): Promise<ApiResult<string[]>> {
+        return useFetch().get(`${SERVICES_URL}/edit-permissions`)
+    }
+
     static addChief(serviceId: number, email: string): Promise<ApiResult<ManagedService>> {
         return useFetch().post(`${SERVICES_URL}/${serviceId}/chiefs`, { email })
     }
@@ -50,6 +62,10 @@ class ManagementService {
 
     static getRotations(): Promise<ApiResult<ManagedRotation[]>> {
         return useFetch().get(ROTATIONS_URL)
+    }
+
+    static getRotationCourses(): Promise<ApiResult<RotationCourse[]>> {
+        return useFetch().get(`${ROTATIONS_URL}/courses`)
     }
 
     static getGradeModes(gradYear: number): Promise<ApiResult<RotationGradeModes[]>> {

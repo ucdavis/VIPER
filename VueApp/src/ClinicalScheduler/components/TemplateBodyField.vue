@@ -1,4 +1,34 @@
 <template>
+    <div class="row justify-end">
+        <q-btn-dropdown
+            flat
+            dense
+            no-caps
+            color="primary"
+            label="Copy merge field"
+        >
+            <q-list dense>
+                <q-item
+                    v-for="field in MERGE_FIELDS"
+                    :key="field.token"
+                    v-close-popup
+                    clickable
+                    @click="copyField(field.token)"
+                >
+                    <q-item-section>
+                        <q-item-label>{{ field.meaning }}</q-item-label>
+                        <q-item-label caption><code>{{ field.token }}</code></q-item-label>
+                    </q-item-section>
+                </q-item>
+            </q-list>
+        </q-btn-dropdown>
+    </div>
+    <StatusBanner
+        v-if="copyError"
+        type="error"
+    >
+        {{ copyError }}
+    </StatusBanner>
     <template v-if="html">
         <div
             id="template-body-label"
@@ -35,9 +65,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, ref } from "vue"
 import RichTextEditor from "@/components/RichTextEditor.vue"
+import StatusBanner from "@/components/StatusBanner.vue"
+import { showStatusNotification } from "@/composables/status-notification"
 import { required } from "../utils/form-rules"
+import { MERGE_FIELDS } from "../utils/template-body"
 
 const props = defineProps<{
     html: boolean
@@ -53,6 +86,17 @@ const TOOLBAR = [
     ["undo", "redo"],
     ["viewsource"],
 ]
+const copyError = ref<string | null>(null)
+async function copyField(token: string) {
+    copyError.value = null
+    try {
+        await navigator.clipboard.writeText(token)
+        showStatusNotification(`Copied ${token}.`)
+    } catch {
+        copyError.value = `The browser did not allow copying. Type ${token} instead.`
+    }
+}
+
 const errorId = computed(() => (props.error ? "template-body-error" : null))
 </script>
 

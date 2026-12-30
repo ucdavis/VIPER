@@ -241,6 +241,7 @@ namespace Viper.Areas.ClinicalScheduler.Services
                 Email = s.Email,
                 GradYear = s.GradYear,
                 MothraId = s.MothraId,
+                MailId = _context.Persons.Where(p => p.IdsMothraId == s.MothraId).Select(p => p.IdsMailId).FirstOrDefault(),
                 StartWeekId = s.StartWeekId,
                 EndWeekId = s.EndWeekId,
                 ScheduledWeeks = _context.StudentSchedules.Count(ss => ss.ExternalStudentId == s.ExternalStudentId),

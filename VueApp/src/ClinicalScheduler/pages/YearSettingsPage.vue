@@ -2,12 +2,10 @@
     <div class="q-pa-md">
         <h1>Year &amp; Didactic Settings</h1>
 
-        <StatusBanner
-            v-if="error"
+        <MessageBanner
             type="error"
-        >
-            {{ error }}
-        </StatusBanner>
+            :messages="error"
+        />
 
         <div class="row items-center q-gutter-sm q-mb-md">
             <q-select
@@ -72,7 +70,7 @@
                             stack-label
                             dense
                             outlined
-                            :rules="[required, (v: string) => v >= rolloverStart || 'Before the start']"
+                            :rules="[required, notBeforeStart]"
                         />
                     </div>
                     <div class="row q-gutter-sm">
@@ -121,27 +119,40 @@
                             :key="field.key"
                             v-model="form[field.key]"
                             type="datetime-local"
-                            :label="`${field.label} *`"
+                            :label="field.label"
+                            :hint="field.hint"
                             stack-label
                             dense
                             outlined
-                            :rules="[required]"
+                            :rules="field.rules"
                         />
                     </div>
                 </fieldset>
                 <fieldset>
-                    <legend>Weeks and fall CRNs</legend>
+                    <legend>Fall CRNs and weeks</legend>
+                    <MessageBanner
+                        :type="check.type"
+                        :messages="check.lines"
+                        class="text-width"
+                    >
+                        <template
+                            v-if="mismatches.length"
+                            #action
+                        >
+                            <q-btn
+                                flat
+                                dense
+                                no-caps
+                                padding="xs sm"
+                                :label="`Use expected ${inflect('value', mismatches.length)}`"
+                                @click="applyExpected"
+                            />
+                        </template>
+                    </MessageBanner>
                     <div class="field-grid">
                         <q-input
-                            v-model.number="form.numWeeks"
-                            type="number"
-                            label="Number of Weeks *"
-                            dense
-                            outlined
-                            :rules="[(v: number) => (v >= 1 && v <= 99) || 'Enter 1 to 99']"
-                        />
-                        <q-input
                             v-model="form.saStreamCrn"
+                            :disable="!editingChecked"
                             label="Fall VET433A CRN"
                             maxlength="5"
                             dense
@@ -149,10 +160,28 @@
                         />
                         <q-input
                             v-model="form.laStreamCrn"
+                            :disable="!editingChecked"
                             label="Fall VET434A CRN"
                             maxlength="5"
                             dense
                             outlined
+                        />
+                        <q-input
+                            v-model.number="form.numWeeks"
+                            :disable="!editingChecked"
+                            type="number"
+                            label="Number of Weeks *"
+                            dense
+                            outlined
+                            class="new-row"
+                            :rules="[required, whole(99, 1)]"
+                        />
+                        <q-checkbox
+                            ref="editCheckbox"
+                            v-model="editingChecked"
+                            dense
+                            label="Edit CRNs and number of weeks"
+                            class="beside-input"
                         />
                     </div>
                 </fieldset>
@@ -162,13 +191,13 @@
                         <q-checkbox
                             v-model="form.defaultGradYear"
                             dense
-                            label="Default grad year (clears it on other years)"
+                            :label="`Default grad year${defaultNote('defaultGradYear')}`"
                             class="q-mb-sm"
                         />
                         <q-checkbox
                             v-model="form.defaultSelectionYear"
                             dense
-                            label="Default student selection year (clears it on other years)"
+                            :label="`Default student selection year${defaultNote('defaultSelectionYear')}`"
                             class="q-mb-sm"
                         />
                         <q-checkbox
@@ -209,33 +238,32 @@
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue"
 import { inflect } from "inflection"
 import "@/styles/compact-form.css"
-import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
 import { useUnsavedChanges } from "@/composables/use-unsaved-changes"
 import DidacticsSection from "../components/DidacticsSection.vue"
+import MessageBanner from "../components/MessageBanner.vue"
 import { useConfirmDiscard } from "../composables/use-confirm-discard"
 import { useKeepFocus } from "../composables/use-keep-focus"
 import { useYearContext } from "../composables/use-year-context"
 import { YearSettingsService } from "../services/year-settings-service"
-import { required } from "../utils/form-rules"
-import type { YearSettings, YearSettingsUpdate } from "../types/management-types"
+import { required, whole } from "../utils/form-rules"
+import type { ExpectedYearSettings, YearSettings, YearSettingsUpdate } from "../types/management-types"
 
 type DateKey = "openDate" | "closeDate" | "extRequestOpen" | "extRequestDeadline" | "extRequestReopen"
-const DATE_GROUPS: { legend: string; fields: { key: DateKey; label: string }[] }[] = [
+type DateField = { key: DateKey; label: string; hint?: string; rules: (typeof required)[] }
+const requiredDate = (key: DateKey, label: string): DateField => ({ key, label: `${label} *`, rules: [required] })
+const DATE_GROUPS: { legend: string; fields: DateField[] }[] = [
     {
         legend: "Student selection",
-        fields: [
-            { key: "openDate", label: "Opens" },
-            { key: "closeDate", label: "Closes" },
-        ],
+        fields: [requiredDate("openDate", "Opens"), requiredDate("closeDate", "Closes")],
     },
     {
         legend: "Externship requests",
         fields: [
-            { key: "extRequestOpen", label: "Open" },
-            { key: "extRequestDeadline", label: "Deadline" },
-            { key: "extRequestReopen", label: "Reopen" },
+            requiredDate("extRequestOpen", "Open"),
+            requiredDate("extRequestDeadline", "Deadline"),
+            { key: "extRequestReopen", label: "Reopen", hint: "Leave blank to keep requests closed", rules: [] },
         ],
     },
 ]
@@ -256,10 +284,18 @@ const busy = computed(() => saving.value || rollingOver.value)
 useKeepFocus(busy)
 const rolloverStart = ref("")
 const rolloverEnd = ref("")
+const notBeforeStart = (v: string) => v >= rolloverStart.value || "Before the start"
 const creating = ref(false)
 const createButton = useTemplateRef<{ $el: HTMLElement }>("createButton")
 
 const latestYear = computed(() => years.value[0]?.gradYear ?? null)
+
+// Blank on the default year itself, where the ticked box already says it
+function defaultNote(key: "defaultGradYear" | "defaultSelectionYear") {
+    const year = years.value.find((y) => y[key])?.gradYear
+    if (year === selectedYear.value) return ""
+    return year ? ` (currently ${year})` : " (none set)"
+}
 const nextYear = computed(() => (latestYear.value ?? 0) + 1)
 // Waits for the default year, so its arrival cannot replace a draft; the latest year stands in if it fails to load
 const selectedYear = computed(() => gradYear.value ?? (yearError.value ? latestYear.value : null))
@@ -280,12 +316,64 @@ function toUpdate(draft: YearSettingsUpdate, saved: YearSettings): YearSettingsU
         const date = saved[key]
         if (date && draft[key] === date.slice(0, DATETIME_LOCAL_LENGTH)) update[key] = date
     }
+    // A cleared input gives "", which the API rejects as a date
+    update.extRequestReopen ||= null
     return update
 }
 
 const { isDirty, setInitialState } = useUnsavedChanges(computed(() => form.value ?? {}))
 
+const expected = ref<ExpectedYearSettings | null>(null)
+const checkFailed = ref(false)
+const editingChecked = ref(false)
+const editCheckbox = useTemplateRef<{ $el: HTMLElement }>("editCheckbox")
+
+const CHECKED_FIELDS: { key: keyof ExpectedYearSettings; label: string; source: string }[] = [
+    { key: "saStreamCrn", label: "Fall VET433A CRN", source: "Banner" },
+    { key: "laStreamCrn", label: "Fall VET434A CRN", source: "Banner" },
+    { key: "numWeeks", label: "Number of Weeks", source: "the Weeks page" },
+]
+const mismatches = computed(() =>
+    CHECKED_FIELDS.filter(({ key }) => {
+        const value = expected.value?.[key] ?? null
+        return value !== null && String(form.value?.[key] ?? "").trim() !== String(value)
+    }),
+)
+const check = computed((): { type: "success" | "warning" | "info"; lines: string[] } => {
+    if (checkFailed.value) return { type: "warning", lines: ["The CRNs and weeks could not be checked."] }
+    const found = expected.value
+    if (!found) return { type: "info", lines: [] }
+    const missing = CHECKED_FIELDS.filter(({ key }) => found[key] === null).map(
+        ({ label, source }) => `${label}: nothing in ${source} to compare with.`,
+    )
+    if (mismatches.value.length) {
+        const wrong = mismatches.value.map(({ key, label, source }) => `${label}: ${source} has ${found[key]}.`)
+        return { type: "warning", lines: [...wrong, ...missing] }
+    }
+    if (missing.length) return { type: "info", lines: missing }
+    return { type: "success", lines: ["The CRNs match Banner, and the number of weeks matches the Weeks page."] }
+})
+
+async function loadExpected(year: number | null) {
+    expected.value = null
+    checkFailed.value = false
+    if (year === null) return
+    const response = await YearSettingsService.getExpected(year)
+    // Another year has started its own check
+    if (selectedYear.value !== year) return
+    expected.value = response.success ? response.result : null
+    checkFailed.value = !response.success
+}
+watch(selectedYear, loadExpected, { immediate: true })
+
+function applyExpected() {
+    for (const { key } of mismatches.value) Object.assign(form.value!, { [key]: expected.value![key] })
+    // The button goes away once nothing mismatches
+    editCheckbox.value?.$el.focus()
+}
+
 function resetForm() {
+    editingChecked.value = false
     const year = years.value.find((y) => y.gradYear === selectedYear.value)
     form.value = year ? toForm(year) : null
     setInitialState()
@@ -345,6 +433,7 @@ async function save() {
     const saved = years.value.find((y) => y.gradYear === selectedYear.value)
     if (!form.value || !saved || busy.value) return
     saving.value = true
+    error.value = null
     const year = saved.gradYear
     const response = await YearSettingsService.updateYear(year, toUpdate(form.value, saved))
     if (!response.success) {
@@ -353,7 +442,6 @@ async function save() {
         return
     }
     keepSaved(response.result)
-    error.value = null
     showStatusNotification(`Saved ${year}.`)
     // Stays saving until the reload, so it cannot replace edits made meanwhile
     await loadYears()
@@ -373,6 +461,7 @@ async function rollover() {
     })
     if (!confirmed) return
     rollingOver.value = true
+    error.value = null
     const response = await YearSettingsService.rollover(nextYear.value, rolloverStart.value, rolloverEnd.value)
     if (!response.success) {
         rollingOver.value = false
@@ -380,7 +469,6 @@ async function rollover() {
         return
     }
     const r = response.result
-    error.value = null
     showStatusNotification(
         `Created ${r.gradYear}: ${r.weeksCreated} new ${inflect("week", r.weeksCreated)}, ${r.weeksReused} shared, ` +
             `${r.didacticsCopied} ${inflect("didactic", r.didacticsCopied)}, ` +
@@ -410,6 +498,15 @@ onMounted(loadYears)
     grid-template-columns: repeat(auto-fill, 15rem);
     gap: 0.5rem;
     align-items: start;
+}
+
+.new-row {
+    grid-column-start: 1;
+}
+
+/* The height of a dense input, so the checkbox centers on the box and not on its error line */
+.beside-input {
+    min-height: 2.5rem;
 }
 
 fieldset {
