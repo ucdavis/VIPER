@@ -18,6 +18,9 @@ public class ClinicalSchedulerContext : DbContext
     public virtual DbSet<Person> Persons { get; set; }
     public virtual DbSet<Status> Statuses { get; set; }
     public virtual DbSet<ScheduleAudit> ScheduleAudits { get; set; }
+    public virtual DbSet<RequestAudit> RequestAudits { get; set; }
+    public virtual DbSet<AdminAudit> AdminAudits { get; set; }
+    public virtual DbSet<ExternalRequestAudit> ExternalRequestAudits { get; set; }
     public virtual DbSet<VWeek> VWeeks { get; set; }
     public virtual DbSet<RotationWeeklyPref> RotationWeeklyPrefs { get; set; }
     public virtual DbSet<ServiceChief> ServiceChiefs { get; set; }
@@ -201,6 +204,52 @@ public class ClinicalSchedulerContext : DbContext
                .HasForeignKey(e => e.MothraId)
                .HasPrincipalKey(p => p.IdsMothraId)
                .HasConstraintName(null); // No actual FK constraint in database
+        });
+
+        modelBuilder.Entity<RequestAudit>(entity =>
+        {
+            entity.HasKey(e => e.RequestAuditId);
+            entity.ToTable("RequestAudit", schema: "dbo");
+            entity.Property(e => e.RequestAuditId).HasColumnName("RequestAudit_ID");
+            entity.Property(e => e.Section).HasColumnName("Section").HasMaxLength(50);
+            entity.Property(e => e.Detail).HasColumnName("Detail");
+            entity.Property(e => e.StudentMothraId).HasColumnName("StudentMothra_ID").HasMaxLength(8);
+            entity.Property(e => e.ModifiedBy).HasColumnName("ModBy").HasMaxLength(8);
+            entity.Property(e => e.ModifiedTime).HasColumnName("ModTime");
+            entity.Property(e => e.Action).HasColumnName("Action").HasMaxLength(50);
+        });
+
+        modelBuilder.Entity<AdminAudit>(entity =>
+        {
+            entity.HasKey(e => e.AdminAuditId);
+            entity.ToTable("AdminAudit", schema: "dbo");
+            entity.Property(e => e.AdminAuditId).HasColumnName("AdminAudit_ID");
+            entity.Property(e => e.MothraId).HasColumnName("mothraID").HasMaxLength(8);
+            entity.Property(e => e.GradYear).HasColumnName("gradYear");
+            entity.Property(e => e.RotationId).HasColumnName("rot_ID");
+            entity.Property(e => e.WeekId).HasColumnName("week_ID");
+            entity.Property(e => e.ServiceId).HasColumnName("service_ID");
+            entity.Property(e => e.Area).HasColumnName("area").HasMaxLength(50);
+            entity.Property(e => e.Message).HasColumnName("message");
+            entity.Property(e => e.Detail).HasColumnName("detail");
+            entity.Property(e => e.ModifiedBy).HasColumnName("modBy").HasMaxLength(8);
+            entity.Property(e => e.TimeStamp).HasColumnName("timestamp");
+        });
+
+        modelBuilder.Entity<ExternalRequestAudit>(entity =>
+        {
+            entity.HasKey(e => e.ExternalRequestAuditId);
+            entity.ToTable("externalRequestAudit", schema: "dbo");
+            entity.Property(e => e.ExternalRequestAuditId).HasColumnName("extRequestAuditId");
+            entity.Property(e => e.ExternalRequestId).HasColumnName("externalRequestId");
+            entity.Property(e => e.ExternshipId).HasColumnName("externshipId");
+            entity.Property(e => e.GradYear).HasColumnName("gradYear");
+            entity.Property(e => e.StudentMothraId).HasColumnName("studentMothraId").HasMaxLength(8);
+            entity.Property(e => e.Area).HasColumnName("area").HasMaxLength(100);
+            entity.Property(e => e.Action).HasColumnName("action").HasMaxLength(100);
+            entity.Property(e => e.ModifiedBy).HasColumnName("modBy").HasMaxLength(8);
+            entity.Property(e => e.TimeStamp).HasColumnName("timestamp");
+            entity.Property(e => e.Detail).HasColumnName("detail");
         });
 
         modelBuilder.Entity<VWeek>(entity =>
