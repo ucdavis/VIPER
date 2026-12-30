@@ -3,16 +3,19 @@
         flat
         dense
         no-caps
-        no-wrap
+        padding="none"
         color="primary"
         :aria-label="`Edit ${name}`"
     >
-        <q-icon
-            name="edit"
-            size="1em"
-            class="q-mr-xs"
-        />
-        {{ name }}
+        <!-- One flex row, so a long name wraps beside the pencil and not under it -->
+        <span class="row no-wrap items-baseline text-left">
+            <q-icon
+                name="edit"
+                size="1em"
+                class="q-mr-xs"
+            />
+            <span>{{ name }}</span>
+        </span>
     </q-btn>
 </template>
 
