@@ -80,7 +80,7 @@ public interface ITermService
     Task<(bool CanClose, int BlockingCourseCount)> CanCloseTermAsync(int termCode, CancellationToken ct = default);
 
     /// <summary>
-    /// Get future terms from vwTerms that are not yet in the Effort system.
+    /// Get terms from vwTerms that started in the past year and are not yet in the Effort system.
     /// </summary>
     Task<List<AvailableTermDto>> GetAvailableTermsAsync(CancellationToken ct = default);
 }
