@@ -90,6 +90,7 @@ interface ManagedService extends ServiceSettings {
     serviceId: number
     lastModified: string | null
     modifiedBy: string | null
+    modifiedByName: string | null
     chiefs: ServiceChief[]
 }
 

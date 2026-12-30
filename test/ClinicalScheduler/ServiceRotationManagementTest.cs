@@ -227,12 +227,15 @@ namespace Viper.test.ClinicalScheduler
         }
 
         [Fact]
-        public void SaveServiceRequest_AllowsNoConsecutiveWeeks_AndRejectsReversedLimits()
+        public void SaveServiceRequest_RequiresConsecutiveWeeks_AndRejectsReversedLimits()
         {
             var request = ServiceRequest("Surgery");
-            request.MinConsecutiveWeeks = null;
             Assert.Empty(Errors(request));
 
+            request.MinConsecutiveWeeks = null;
+            Assert.Single(Errors(request));
+
+            request.MinConsecutiveWeeks = 1;
             request.MinWeeks = 3;
             request.MaxWeeks = 2;
             request.HardMin = 5;

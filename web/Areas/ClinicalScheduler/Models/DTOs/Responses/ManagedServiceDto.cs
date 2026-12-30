@@ -35,6 +35,7 @@ namespace Viper.Areas.ClinicalScheduler.Models.DTOs.Responses
         public bool LAService { get; set; }
         public DateTime? LastModified { get; set; }
         public string? ModifiedBy { get; set; }
+        public string? ModifiedByName { get; set; }
         public List<ServiceChiefDto> Chiefs { get; set; } = [];
     }
 

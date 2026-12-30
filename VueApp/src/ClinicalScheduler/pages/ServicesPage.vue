@@ -9,47 +9,65 @@
             {{ pageError }}
         </StatusBanner>
 
-        <div class="row items-center q-gutter-md q-mb-md">
+        <div class="controls q-mb-md">
             <q-btn
                 ref="addButton"
                 color="positive"
                 icon="add"
-                label="Add Service"
+                label="Add service"
                 :disable="loading"
                 @click="startEdit(null)"
             />
+            <q-input
+                v-model="search"
+                label="Search"
+                type="search"
+                dense
+                outlined
+                clearable
+            />
             <q-toggle
                 v-model="showInactive"
-                label="Show inactive services"
+                label="Show inactive"
             />
         </div>
 
-        <q-table
+        <ManagementTable
             :rows="visibleServices"
             :columns="columns"
             row-key="serviceId"
             :loading="loading"
-            :pagination="{ rowsPerPage: 0 }"
-            hide-pagination
-            dense
-            flat
-            bordered
         >
-            <template #body-cell-serviceName="props">
-                <q-td :props="props">
-                    <EditNameButton
-                        :name="props.row.serviceName"
-                        @click="startEdit(props.row)"
-                    />
-                    <StatusBadge
-                        v-if="!props.row.active"
-                        color="grey"
-                        label="Inactive"
-                        class="q-ml-sm"
-                    />
-                </q-td>
+            <template #cell-serviceName="{ row }">
+                <EditNameButton
+                    :name="row.serviceName"
+                    @click="startEdit(row)"
+                />
+                <StatusBadge
+                    v-if="!row.active"
+                    color="grey"
+                    label="Inactive"
+                    class="q-ml-sm"
+                />
             </template>
-        </q-table>
+            <template #cell-weeks="{ value }">
+                <span class="stacked">{{ value }}</span>
+            </template>
+            <template #cell-students="{ value }">
+                <span class="stacked">{{ value }}</span>
+            </template>
+            <template #cell-canvas="{ row }">
+                <a
+                    v-if="row.canvasCourseId"
+                    :href="`https://canvas.ucdavis.edu/courses/${row.canvasCourseId}`"
+                    target="_blank"
+                    rel="noopener"
+                    :aria-label="`Canvas course ${row.canvasCourseId} for ${row.serviceName}`"
+                >
+                    {{ row.canvasCourseId }}
+                </a>
+            </template>
+        </ManagementTable>
 
         <ManagementDialog
             v-if="form"
@@ -63,107 +81,21 @@
             @submit="save"
             @hide="error = null"
         >
-            <div class="row q-col-gutter-sm">
-                <q-input
-                    v-model="form.serviceName"
-                    label="Name *"
-                    maxlength="50"
-                    dense
-                    outlined
-                    class="col-12 col-sm-6"
-                    :rules="[required]"
-                />
-                <q-input
-                    v-model="form.shortName"
-                    label="Short Name *"
-                    maxlength="50"
-                    dense
-                    outlined
-                    class="col-12 col-sm-6"
-                    :rules="[required]"
-                />
-                <q-input
-                    v-for="field in NUMBER_FIELDS"
-                    :key="field.key"
-                    v-model.number="form[field.key]"
-                    type="number"
-                    :label="field.label"
-                    dense
-                    outlined
-                    class="col-6 col-sm-3"
-                />
-                <q-input
-                    v-model="form.cereCode"
-                    label="CERE Code"
-                    maxlength="25"
-                    dense
-                    outlined
-                    class="col-12 col-sm-4"
-                />
-                <q-input
-                    v-model="form.vmacsService"
-                    label="VMACS Service"
-                    maxlength="50"
-                    dense
-                    outlined
-                    class="col-12 col-sm-4"
-                />
-                <q-input
-                    v-model.number="form.canvasCourseId"
-                    type="number"
-                    label="Canvas Course ID"
-                    dense
-                    outlined
-                    class="col-12 col-sm-4"
-                />
-                <q-input
-                    v-model="form.scheduleEditPermission"
-                    label="Schedule Edit Permission"
-                    hint="RAPS permission that may edit this service's schedule"
-                    maxlength="100"
-                    dense
-                    outlined
-                    class="col-12"
-                />
-                <q-input
-                    v-model="form.description"
-                    type="textarea"
-                    autogrow
-                    label="Description"
-                    dense
-                    outlined
-                    class="col-12"
-                />
-                <q-input
-                    v-model="form.equipment"
-                    type="textarea"
-                    autogrow
-                    label="Equipment"
-                    dense
-                    outlined
-                    class="col-12"
-                />
-            </div>
-            <div class="row q-mt-sm">
-                <q-checkbox
-                    v-for="flag in FLAGS"
-                    :key="flag.key"
-                    v-model="form[flag.key]"
-                    :label="flag.label"
-                    class="col-12 col-sm-6"
-                />
-            </div>
-            <q-checkbox
-                v-if="canApplyLimits"
-                v-model="applyLimits"
-                :label="`Also set min and max students on every ${gradYear} week of this service's active rotations`"
-            />
-            <StatusBanner
-                v-if="sharedWarning"
-                type="warning"
+            <div
+                v-if="lastModified"
+                class="text-caption"
             >
-                {{ sharedWarning }}
-            </StatusBanner>
+                {{ lastModified }}
+            </div>
+            <ServiceFields
+                v-model="form"
+                v-model:apply-limits="applyLimits"
+                :services="services"
+                :service-id="editingService?.serviceId ?? null"
+                :grad-year="gradYear"
+                :shared-warning="sharedWarning"
+                :edit-permissions="editPermissions"
+            />
 
             <ServiceChiefsEditor
                 v-if="editingService"
@@ -193,45 +125,19 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue"
 import type { QTableColumn } from "quasar"
 import StatusBadge from "@/components/StatusBadge.vue"
 import StatusBanner from "@/components/StatusBanner.vue"
+import { useDateFunctions } from "@/composables/DateFunctions"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
 import ServiceChiefsEditor from "../components/ServiceChiefsEditor.vue"
+import ServiceFields from "../components/ServiceFields.vue"
 import EditNameButton from "../components/EditNameButton.vue"
 import ManagementDialog from "../components/ManagementDialog.vue"
+import ManagementTable from "../components/ManagementTable.vue"
 import { useYearContext } from "../composables/use-year-context"
 import { ManagementService } from "../services/management-service"
 import { YearSettingsService } from "../services/year-settings-service"
-import { required } from "../utils/form-rules"
 import type { ManagedService, ServiceSettings } from "../types/management-types"
 
-type NumberKey = "minWeeks" | "maxWeeks" | "minConsecutiveWeeks" | "minStudents" | "maxStudents" | "hardMin" | "hardMax"
-type FlagKey = {
-    [K in keyof ServiceSettings]: ServiceSettings[K] extends boolean ? K : never
-}[keyof ServiceSettings]
-
-const NUMBER_FIELDS: { key: NumberKey; label: string }[] = [
-    { key: "minWeeks", label: "Min Weeks" },
-    { key: "maxWeeks", label: "Max Weeks" },
-    { key: "minConsecutiveWeeks", label: "Min Consecutive Weeks" },
-    { key: "minStudents", label: "Min Students" },
-    { key: "maxStudents", label: "Max Students" },
-    { key: "hardMin", label: "Hard Min" },
-    { key: "hardMax", label: "Hard Max" },
-]
-const FLAGS: { key: FlagKey; label: string }[] = [
-    { key: "active", label: "Active" },
-    { key: "requestable", label: "Requestable" },
-    { key: "intensive", label: "Intensive" },
-    { key: "approval", label: "Requires approval" },
-    { key: "externship", label: "Externship" },
-    { key: "countsForVMTHWeeks", label: "Counts for VMTH weeks" },
-    { key: "summerUnderclass", label: "Summer underclass" },
-    { key: "summerVisiting", label: "Summer visiting" },
-    { key: "eligForECWeekend", label: "Eligible for EC weekend" },
-    { key: "rateCrowding", label: "Rate crowding" },
-    { key: "saService", label: "Small animal service" },
-    { key: "laService", label: "Large animal service" },
-]
 const EMPTY: ServiceSettings = {
     serviceName: "",
     shortName: "",
@@ -262,33 +168,60 @@ const EMPTY: ServiceSettings = {
     laService: false,
 }
 
-const studentRange = (s: ManagedService) =>
-    s.minStudents === null && s.maxStudents === null ? "" : `${s.minStudents ?? "?"} to ${s.maxStudents ?? "?"}`
+/** ColdFusion's "2 / 4" pairs; blank when neither side is set */
+const pair = (a: number | null, b: number | null) => (a === null && b === null ? "" : `${a ?? "-"} / ${b ?? "-"}`)
+const lines = (...values: unknown[]) => values.filter((v) => v !== "" && v !== null && v !== undefined).join("\n")
+const names = (...flags: [boolean, string][]) =>
+    flags
+        .filter(([on]) => on)
+        .map(([, name]) => name)
+        .join(", ")
 
+const flagColumn = (name: keyof ManagedService & string, label: string): QTableColumn<ManagedService> => ({
+    name,
+    label,
+    field: name,
+    align: "center",
+})
+
+// ColdFusion's columns, in its order
 const columns: QTableColumn<ManagedService>[] = [
     { name: "serviceName", label: "Service", field: "serviceName", align: "left", sortable: true },
-    { name: "shortName", label: "Short Name", field: "shortName", align: "left", sortable: true },
-    { name: "students", label: "Students", field: studentRange, align: "left" },
     {
-        name: "requestable",
-        label: "Requestable",
-        field: "requestable",
-        format: (v: boolean) => (v ? "Yes" : ""),
-        align: "left",
+        name: "weeks",
+        label: "Weeks min / max, min consecutive",
+        field: (s) => lines(pair(s.minWeeks, s.maxWeeks), s.minConsecutiveWeeks),
+        align: "center",
     },
     {
-        name: "chiefs",
-        label: "Chiefs",
-        field: (s) => s.chiefs.map((c) => c.fullName).join("; "),
+        name: "students",
+        label: "Students min / max, hard min / max",
+        field: (s) => lines(pair(s.minStudents, s.maxStudents), pair(s.hardMin, s.hardMax)),
+        align: "center",
+    },
+    flagColumn("intensive", "Intensive"),
+    flagColumn("approval", "Approval"),
+    {
+        name: "summer",
+        label: "Summer",
+        field: (s) => names([s.summerUnderclass, "Underclass"], [s.summerVisiting, "Visiting"]),
         align: "left",
     },
+    flagColumn("eligForECWeekend", "EC weekend"),
+    flagColumn("requestable", "Requestable"),
+    flagColumn("rateCrowding", "Rate crowding"),
+    { name: "type", label: "Type", field: (s) => names([s.saService, "SA"], [s.laService, "LA"]), align: "left" },
+    { name: "canvas", label: "Canvas", field: "canvasCourseId", align: "left" },
 ]
 
 const { gradYear } = useYearContext()
+const { formatDate } = useDateFunctions()
 const { confirmAction } = useConfirmDialog()
 
 const services = ref<ManagedService[]>([])
 const showInactive = ref(false)
+const search = ref<string | null>("")
+const editPermissions = ref<string[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 const editing = ref(false)
@@ -305,9 +238,23 @@ const chiefsEditor = useTemplateRef<{ focus: () => void }>("chiefsEditor")
 // While the dialog is open it shows the error itself
 const pageError = computed(() => (editing.value ? null : error.value))
 const dialogBusy = computed(() => saving.value || checkingShared.value)
-const canApplyLimits = computed(() => editingService.value !== null && gradYear.value !== null)
-const dialogTitle = computed(() => editingService.value?.serviceName ?? "New Service")
-const visibleServices = computed(() => services.value.filter((s) => showInactive.value || s.active))
+const dialogTitle = computed(() => editingService.value?.serviceName ?? "New service")
+const visibleServices = computed(() => {
+    const term = (search.value ?? "").trim().toLowerCase()
+    return services.value.filter(
+        (s) =>
+            (showInactive.value || s.active) &&
+            [s.serviceName, s.shortName, ...s.chiefs.map((c) => c.fullName)].some((v) =>
+                v?.toLowerCase().includes(term),
+            ),
+    )
+})
+const lastModified = computed(() => {
+    const service = editingService.value
+    if (!service?.lastModified) return ""
+    const by = service.modifiedByName ? ` by ${service.modifiedByName}` : ""
+    return `Last modified ${formatDate(service.lastModified)}${by}`
+})
 
 // The same shared-week years the Weeks page shows, since the limits land on those weeks too.
 // Saving waits for the check, so the limits are never applied before the warning can show
@@ -351,7 +298,14 @@ async function load() {
 function startEdit(service: ManagedService | null) {
     editingService.value = service
     if (service) {
-        const { serviceId: _id, lastModified: _at, modifiedBy: _by, chiefs: _chiefs, ...settings } = service
+        const {
+            serviceId: _id,
+            lastModified: _at,
+            modifiedBy: _by,
+            modifiedByName: _name,
+            chiefs: _chiefs,
+            ...settings
+        } = service
         form.value = settings
     } else {
         form.value = { ...EMPTY }
@@ -364,14 +318,14 @@ function startEdit(service: ManagedService | null) {
 
 async function save() {
     if (!form.value) return
+    // An email typed but not yet added would be lost on close
+    if (editingService.value && chiefEmail.value && !(await addChief())) return
     saving.value = true
     // A cleared number input holds "", which the API rejects
-    const numberKeys = [...NUMBER_FIELDS.map((f) => f.key), "canvasCourseId" as const]
     const cleared = Object.fromEntries(
-        numberKeys.filter((k) => (form.value?.[k] as unknown) === "").map((k) => [k, null]),
-    )
+        Object.entries(form.value).map(([key, value]) => [key, value === "" ? null : value]),
+    ) as unknown as ServiceSettings
     const response = await ManagementService.saveService(editingService.value?.serviceId ?? null, {
-        ...form.value,
         ...cleared,
         applyStudentLimitsToGradYear: applyLimits.value ? gradYear.value : null,
     })
@@ -421,20 +375,21 @@ async function refocusChiefs() {
 }
 
 async function addChief() {
-    if (!editingService.value || !chiefEmail.value) return
+    if (!editingService.value || !chiefEmail.value) return false
     saving.value = true
     const email = chiefEmail.value
     const response = await ManagementService.addChief(editingService.value.serviceId, email)
     saving.value = false
     if (!response.success) {
         fail(response.errors)
-        return
+        return false
     }
     error.value = null
     chiefEmail.value = ""
     replaceService(response.result)
     showStatusNotification(`Added ${email} as a chief.`)
     void refocusChiefs()
+    return true
 }
 
 async function removeChief(chiefId: number) {
@@ -453,5 +408,24 @@ async function removeChief(chiefId: number) {
     void refocusChiefs()
 }
 
-onMounted(load)
+async function loadEditPermissions() {
+    const response = await ManagementService.getEditPermissions()
+    // Without the list the permission warning is skipped
+    if (response.success) editPermissions.value = response.result
+}
+
+onMounted(() => Promise.all([load(), loadEditPermissions()]))
 </script>
+
+<style scoped>
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+}
+
+.stacked {
+    white-space: pre-line;
+}
+</style>

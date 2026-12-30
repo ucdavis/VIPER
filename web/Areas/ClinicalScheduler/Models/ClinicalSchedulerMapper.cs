@@ -20,6 +20,7 @@ namespace Viper.Areas.ClinicalScheduler.Models
         public static partial void ApplyYearSettings(UpdateYearSettingsRequest source, [MappingTarget] Status target);
 
         [MapperIgnoreTarget(nameof(ManagedServiceDto.Chiefs))]
+        [MapperIgnoreTarget(nameof(ManagedServiceDto.ModifiedByName))]
         public static partial ManagedServiceDto ToManagedServiceDto(Service source);
 
         // The service sets the audit columns and trims the names

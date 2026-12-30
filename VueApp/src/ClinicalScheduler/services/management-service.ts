@@ -40,6 +40,11 @@ class ManagementService {
         return useFetch().del(`${SERVICES_URL}/${serviceId}`)
     }
 
+    /** RAPS permission names a service's schedule edit permission can use */
+    static getEditPermissions(): Promise<ApiResult<string[]>> {
+        return useFetch().get(`${SERVICES_URL}/edit-permissions`)
+    }
+
     static addChief(serviceId: number, email: string): Promise<ApiResult<ManagedService>> {
         return useFetch().post(`${SERVICES_URL}/${serviceId}/chiefs`, { email })
     }

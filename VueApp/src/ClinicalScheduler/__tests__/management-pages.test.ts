@@ -59,6 +59,7 @@ describe("services, rotations and weekly preferences pages", () => {
         vi.mocked(ManagementService.getServices).mockResolvedValue(
             ok([service(1, "Surgery", true), service(2, "Retired", false)]),
         )
+        vi.mocked(ManagementService.getEditPermissions).mockResolvedValue(ok([]))
         vi.mocked(ManagementService.getRotations).mockResolvedValue(ok([rotation]))
         vi.mocked(ManagementService.getWeeklyPrefs).mockResolvedValue(ok(prefs))
         vi.mocked(ManagementService.getGradeModes).mockResolvedValue(ok([]))
