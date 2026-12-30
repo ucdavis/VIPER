@@ -2,12 +2,10 @@
     <div class="q-pa-md">
         <h1>Core Services</h1>
 
-        <StatusBanner
-            v-if="pageError"
+        <MessageBanner
             type="error"
-        >
-            {{ pageError }}
-        </StatusBanner>
+            :messages="pageError"
+        />
 
         <div class="toolbar q-mb-md">
             <q-select
@@ -118,34 +116,18 @@
                     </q-chip>
                 </template>
             </q-select>
-            <StatusBanner
-                v-if="warnings.length"
+            <MessageBanner
                 type="warning"
-            >
-                <div
-                    v-for="warning in warnings"
-                    :key="warning"
-                >
-                    {{ warning }}
-                </div>
-            </StatusBanner>
+                :messages="warnings"
+            />
             <template #actions>
-                <q-btn
+                <DeleteButton
                     v-if="editingCore"
-                    flat
-                    color="negative"
-                    label="Delete"
-                    :disable="editingCore.inUse || saving"
-                    :aria-describedby="editingCore.inUse ? 'core-in-use' : undefined"
-                    @click="remove"
+                    :blocked="editingCore.inUse"
+                    reason="Students have chosen services for this core."
+                    :saving="saving"
+                    @delete="remove"
                 />
-                <span
-                    v-if="editingCore?.inUse"
-                    id="core-in-use"
-                    class="text-grey"
-                >
-                    Students have chosen services for this core.
-                </span>
                 <q-space />
             </template>
         </ManagementDialog>
@@ -156,14 +138,15 @@
 import { computed, onMounted, ref, useTemplateRef, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import type { QTableColumn, ValidationRule } from "quasar"
-import { inflect } from "inflection"
-import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
 import EditNameButton from "../components/EditNameButton.vue"
 import ManagementDialog from "../components/ManagementDialog.vue"
 import ManagementTable from "../components/ManagementTable.vue"
+import MessageBanner from "../components/MessageBanner.vue"
+import DeleteButton from "../components/DeleteButton.vue"
 import { ManagementService } from "../services/management-service"
+import { coreServiceWarnings } from "../utils/core-service-checks"
 import { required } from "../utils/form-rules"
 import type { ClinicalEmphasis, CoreService, CoreServiceSave, ManagedService } from "../types/management-types"
 
@@ -256,38 +239,9 @@ const serviceOptions = computed(() => {
         .map((s) => ({ label: s.serviceName, value: s.serviceId }))
 })
 
-// Unusual but possible settings, so they warn and do not block the save
 const warnings = computed(() => {
-    const current = form.value
-    if (!current) return []
-    const { numWeeks, minWeeks, maxWeeks, coreOrder } = current
-    const name = current.coreName.trim().toLowerCase()
     const others = cores.value.filter((c) => c.coreId !== editingCore.value?.coreId)
-    const chosen = services.value.filter((s) => current.serviceIds.includes(s.serviceId))
-    const found: string[] = []
-
-    if (name && others.some((c) => c.coreName.trim().toLowerCase() === name)) {
-        found.push("Another core service has this name.")
-    }
-    const sameOrder = others.filter((c) => c.coreOrder === coreOrder).map((c) => c.coreName)
-    if (sameOrder.length) found.push(`Order ${coreOrder} is also used by ${sameOrder.join(", ")}.`)
-    if (name && !current.serviceIds.length) found.push("No service is selected, so students cannot meet this core.")
-    const inactive = chosen.filter((s) => !s.active).map((s) => s.serviceName)
-    if (inactive.length) found.push(`Inactive: ${inactive.join(", ")}.`)
-
-    if (typeof numWeeks !== "number") return found
-    const low = typeof minWeeks === "number" ? minWeeks : numWeeks
-    const high = typeof maxWeeks === "number" ? maxWeeks : numWeeks
-    if (low <= high && (numWeeks < low || numWeeks > high)) {
-        found.push(`Weeks (${numWeeks}) is outside ${low} to ${high}.`)
-    }
-    // A service's blank limit is no limit
-    const offered = chosen.some((s) => (s.minWeeks ?? low) <= high && (s.maxWeeks ?? high) >= low)
-    if (chosen.length && low <= high && !offered) {
-        const wanted = low === high ? `${low} ${inflect("week", low)}` : `${low} to ${high} weeks`
-        found.push(`No selected service offers ${wanted}.`)
-    }
-    return found
+    return form.value ? coreServiceWarnings(form.value, others, services.value) : []
 })
 
 function setEmphasis(value: number) {

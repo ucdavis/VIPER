@@ -2,18 +2,14 @@
     <div class="q-pa-md">
         <h1>Rotations</h1>
 
-        <StatusBanner
-            v-if="error && !editing"
+        <MessageBanner
             type="error"
-        >
-            {{ error }}
-        </StatusBanner>
-        <StatusBanner
-            v-if="gradeModeError"
+            :messages="editing ? null : error"
+        />
+        <MessageBanner
             type="error"
-        >
-            {{ gradeModeError }}
-        </StatusBanner>
+            :messages="gradeModeError"
+        />
         <YearErrorBanner :error="yearError" />
 
         <div class="row items-center controls q-mb-md">
@@ -123,13 +119,10 @@
             @submit="save"
             @hide="error = null"
         >
-            <StatusBanner
-                v-for="warning in warnings"
-                :key="warning"
+            <MessageBanner
                 type="warning"
-            >
-                {{ warning }}
-            </StatusBanner>
+                :messages="warnings"
+            />
             <q-input
                 v-model="form.name"
                 label="Name *"
@@ -201,10 +194,10 @@ import { computed, onMounted, ref, useTemplateRef, watch } from "vue"
 import { useRoute } from "vue-router"
 import type { QTableColumn } from "quasar"
 import StatusBadge from "@/components/StatusBadge.vue"
-import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import EditNameButton from "../components/EditNameButton.vue"
 import ManagementTable from "../components/ManagementTable.vue"
+import MessageBanner from "../components/MessageBanner.vue"
 import ManagementDialog from "../components/ManagementDialog.vue"
 import YearErrorBanner from "../components/YearErrorBanner.vue"
 import { useViperOneLink } from "../composables/use-viper-one-link"
@@ -280,29 +273,29 @@ const courseTitle = computed(() => courses.value?.get(courseKey(form.value!.subj
 const digitsOnly = (v: string | null) => /^\s*\d*\s*$/.test(v ?? "") || "Digits only"
 
 // Unusual but allowed, so these warn and never block the save
-const warnings = computed(() => {
-    const edited = form.value
-    if (!edited) return []
+const warnings = computed(() => (form.value ? [...activeWarnings(form.value), ...courseWarnings(form.value)] : []))
+
+/** What an active rotation should not share with others */
+function activeWarnings(edited: RotationSettings) {
+    if (!edited.active) return []
     const found: string[] = []
     const others = rotations.value.filter((r) => r.active && r.rotId !== editingId.value)
     const same = (a: string, b: string) => a.trim() !== "" && a.trim().toLowerCase() === b.trim().toLowerCase()
-    if (edited.active) {
-        const named = others.find((r) => same(edited.name, r.name))
-        if (named) found.push(`Another active rotation is already named ${named.name}.`)
-        const abbreviated = others.find((r) => same(edited.abbreviation, r.abbreviation))
-        if (abbreviated)
-            found.push(`${abbreviated.name} already uses the VOLES abbreviation ${abbreviated.abbreviation}.`)
-        const service = services.value.find((s) => s.serviceId === edited.serviceId)
-        if (service && !service.active) found.push(`The service ${service.serviceName} is inactive.`)
-    }
+    const named = others.find((r) => same(edited.name, r.name))
+    if (named) found.push(`Another active rotation is already named ${named.name}.`)
+    const abbreviated = others.find((r) => same(edited.abbreviation, r.abbreviation))
+    if (abbreviated) found.push(`${abbreviated.name} already uses the VOLES abbreviation ${abbreviated.abbreviation}.`)
+    const service = services.value.find((s) => s.serviceId === edited.serviceId)
+    if (service && !service.active) found.push(`The service ${service.serviceName} is inactive.`)
+    return found
+}
+
+function courseWarnings(edited: RotationSettings) {
     // No course number is normal (Vacation, Didactic Instruction)
     const number = edited.courseNumber?.trim()
-    if (number && courses.value && !courseTitle.value) {
-        const course = courseKey(edited.subjectCode, number)
-        found.push(`Course ${course} is not in Banner. Check the subject code and number.`)
-    }
-    return found
-})
+    if (!number || !courses.value || courseTitle.value) return []
+    return [`Course ${courseKey(edited.subjectCode, number)} is not in Banner. Check the subject code and number.`]
+}
 
 const anyWeeksDiffer = computed(() =>
     visibleRotations.value.some((r) => gradeModes.value?.get(r.rotId)?.hasOtherWeekModes),

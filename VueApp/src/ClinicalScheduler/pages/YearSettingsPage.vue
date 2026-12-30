@@ -2,12 +2,10 @@
     <div class="q-pa-md">
         <h1>Year &amp; Didactic Settings</h1>
 
-        <StatusBanner
-            v-if="error"
+        <MessageBanner
             type="error"
-        >
-            {{ error }}
-        </StatusBanner>
+            :messages="error"
+        />
 
         <div class="row items-center q-gutter-sm q-mb-md">
             <q-select
@@ -72,7 +70,7 @@
                             stack-label
                             dense
                             outlined
-                            :rules="[required, (v: string) => v >= rolloverStart || 'Before the start']"
+                            :rules="[required, notBeforeStart]"
                         />
                     </div>
                     <div class="row q-gutter-sm">
@@ -121,28 +119,22 @@
                             :key="field.key"
                             v-model="form[field.key]"
                             type="datetime-local"
-                            :label="field.hint ? field.label : `${field.label} *`"
+                            :label="field.label"
                             :hint="field.hint"
                             stack-label
                             dense
                             outlined
-                            :rules="field.hint ? [] : [required]"
+                            :rules="field.rules"
                         />
                     </div>
                 </fieldset>
                 <fieldset>
                     <legend>Fall CRNs and weeks</legend>
-                    <StatusBanner
-                        v-if="check"
+                    <MessageBanner
                         :type="check.type"
+                        :messages="check.lines"
                         class="text-width"
                     >
-                        <div
-                            v-for="line in check.lines"
-                            :key="line"
-                        >
-                            {{ line }}
-                        </div>
                         <template
                             v-if="mismatches.length"
                             #action
@@ -156,7 +148,7 @@
                                 @click="applyExpected"
                             />
                         </template>
-                    </StatusBanner>
+                    </MessageBanner>
                     <div class="field-grid">
                         <q-input
                             v-model="form.saStreamCrn"
@@ -182,7 +174,7 @@
                             dense
                             outlined
                             class="new-row"
-                            :rules="[(v: number) => (v >= 1 && v <= 99) || 'Enter 1 to 99']"
+                            :rules="[weekCount]"
                         />
                         <q-checkbox
                             ref="editCheckbox"
@@ -246,11 +238,11 @@
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue"
 import { inflect } from "inflection"
 import "@/styles/compact-form.css"
-import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
 import { useUnsavedChanges } from "@/composables/use-unsaved-changes"
 import DidacticsSection from "../components/DidacticsSection.vue"
+import MessageBanner from "../components/MessageBanner.vue"
 import { useConfirmDiscard } from "../composables/use-confirm-discard"
 import { useKeepFocus } from "../composables/use-keep-focus"
 import { useYearContext } from "../composables/use-year-context"
@@ -259,21 +251,19 @@ import { required } from "../utils/form-rules"
 import type { ExpectedYearSettings, YearSettings, YearSettingsUpdate } from "../types/management-types"
 
 type DateKey = "openDate" | "closeDate" | "extRequestOpen" | "extRequestDeadline" | "extRequestReopen"
-// A date with a hint is optional
-const DATE_GROUPS: { legend: string; fields: { key: DateKey; label: string; hint?: string }[] }[] = [
+type DateField = { key: DateKey; label: string; hint?: string; rules: (typeof required)[] }
+const requiredDate = (key: DateKey, label: string): DateField => ({ key, label: `${label} *`, rules: [required] })
+const DATE_GROUPS: { legend: string; fields: DateField[] }[] = [
     {
         legend: "Student selection",
-        fields: [
-            { key: "openDate", label: "Opens" },
-            { key: "closeDate", label: "Closes" },
-        ],
+        fields: [requiredDate("openDate", "Opens"), requiredDate("closeDate", "Closes")],
     },
     {
         legend: "Externship requests",
         fields: [
-            { key: "extRequestOpen", label: "Open" },
-            { key: "extRequestDeadline", label: "Deadline" },
-            { key: "extRequestReopen", label: "Reopen", hint: "Leave blank to keep requests closed" },
+            requiredDate("extRequestOpen", "Open"),
+            requiredDate("extRequestDeadline", "Deadline"),
+            { key: "extRequestReopen", label: "Reopen", hint: "Leave blank to keep requests closed", rules: [] },
         ],
     },
 ]
@@ -294,6 +284,8 @@ const busy = computed(() => saving.value || rollingOver.value)
 useKeepFocus(busy)
 const rolloverStart = ref("")
 const rolloverEnd = ref("")
+const notBeforeStart = (v: string) => v >= rolloverStart.value || "Before the start"
+const weekCount = (v: number) => (v >= 1 && v <= 99) || "Enter 1 to 99"
 const creating = ref(false)
 const createButton = useTemplateRef<{ $el: HTMLElement }>("createButton")
 
@@ -348,10 +340,10 @@ const mismatches = computed(() =>
         return value !== null && String(form.value?.[key] ?? "").trim() !== String(value)
     }),
 )
-const check = computed((): { type: "success" | "warning" | "info"; lines: string[] } | null => {
+const check = computed((): { type: "success" | "warning" | "info"; lines: string[] } => {
     if (checkFailed.value) return { type: "warning", lines: ["The CRNs and weeks could not be checked."] }
     const found = expected.value
-    if (!found) return null
+    if (!found) return { type: "info", lines: [] }
     const missing = CHECKED_FIELDS.filter(({ key }) => found[key] === null).map(
         ({ label, source }) => `${label}: nothing in ${source} to compare with.`,
     )

@@ -2,12 +2,10 @@
     <div class="q-pa-md">
         <h1>Visiting Students</h1>
 
-        <StatusBanner
-            v-if="pageError"
+        <MessageBanner
             type="error"
-        >
-            {{ pageError }}
-        </StatusBanner>
+            :messages="pageError"
+        />
         <YearErrorBanner :error="yearError" />
 
         <div class="control-row q-mb-md">
@@ -54,11 +52,7 @@
                 row-key="id"
                 :loading="loading"
                 :filter="filter"
-                :no-data-label="
-                    visitorsFailed || yearError
-                        ? 'The visiting students could not be loaded.'
-                        : 'No visitors for this year.'
-                "
+                :no-data-label="noVisitorsLabel"
             >
                 <template #cell-actions="{ row }">
                     <q-btn
@@ -112,11 +106,7 @@
                 row-key="externalStudentId"
                 :loading="loading"
                 :filter="filter"
-                :no-data-label="
-                    externalFailed || yearError
-                        ? 'The external students could not be loaded.'
-                        : 'No external students for this year.'
-                "
+                :no-data-label="noExternalsLabel"
             >
                 <template #cell-schedule="{ row }">
                     <q-btn
@@ -219,7 +209,7 @@
             </template>
 
             <div
-                v-if="dialog === 'visitor' || dialog === 'external'"
+                v-if="hasWeeks"
                 class="row q-col-gutter-sm"
             >
                 <q-select
@@ -255,10 +245,7 @@
             <template v-if="dialog === 'promote' && promoting">
                 <p>
                     {{ promoting.firstName }} {{ promoting.lastName }} becomes a visitor for {{ gradYear }}.
-                    <template v-if="promoting.scheduledWeeks">
-                        Their {{ promoting.scheduledWeeks }} scheduled
-                        {{ inflect("week", promoting.scheduledWeeks) }} move with them.
-                    </template>
+                    {{ scheduledWeeksNote }}
                 </p>
                 <q-input
                     v-model="campusEmail"
@@ -283,23 +270,12 @@
 
             <template #actions>
                 <template v-if="dialog === 'external' && editingExternal">
-                    <q-btn
-                        flat
-                        dense
-                        no-caps
-                        color="negative"
-                        label="Delete"
-                        :disable="editingExternal.scheduledWeeks > 0 || saving"
-                        :aria-describedby="editingExternal.scheduledWeeks > 0 ? 'external-scheduled' : undefined"
-                        @click="deleteExternal(editingExternal)"
+                    <DeleteButton
+                        :blocked="editingExternal.scheduledWeeks > 0"
+                        reason="Has scheduled weeks."
+                        :saving="saving"
+                        @delete="deleteExternal(editingExternal)"
                     />
-                    <span
-                        v-if="editingExternal.scheduledWeeks > 0"
-                        id="external-scheduled"
-                        class="text-grey"
-                    >
-                        Has scheduled weeks.
-                    </span>
                     <q-space />
                 </template>
             </template>
@@ -317,9 +293,11 @@ import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
 import { usePersonSearch } from "@/composables/use-person-search"
 import { useDateFunctions } from "@/composables/DateFunctions"
+import DeleteButton from "../components/DeleteButton.vue"
 import EditNameButton from "../components/EditNameButton.vue"
 import ManagementDialog from "../components/ManagementDialog.vue"
 import ManagementTable from "../components/ManagementTable.vue"
+import MessageBanner from "../components/MessageBanner.vue"
 import { useViperOneLink } from "../composables/use-viper-one-link"
 import { useYearContext } from "../composables/use-year-context"
 import { VisitingStudentService } from "../services/visiting-student-service"
@@ -356,6 +334,16 @@ const error = ref<string | null>(null)
 const loadError = ref<string | null>(null)
 const visitorsFailed = ref(false)
 const externalFailed = ref(false)
+const noVisitorsLabel = computed(() =>
+    visitorsFailed.value || yearError.value
+        ? "The visiting students could not be loaded."
+        : "No visitors for this year.",
+)
+const noExternalsLabel = computed(() =>
+    externalFailed.value || yearError.value
+        ? "The external students could not be loaded."
+        : "No external students for this year.",
+)
 
 const dialog = ref<Dialog | null>(null)
 // Still set while the closed dialog hands focus back
@@ -368,6 +356,10 @@ const dialogYear = ref<number | null>(null)
 const editingVisitor = ref<Visitor | null>(null)
 const editingExternal = ref<ExternalStudent | null>(null)
 const promoting = ref<ExternalStudent | null>(null)
+const scheduledWeeksNote = computed(() => {
+    const count = promoting.value?.scheduledWeeks ?? 0
+    return count > 0 ? `Their ${count} scheduled ${inflect("week", count)} move with them.` : ""
+})
 const visitorForm = reactive({ mothraId: null as string | null })
 const externalForm = reactive({ firstName: "", lastName: "", email: "" })
 const weekRange = reactive({ startWeekId: null as number | null, endWeekId: null as number | null })
@@ -414,6 +406,7 @@ const isEdit = computed(
         (dialog.value === "visitor" && editingVisitor.value !== null) ||
         (dialog.value === "external" && editingExternal.value !== null),
 )
+const hasWeeks = computed(() => dialog.value === "visitor" || dialog.value === "external")
 const submitLabel = computed(() => (dialog.value === "promote" ? "Promote" : "Save"))
 // A visitor needs both weeks; an external student may have neither, but not just one
 const weekRule = (other: number | null) => (v: number | null) =>

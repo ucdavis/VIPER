@@ -243,7 +243,6 @@ const warnings = computed(() => {
     const sameName = others.find((s) => same(s.serviceName, f.serviceName))
     const sameShort = others.find((s) => same(s.shortName, f.shortName))
     const sameCourse = others.find((s) => num(f.canvasCourseId) !== null && s.canvasCourseId === f.canvasCourseId)
-    const permission = f.scheduleEditPermission?.trim()
     return {
         names: [
             sameName && `Another active service is named ${sameName.serviceName}.`,
@@ -259,12 +258,15 @@ const warnings = computed(() => {
             .filter(Boolean)
             .join(" "),
         canvas: sameCourse ? `${sameCourse.serviceName} already uses this Canvas course.` : "",
-        permission:
-            permission && props.editPermissions.length && !props.editPermissions.some((p) => same(p, permission))
-                ? `RAPS has no permission named ${permission}, so it grants no one access.`
-                : "",
+        permission: permissionWarning(f.scheduleEditPermission?.trim()),
     }
 })
+
+function permissionWarning(permission: string | undefined) {
+    if (!permission || !props.editPermissions.length || props.editPermissions.some((p) => same(p, permission)))
+        return ""
+    return `RAPS has no permission named ${permission}, so it grants no one access.`
+}
 </script>
 
 <style scoped>

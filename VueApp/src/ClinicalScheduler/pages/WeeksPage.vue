@@ -2,24 +2,15 @@
     <div class="q-pa-md">
         <h1>Weeks</h1>
 
-        <StatusBanner
-            v-if="error"
+        <MessageBanner
             type="error"
-        >
-            {{ error }}
-        </StatusBanner>
+            :messages="error"
+        />
         <YearErrorBanner :error="yearError" />
-        <StatusBanner
-            v-if="listWarnings.length"
+        <MessageBanner
             type="warning"
-        >
-            <div
-                v-for="warning in listWarnings"
-                :key="warning"
-            >
-                {{ warning }}
-            </div>
-        </StatusBanner>
+            :messages="listWarnings"
+        />
 
         <q-select
             :model-value="gradYear"
@@ -57,12 +48,10 @@
             is-edit
             @submit="save"
         >
-            <StatusBanner
-                v-if="editingWeek.sharedWithGradYears.length"
+            <MessageBanner
                 type="warning"
-            >
-                This week is shared with {{ editingWeek.sharedWithGradYears.join(", ") }}; changes apply there too.
-            </StatusBanner>
+                :messages="sharedWarning"
+            />
             <q-input
                 v-model="form.dateStart"
                 type="date"
@@ -99,17 +88,10 @@
                 v-model="form.extendedRotation"
                 label="Extended rotation"
             />
-            <StatusBanner
-                v-if="formWarnings.length"
+            <MessageBanner
                 type="warning"
-            >
-                <div
-                    v-for="warning in formWarnings"
-                    :key="warning"
-                >
-                    {{ warning }}
-                </div>
-            </StatusBanner>
+                :messages="formWarnings"
+            />
         </ManagementDialog>
     </div>
 </template>
@@ -117,13 +99,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import type { QTableColumn } from "quasar"
-import StatusBanner from "@/components/StatusBanner.vue"
 import YearErrorBanner from "../components/YearErrorBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useDateFunctions } from "@/composables/DateFunctions"
 import EditNameButton from "../components/EditNameButton.vue"
 import ManagementDialog from "../components/ManagementDialog.vue"
 import ManagementTable from "../components/ManagementTable.vue"
+import MessageBanner from "../components/MessageBanner.vue"
 import { useYearContext } from "../composables/use-year-context"
 import { YearSettingsService } from "../services/year-settings-service"
 import { weekFormWarnings, weekListWarnings } from "../utils/week-checks"
@@ -164,6 +146,10 @@ const formWarnings = computed(() =>
         ? weekFormWarnings(form.value, editingWeek.value, weeks.value)
         : [],
 )
+const sharedWarning = computed(() => {
+    const years = editingWeek.value?.sharedWithGradYears ?? []
+    return years.length > 0 ? `This week is shared with ${years.join(", ")}; changes apply there too.` : null
+})
 const startWeekLocked = computed(() => editingWeek.value?.weekNum === 1 && editingWeek.value.startWeek)
 
 let latestLoadId = 0

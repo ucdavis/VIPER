@@ -34,8 +34,8 @@ function weekList(nums: number[]) {
     return `${inflect("Week", new Set(nums).size)} ${text.join(", ")}`
 }
 
-/** Problems in a grad year's saved weeks. They are warnings: VIPER 1 never checked any of them. */
-function weekListWarnings(weeks: ManagedWeek[]) {
+/** Weeks that share days, and weeks followed by missing days */
+function dateProblems(weeks: ManagedWeek[]) {
     const overlaps: number[] = []
     const gaps: number[] = []
     let latest: ManagedWeek | null = null
@@ -49,30 +49,38 @@ function weekListWarnings(weeks: ManagedWeek[]) {
             latest = w
         }
     }
+    return { overlaps, gaps }
+}
 
-    const earlierTerm: number[] = []
+/** Weeks whose term is before that of a week they follow */
+function earlierTermWeeks(weeks: ManagedWeek[]) {
+    const found: number[] = []
     let highestTerm = 0
     for (const w of weeks.filter((x) => x.termCode !== NO_TERM).toSorted((x, y) => x.weekNum - y.weekNum)) {
         if (w.termCode < highestTerm) {
-            earlierTerm.push(w.weekNum)
+            found.push(w.weekNum)
         } else {
             highestTerm = w.termCode
         }
     }
+    return found
+}
 
+/** Problems in a grad year's saved weeks. They are warnings: VIPER 1 never checked any of them. */
+function weekListWarnings(weeks: ManagedWeek[]) {
+    const { overlaps, gaps } = dateProblems(weeks)
     const oddLength = weeks.filter((w) => !isMondayToSunday(day(w.dateStart), day(w.dateEnd))).map((w) => w.weekNum)
     const noTerm = weeks.filter((w) => w.termCode === NO_TERM).map((w) => w.weekNum)
-
-    const firstWeekNotStart = weeks.some((w) => w.weekNum === 1 && !w.startWeek)
-    return [
-        overlaps.length > 0 && `${weekList(overlaps)} overlap. Fix their dates so each day falls in one week.`,
-        gaps.length > 0 && `There are days missing after ${weekList(gaps).toLowerCase()}. Fix the dates.`,
-        oddLength.length > 0 && `${weekList(oddLength)}: not Monday to Sunday. Check the dates.`,
-        earlierTerm.length > 0 &&
-            `${weekList(earlierTerm)}: term is earlier than a previous week's. Check the term code.`,
-        noTerm.length > 0 && `${weekList(noTerm)}: no term (${NO_TERM}). Set the term code.`,
-        firstWeekNotStart && "Week 1 is not a start week. Edit it and check Start week.",
-    ].filter((warning) => warning !== false)
+    const firstWeekNotStart = weeks.filter((w) => w.weekNum === 1 && !w.startWeek).map((w) => w.weekNum)
+    const problems: [number[], (list: string) => string][] = [
+        [overlaps, (list) => `${list} overlap. Fix their dates so each day falls in one week.`],
+        [gaps, (list) => `There are days missing after ${list.toLowerCase()}. Fix the dates.`],
+        [oddLength, (list) => `${list}: not Monday to Sunday. Check the dates.`],
+        [earlierTermWeeks(weeks), (list) => `${list}: term is earlier than a previous week's. Check the term code.`],
+        [noTerm, (list) => `${list}: no term (${NO_TERM}). Set the term code.`],
+        [firstWeekNotStart, (list) => `${list} is not a start week. Edit it and check Start week.`],
+    ]
+    return problems.filter(([nums]) => nums.length > 0).map(([nums, describe]) => describe(weekList(nums)))
 }
 
 /** Problems with the values being entered for one week, compared with the other weeks of its grad year */

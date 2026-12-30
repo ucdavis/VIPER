@@ -2,24 +2,18 @@
     <div class="q-pa-md">
         <h1>Weekly Preferences</h1>
 
-        <StatusBanner
-            v-if="error"
+        <MessageBanner
             type="error"
-        >
-            {{ error }}
-        </StatusBanner>
-        <StatusBanner
-            v-if="lateSaveError"
+            :messages="error"
+        />
+        <MessageBanner
             type="error"
-        >
-            {{ lateSaveError }}
-        </StatusBanner>
-        <StatusBanner
-            v-if="rotationsError"
+            :messages="lateSaveError"
+        />
+        <MessageBanner
             type="error"
-        >
-            {{ rotationsError }}
-        </StatusBanner>
+            :messages="rotationsError"
+        />
         <YearErrorBanner :error="yearError" />
 
         <DefineSaveButton>
@@ -110,18 +104,11 @@
                 </span>
             </div>
 
-            <StatusBanner
-                v-if="warnings.length"
+            <MessageBanner
                 type="warning"
+                :messages="warnings"
                 class="q-mb-md"
-            >
-                <div
-                    v-for="warning in warnings"
-                    :key="warning"
-                >
-                    {{ warning }}
-                </div>
-            </StatusBanner>
+            />
 
             <div ref="prefsTable">
                 <ManagementTable
@@ -221,9 +208,9 @@ import { inflect } from "inflection"
 import { useRoute, useRouter } from "vue-router"
 import { createReusableTemplate } from "@vueuse/core"
 import type { QTableColumn } from "quasar"
-import StatusBanner from "@/components/StatusBanner.vue"
 import { useDateFunctions } from "@/composables/DateFunctions"
 import ManagementTable from "../components/ManagementTable.vue"
+import MessageBanner from "../components/MessageBanner.vue"
 import YearErrorBanner from "../components/YearErrorBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDiscard } from "../composables/use-confirm-discard"

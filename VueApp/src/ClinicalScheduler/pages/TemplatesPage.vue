@@ -2,12 +2,10 @@
     <div class="q-pa-md">
         <h1>Email Templates</h1>
 
-        <StatusBanner
-            v-if="allErrors"
+        <MessageBanner
             type="error"
-        >
-            {{ allErrors }}
-        </StatusBanner>
+            :messages="allErrors"
+        />
         <StatusBanner
             v-for="conflict in roleConflicts"
             :key="conflict.use"
@@ -94,18 +92,11 @@
                 >
                     Last changed {{ formatDate(selected.modified) }}
                 </p>
-                <StatusBanner
-                    v-if="warnings.length > 0"
+                <MessageBanner
                     type="warning"
+                    :messages="warnings"
                     class="q-mb-md"
-                >
-                    <div
-                        v-for="warning in warnings"
-                        :key="warning"
-                    >
-                        {{ warning }}
-                    </div>
-                </StatusBanner>
+                />
                 <div class="row q-gutter-sm">
                     <q-btn
                         type="submit"
@@ -121,22 +112,13 @@
                             Save
                         </template>
                     </q-btn>
-                    <q-btn
+                    <DeleteButton
                         v-if="selected"
-                        flat
-                        color="negative"
-                        label="Delete"
-                        :disable="inUse"
-                        :aria-describedby="inUse ? 'template-in-use' : undefined"
-                        @click="remove"
+                        :blocked="inUse"
+                        reason="In use by scheduled emails."
+                        :saving="saving"
+                        @delete="remove"
                     />
-                    <span
-                        v-if="inUse"
-                        id="template-in-use"
-                        class="text-grey self-center"
-                    >
-                        In use by scheduled emails.
-                    </span>
                 </div>
             </q-form>
 
@@ -157,6 +139,8 @@
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import StatusBanner from "@/components/StatusBanner.vue"
+import DeleteButton from "../components/DeleteButton.vue"
+import MessageBanner from "../components/MessageBanner.vue"
 import TemplateBodyField from "../components/TemplateBodyField.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
