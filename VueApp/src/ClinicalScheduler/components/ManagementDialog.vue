@@ -10,6 +10,7 @@
         :confirm-close="canClose"
         @update:model-value="emit('update:modelValue', $event)"
         @submit="emit('submit')"
+        @hide="restoreFocus"
     >
         <!-- Covers the card while a request runs, so its response cannot discard edits -->
         <q-inner-loading :showing="saving" />
@@ -42,8 +43,10 @@ const props = withDefaults(
         saving: boolean
         error: string | null
         submitLabel?: string
+        /** Takes focus on close when the button that opened the dialog is gone, as after a delete */
+        returnFocus?: { $el: HTMLElement } | null
     }>(),
-    { submitLabel: "Save" },
+    { submitLabel: "Save", returnFocus: null },
 )
 const emit = defineEmits<{ "update:modelValue": [open: boolean]; submit: [] }>()
 
@@ -58,6 +61,11 @@ watch(
     },
     { immediate: true },
 )
+
+// Quasar refocuses the opening button before emitting hide, so focus is on the body only when it was removed
+function restoreFocus() {
+    if (document.activeElement === document.body) props.returnFocus?.$el.focus()
+}
 
 async function canClose() {
     return !props.saving && (await confirmClose())
