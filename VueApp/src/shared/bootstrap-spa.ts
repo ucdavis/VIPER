@@ -4,6 +4,7 @@ import { createPinia } from "pinia"
 import type { Router } from "vue-router"
 import { initializeQuasar } from "@/composables/QuasarConfig"
 import { applicationBase } from "./application-base"
+import { reloadOnStaleChunk } from "./reload-on-stale-chunk"
 
 /* oxlint-disable import/no-unassigned-import -- CSS imports for side effects */
 import "quasar/dist/quasar.css"
@@ -22,6 +23,8 @@ export function bootstrapSpa({ areaPath, appComponent, router, provides }: Boots
     if (!globalThis.location.pathname.toLowerCase().startsWith(`${base}${areaPath}`.toLowerCase())) {
         return
     }
+
+    reloadOnStaleChunk(router)
 
     const pinia = createPinia()
     const app = createApp(appComponent)
