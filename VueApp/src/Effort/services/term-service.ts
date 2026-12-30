@@ -43,7 +43,7 @@ class TermService {
     }
 
     /**
-     * Get future terms available to add to the Effort system.
+     * Get terms from the past year available to add to the Effort system.
      */
     async getAvailableTerms(): Promise<AvailableTermDto[]> {
         const response = await get(`${this.baseUrl}/available`)

@@ -288,7 +288,7 @@ public class TermsController : BaseEffortController
     }
 
     /// <summary>
-    /// Get future terms from vwTerms that are not yet in the Effort system.
+    /// Get terms from vwTerms that started in the past year and are not yet in the Effort system.
     /// </summary>
     [HttpGet("available")]
     [Permission(Allow = EffortPermissions.ManageTerms)]

@@ -68,6 +68,8 @@ public class HarvestService : IHarvestService
         harvestContext.Preview.TermCode = termCode;
         harvestContext.Preview.TermName = _termService.GetTermName(termCode);
 
+        await WarnIfTermNotEndedAsync(harvestContext, ct);
+
         // Run all phases in order
         foreach (var phase in _phases.Where(p => p.ShouldExecute(termCode)).OrderBy(p => p.Order))
         {
@@ -82,6 +84,26 @@ public class HarvestService : IHarvestService
         await DetectExistingAndRemovedItemsAsync(harvestContext, ct);
 
         return harvestContext.Preview;
+    }
+
+    /// <summary>
+    /// Preview only: the user sees it before deciding to harvest.
+    /// </summary>
+    private async Task WarnIfTermNotEndedAsync(HarvestContext context, CancellationToken ct)
+    {
+        var termEnd = await _viperContext.Terms
+            .AsNoTracking()
+            .Where(t => t.TermCode == context.TermCode)
+            .Select(t => (DateTime?)t.EndDate)
+            .FirstOrDefaultAsync(ct);
+
+        if (termEnd >= DateTime.Today)
+        {
+            context.Preview.Warnings.Add(new HarvestWarning
+            {
+                Message = $"This term does not end until {termEnd:M/d/yyyy}: courses, enrollment, and schedules may still change"
+            });
+        }
     }
 
     public async Task<HarvestResultDto> ExecuteHarvestAsync(int termCode, int modifiedBy, CancellationToken ct = default)

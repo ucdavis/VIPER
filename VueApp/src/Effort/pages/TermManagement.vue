@@ -47,7 +47,7 @@
                 <q-btn
                     v-if="availableTerms.length > 0"
                     icon="add"
-                    label="Add Future Term"
+                    label="Add Term"
                     color="primary"
                     dense
                     no-caps
@@ -128,7 +128,7 @@
                 </div>
             </q-slide-transition>
 
-            <!-- Add Future Term (inline expand) -->
+            <!-- Add Term (inline expand) -->
             <q-slide-transition>
                 <div
                     v-show="showAddTermForm && availableTerms.length > 0"
@@ -160,7 +160,7 @@
                             class="expected-close-input"
                         />
                         <q-btn
-                            label="Add Term"
+                            label="Add"
                             color="primary"
                             dense
                             :disable="!selectedNewTerm"

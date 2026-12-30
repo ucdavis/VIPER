@@ -2,7 +2,7 @@ namespace Viper.Areas.Effort.Models.DTOs.Responses;
 
 /// <summary>
 /// DTO for terms available to add to the Effort system.
-/// Represents future terms from vwTerms not yet in effort.TermStatus.
+/// Represents terms from vwTerms that started in the past year and are not yet in effort.TermStatus.
 /// </summary>
 public class AvailableTermDto
 {
