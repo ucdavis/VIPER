@@ -1,4 +1,4 @@
-# AI code review trial. Goes in .github/workflows/ai-code-review.yml
+# AI code review, on request.
 #
 # Runs only when someone with write access comments on a pull request:
 #   /ai-review        review it, or only what's new since the last review
