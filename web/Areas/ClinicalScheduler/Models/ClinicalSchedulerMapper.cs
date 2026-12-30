@@ -39,6 +39,19 @@ namespace Viper.Areas.ClinicalScheduler.Models
         [MapperIgnoreTarget(nameof(Rotation.InstructorSchedules))]
         public static partial void ApplyRotationSettings(SaveRotationRequest source, [MappingTarget] Rotation target);
 
+        public static partial EmailTemplateDto ToEmailTemplateDto(ExternalEmailTemplate source);
+
+        // The service sets the key, audit columns and trimmed label
+        [MapperIgnoreTarget(nameof(ExternalEmailTemplate.TemplateId))]
+        [MapperIgnoreTarget(nameof(ExternalEmailTemplate.Modified))]
+        [MapperIgnoreTarget(nameof(ExternalEmailTemplate.ModifiedBy))]
+        public static partial void ApplyEmailTemplate(SaveEmailTemplateRequest source, [MappingTarget] ExternalEmailTemplate target);
+
+        // The service trims the name and syncs the links
+        [MapperIgnoreTarget(nameof(CoreService.CoreId))]
+        [MapperIgnoreTarget(nameof(CoreService.ServiceLinks))]
+        public static partial void ApplyCoreService(SaveCoreServiceRequest source, [MappingTarget] CoreService target);
+
         // Service flag columns are nullable bits, except Externship, which is an int
         private static bool ToBool(bool? value) => value == true;
         private static bool ToBool(int? value) => value > 0;
