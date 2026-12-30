@@ -1,18 +1,17 @@
-# AI code review, on request.
+# AI code review, on request. For public ucdavis repositories, which can't call a workflow
+# in an internal one. It fetches the same review with a key instead.
+# Copy to .github/workflows/ai-code-review.yml on the default branch. Nothing to edit.
+# Needs two Actions secrets:
+#   ANTHROPIC_API_KEY      the project's own key
+#   AI_REVIEW_DEPLOY_KEY   the private half of a read-only deploy key on
+#                          ucdavis/wsvm-ai-code-review
 #
-# Runs only when someone with write access comments on a pull request:
+# Someone with write access comments on a pull request:
 #   /ai-review        review it, or only what's new since the last review
 #   /ai-review full   review the whole pull request again
 #
-# Runs the open source tool Open Code Review, which GitHub downloads at run time.
-# Changed code, and other files the reviewer opens for context, are sent to
-# Anthropic's API. Likely credentials are masked first, using scripts from the
-# internal repository ucdavis/wsvm-ai-code-review.
-#
-# Needs two Actions secrets: ANTHROPIC_API_KEY, and AI_REVIEW_DEPLOY_KEY (the private
-# half of a read-only deploy key on that repository).
-#
-# Comments only. It never approves, requests changes or blocks a merge.
+# Changed code, and other files the reviewer opens for context, are sent to Anthropic's
+# API. Likely credentials are masked first. Review comments are public.
 name: AI code review
 
 on:
@@ -22,170 +21,30 @@ on:
 permissions: {}
 
 jobs:
-  # This repository is public, so anyone can comment. The review job doesn't start
-  # or join the queue, and the API key isn't used, unless the commenter has write
-  # access. Pull requests from forks are refused.
-  request:
-    name: Check the request
+  ai-code-review:
     if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/ai-review')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      issues: write # react to the comment
-      pull-requests: read
-    outputs:
-      ok: ${{ steps.request.outputs.ok }}
-      full: ${{ steps.request.outputs.full }}
-      base_ref: ${{ steps.request.outputs.base_ref }}
-      head_sha: ${{ steps.request.outputs.head_sha }}
-    steps:
-      - name: Check the request
-        id: request
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.issue.number }}
-          COMMENT: ${{ github.event.comment.body }}
-          COMMENT_ID: ${{ github.event.comment.id }}
-          COMMENTER: ${{ github.event.comment.user.login }}
-        run: |
-          case "$(printf '%s' "$COMMENT" | tr -d '\r' | sed 's/[[:space:]]*$//')" in
-            '/ai-review') full=false ;;
-            '/ai-review full') full=true ;;
-            *) echo "::notice::Not a review request."; exit 0 ;;
-          esac
-          permission="$(gh api "repos/$REPO/collaborators/$COMMENTER/permission" --jq .permission)"
-          case "$permission" in
-            admin|write) ;;
-            *) echo "::notice::Only people with write access can request a review."; exit 0 ;;
-          esac
-          IFS=$'\t' read -r state head_repo base_ref head_sha < <(
-            gh api "repos/$REPO/pulls/$PR" --jq '[.state, .head.repo.full_name // "deleted", .base.ref, .head.sha] | @tsv')
-          if [ "$state" != open ] || [ "$head_repo" != "$REPO" ]; then
-            echo "::notice::Only open pull requests from branches in this repository are reviewed."
-            exit 0
-          fi
-          gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes --silent || true
-          {
-            echo "ok=true"
-            echo "full=$full"
-            echo "base_ref=$base_ref"
-            echo "head_sha=$head_sha"
-          } >> "$GITHUB_OUTPUT"
-
-  review:
-    name: AI code review
-    needs: request
-    if: needs.request.outputs.ok == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
       pull-requests: write
-    # One review at a time per pull request. The next request waits, and a newer
-    # one takes its place in the queue.
+      issues: write # react to the comment
+    # One review at a time per pull request. Anyone can comment on a public repository, so
+    # people from outside get a group of their own and can't push a request out of the queue.
     concurrency:
-      group: ai-code-review-${{ github.event.issue.number }}
+      group: ai-code-review-${{ contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) && github.event.issue.number || github.run_id }}
       cancel-in-progress: false
     steps:
-      # The action installs the tool from npm and can't pin a hash. So download it
-      # here, stop unless exactly these packages arrived, then keep npm offline so
-      # the action can only install the checked copies. Update these with the version.
-      - name: Download the review tool and check its hashes
-        run: |
-          expected='node_modules/@alibaba-group/ocr-linux-x64 sha512-w62fbQ1SNmlwmnc4Sgegw+u/vseJYDp3orOqIja22c6/X1GglfUCrSCq9AGjRlOF/fnbKPYv9FkFOJb0Bejzww==
-          node_modules/@alibaba-group/open-code-review sha512-49UcB2pbPkbkn51EuaCZgKxJ7BWrOZXbiYLs/6rwRaHc4LC9a5r2Sanpo7rGi8APRwOTlfBLr1MwKf7lxuI8CQ=='
-          dir="$(mktemp -d)"
-          npm install --prefix "$dir" --ignore-scripts --no-audit --no-fund @alibaba-group/open-code-review@1.15.5
-          actual="$(jq -r '.packages | to_entries[] | "\(.key) \(.value.integrity)"' "$dir/node_modules/.package-lock.json")"
-          [ "$actual" = "$expected" ] || { echo "::error::Unexpected packages or hashes: $actual"; exit 1; }
-          echo "npm_config_offline=true" >> "$GITHUB_ENV"
-
-      # A public repository can't call an internal one's workflow or actions, so fetch
-      # the scripts with a key.
-      - name: Get the masking scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ucdavis/wsvm-ai-code-review
-          ref: 874a3d136eff2215d354b24490d3c67745901401 # v2
+          ref: v3
           ssh-key: ${{ secrets.AI_REVIEW_DEPLOY_KEY }}
           persist-credentials: false
           path: ai-code-review-shared
-
-      # Puts a stand-in for the ocr command first in PATH. It masks the commits, then
-      # starts the real one. Moved because the next checkout empties the workspace.
-      - name: Mask likely credentials
-        run: |
-          mv ai-code-review-shared "$RUNNER_TEMP/"
-          echo "$RUNNER_TEMP/ai-code-review-shared/mask-secrets/bin" >> "$GITHUB_PATH"
-
-      # Stop here if the stand-in wouldn't be used: the review would run unmasked.
-      - name: Check that masking is on
-        run: '[ "$(command -v ocr)" -ef "$RUNNER_TEMP/ai-code-review-shared/mask-secrets/bin/ocr" ]'
-
-      # Checks out the default branch and reads the pull request as git data. It
-      # doesn't run the pull request's code.
-      - name: Review the pull request
-        uses: alibaba/open-code-review@fcc59d0f86d7ea7249d9678eb3efa71327c42576 # v1.15.5
-        env:
-          # No install scripts, so the tool can't fall back to an unchecked download.
-          npm_config_ignore_scripts: 'true'
+      # The review empties the workspace, so run it from outside.
+      - run: mv ai-code-review-shared "$RUNNER_TEMP/"
+      # Checks who commented before it uses the API key.
+      - uses: ./../../_temp/ai-code-review-shared/review
         with:
-          ocr_version: '1.15.5'
-          pr_number: ${{ github.event.issue.number }}
-          base_ref: ${{ needs.request.outputs.base_ref }}
-          head_sha: ${{ needs.request.outputs.head_sha }}
-          full_review: ${{ needs.request.outputs.full }}
-          llm_url: https://api.anthropic.com
-          llm_protocol: anthropic
-          llm_use_anthropic: 'true'
-          # The tool sends the key as a Bearer token unless told otherwise.
-          llm_auth_header: x-api-key
-          llm_auth_token: ${{ secrets.ANTHROPIC_API_KEY }}
-          llm_model: claude-opus-5-6
-          # Required. The action's default turns thinking off, which Opus 5.6
-          # rejects. output_config.effort is the model's own effort level.
-          # drop_block keeps long reviews alive: the tool condenses its own
-          # history, and Opus 5.6 otherwise answers that with an error.
-          llm_extra_body: >-
-            {"output_config":{"effort":"low"},"thinking":{"type":"adaptive","block_binding":{"prefix_mismatch_behavior":"drop_block"}}}
-          llm_extra_headers: anthropic-beta=thinking-binding-controls-2026-08-01
-          # The tool's own effort setting: low = one review pass per file group.
-          effort: low
-          # Stops a runaway review. Counts all tokens, cached ones included.
-          max_tokens_budget: '3000000'
-          # Later requests look only at commits pushed since the last review.
-          checkpoint_range: 'true'
-          sticky_summary: 'true'
-          incremental: 'true'
-
-      - name: Show tokens and estimated cost
-        if: always()
-        shell: bash
-        run: |
-          for f in "$RUNNER_TEMP"/ocr-review.*/ocr-result.json; do
-            [ -s "$f" ] || continue
-            # Opus 5.6 prices per million tokens: $4 in, $20 out, $5 cache write, $0.20 cache read
-            jq -r '.summary // empty
-              | (.cache_read_tokens // 0) as $r | (.cache_write_tokens // 0) as $w
-              | (((.input_tokens - $r - $w) * 4 + .output_tokens * 20 + $w * 5 + $r * 0.2) / 10000 | round / 100) as $usd
-              | "Open Code Review: \(.files_reviewed) files, \(.total_tokens) tokens, about $\($usd)"' \
-              "$f" | tee -a "$GITHUB_STEP_SUMMARY" || true
-          done
-
-  # Comment-triggered runs don't appear in the pull request's checks, so mark the
-  # comment if something went wrong.
-  flag-failure:
-    name: Flag a failed review
-    needs: [request, review]
-    if: failure()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      issues: write # react to the comment
-    steps:
-      - name: React to the comment
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMMENT_URL: repos/${{ github.repository }}/issues/comments/${{ github.event.comment.id }}
-        run: gh api "$COMMENT_URL/reactions" -f content=confused --silent
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
