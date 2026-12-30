@@ -1150,28 +1150,26 @@ public sealed class TermServiceTests : IDisposable
     #region GetAvailableTermsAsync Tests
 
     [Fact]
-    public async Task GetAvailableTermsAsync_ReturnsFutureTerms_NotAlreadyInEffort()
+    public async Task GetAvailableTermsAsync_ReturnsTermsStartedInPastYear_NewestFirst()
     {
-        // Arrange - Add existing effort term
-        _context.Terms.Add(new EffortTerm { TermCode = 202510 });
+        // Arrange: one term on each side of both ends of the range, plus one already in Effort
+        _context.Terms.Add(new EffortTerm { TermCode = 202604 });
         await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        // Add terms to VIPER context (simulating vwTerms)
         _viperContext.Terms.AddRange(
-            new Term { TermCode = 202510, Description = "Fall 2025", StartDate = DateTime.Today.AddMonths(3), TermType = "Q" },
-            new Term { TermCode = 202520, Description = "Winter 2026", StartDate = DateTime.Today.AddMonths(6), TermType = "Q" },
-            new Term { TermCode = 202530, Description = "Spring 2026", StartDate = DateTime.Today.AddMonths(9), TermType = "Q" }
+            new Term { TermCode = 202509, Description = "Too old", StartDate = DateTime.Today.AddYears(-1).AddDays(-1), TermType = "S" },
+            new Term { TermCode = 202601, Description = "Oldest offered", StartDate = DateTime.Today.AddYears(-1), TermType = "Q" },
+            new Term { TermCode = 202604, Description = "Already in Effort", StartDate = DateTime.Today.AddMonths(-6), TermType = "S" },
+            new Term { TermCode = 202609, Description = "Started today", StartDate = DateTime.Today, TermType = "S" },
+            new Term { TermCode = 202610, Description = "Not started", StartDate = DateTime.Today.AddDays(1), TermType = "Q" }
         );
         await _viperContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
         var available = await _termService.GetAvailableTermsAsync(TestContext.Current.CancellationToken);
 
-        // Assert - Should exclude 202510 (already in Effort)
-        Assert.Equal(2, available.Count);
-        Assert.DoesNotContain(available, t => t.TermCode == 202510);
-        Assert.Contains(available, t => t.TermCode == 202520);
-        Assert.Contains(available, t => t.TermCode == 202530);
+        // Assert
+        Assert.Equal([202609, 202601], available.Select(t => t.TermCode));
     }
 
     [Fact]
@@ -1179,8 +1177,8 @@ public sealed class TermServiceTests : IDisposable
     {
         // Arrange - Add facility schedule term to VIPER context
         _viperContext.Terms.AddRange(
-            new Term { TermCode = 202520, Description = "Winter 2026", StartDate = DateTime.Today.AddMonths(6), TermType = "Q" },
-            new Term { TermCode = Term.FacilityScheduleTermCode, Description = "(DO NOT USE) Facility Schedule", StartDate = DateTime.Today.AddMonths(12), TermType = "Q" }
+            new Term { TermCode = 202520, Description = "Winter 2026", StartDate = DateTime.Today.AddMonths(-6), TermType = "Q" },
+            new Term { TermCode = Term.FacilityScheduleTermCode, Description = "(DO NOT USE) Facility Schedule", StartDate = DateTime.Today.AddMonths(-3), TermType = "Q" }
         );
         await _viperContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
@@ -1188,44 +1186,7 @@ public sealed class TermServiceTests : IDisposable
         var available = await _termService.GetAvailableTermsAsync(TestContext.Current.CancellationToken);
 
         // Assert - Should exclude facility schedule term
-        Assert.Single(available);
-        Assert.DoesNotContain(available, t => t.TermCode == Term.FacilityScheduleTermCode);
-    }
-
-    [Fact]
-    public async Task GetAvailableTermsAsync_ExcludesPastTerms()
-    {
-        // Arrange - Add past and future terms
-        _viperContext.Terms.AddRange(
-            new Term { TermCode = 202310, Description = "Fall 2023", StartDate = DateTime.Today.AddMonths(-12), TermType = "Q" },
-            new Term { TermCode = 202520, Description = "Winter 2026", StartDate = DateTime.Today.AddMonths(6), TermType = "Q" }
-        );
-        await _viperContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        // Act
-        var available = await _termService.GetAvailableTermsAsync(TestContext.Current.CancellationToken);
-
-        // Assert - Should exclude past term
-        Assert.Single(available);
-        Assert.DoesNotContain(available, t => t.TermCode == 202310);
-        Assert.Contains(available, t => t.TermCode == 202520);
-    }
-
-    [Fact]
-    public async Task GetAvailableTermsAsync_ReturnsEmptyList_WhenAllTermsAlreadyExist()
-    {
-        // Arrange - Add all future terms to Effort
-        _context.Terms.Add(new EffortTerm { TermCode = 202520 });
-        await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        _viperContext.Terms.Add(new Term { TermCode = 202520, Description = "Winter 2026", StartDate = DateTime.Today.AddMonths(6), TermType = "Q" });
-        await _viperContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        // Act
-        var available = await _termService.GetAvailableTermsAsync(TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Empty(available);
+        Assert.Equal([202520], available.Select(t => t.TermCode));
     }
 
     #endregion

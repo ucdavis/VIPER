@@ -541,12 +541,16 @@ public class TermService : ITermService
             .Select(t => t.TermCode)
             .ToListAsync(ct);
 
+        // Effort is harvested around or after the end of a term, so offer recent terms, not future ones
+        var today = DateTime.Today;
+        var oneYearAgo = today.AddYears(-1);
+
         var availableTerms = await _viperContext.Terms
             .AsNoTracking()
-            .Where(t => t.StartDate > DateTime.Today)
+            .Where(t => t.StartDate >= oneYearAgo && t.StartDate <= today)
             .Where(t => !EF.Parameter(existingTermCodes).Contains(t.TermCode))
             .Where(t => t.TermCode != Term.FacilityScheduleTermCode)
-            .OrderBy(t => t.TermCode)
+            .OrderByDescending(t => t.TermCode)
             .Select(t => new AvailableTermDto
             {
                 TermCode = t.TermCode,

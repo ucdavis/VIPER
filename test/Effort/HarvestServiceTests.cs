@@ -536,6 +536,30 @@ public sealed class HarvestServiceTests : IDisposable
         Assert.Equal(expectWarning, context.Preview.Warnings.Any(w => w.Message.StartsWith("This term has ended")));
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0, true)]
+    [InlineData(-1, false)]
+    public async Task GeneratePreviewAsync_WarnsWhenTermHasNotEnded(int daysUntilTermEnd, bool expectWarning)
+    {
+        // Arrange
+        _viperContext.Terms.Add(new Term
+        {
+            TermCode = TestTermCode,
+            Description = "Test Term",
+            StartDate = DateTime.Today.AddDays(daysUntilTermEnd - 90),
+            EndDate = DateTime.Today.AddDays(daysUntilTermEnd),
+            TermType = "S"
+        });
+        await _viperContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await _harvestService.GeneratePreviewAsync(TestTermCode, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(expectWarning, result.Warnings.Any(w => w.Message.StartsWith("This term does not end until")));
+    }
+
     [Fact]
     public async Task FacultyPhase_Execute_CreatesPersonWithNoEffortRecords()
     {
