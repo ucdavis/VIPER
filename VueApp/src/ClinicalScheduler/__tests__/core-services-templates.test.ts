@@ -95,7 +95,7 @@ describe("core services page", () => {
 
         await wrapper
             .findAll("button")
-            .find((b) => b.text().includes("Add Core Service"))!
+            .find((b) => b.text().includes("Add core service"))!
             .trigger("click")
 
         await vi.waitFor(() => expect(wrapper.findComponent({ name: "ManagementDialog" }).props("error")).toBe("Boom"))
@@ -140,7 +140,7 @@ describe("core services page", () => {
         await vi.waitFor(() => expect(ManagementService.getCoreServices).toHaveBeenCalledWith(1))
         await wrapper
             .findAll("button")
-            .find((b) => b.text().includes("Add Core Service"))!
+            .find((b) => b.text().includes("Add core service"))!
             .trigger("click")
         const dialog = wrapper.findComponent({ name: "ManagementDialog" })
         dialog.vm.$emit("submit")

@@ -9,7 +9,7 @@
             {{ pageError }}
         </StatusBanner>
 
-        <div class="row items-center q-gutter-md q-mb-md">
+        <div class="toolbar q-mb-md">
             <q-select
                 :model-value="emphasisId"
                 :options="emphases"
@@ -17,7 +17,7 @@
                 option-value="clinicalEmphasisId"
                 emit-value
                 map-options
-                label="Clinical Emphasis"
+                label="Clinical emphasis"
                 dense
                 options-dense
                 outlined
@@ -29,42 +29,37 @@
                 ref="addButton"
                 color="positive"
                 icon="add"
-                label="Add Core Service"
+                label="Add core service"
                 @click="startEdit(null)"
             />
         </div>
-        <p class="text-grey">Core services apply to every grad year.</p>
 
-        <q-table
+        <ManagementTable
             v-if="emphasisId"
             :rows="cores"
             :columns="columns"
+            title-column="coreName"
             row-key="coreId"
             :loading="loading"
             :no-data-label="
                 loadError ? 'The core services could not be loaded.' : 'This emphasis has no core services.'
             "
-            :pagination="{ rowsPerPage: 0 }"
-            hide-pagination
-            dense
-            flat
-            bordered
         >
-            <template #body-cell-coreName="props">
-                <q-td :props="props">
-                    <EditNameButton
-                        :name="props.row.coreName"
-                        @click="startEdit(props.row)"
-                    />
-                </q-td>
+            <template #cell-coreName="{ row }">
+                <EditNameButton
+                    :name="row.coreName"
+                    @click="startEdit(row)"
+                />
             </template>
-        </q-table>
-        <p
-            v-else
-            role="status"
-        >
-            Choose a clinical emphasis to see its core services.
-        </p>
+            <template #cell-services="{ row }">
+                <div
+                    v-for="service in row.services"
+                    :key="service.serviceId"
+                >
+                    {{ service.serviceName }}
+                </div>
+            </template>
+        </ManagementTable>
 
         <ManagementDialog
             v-if="form"
@@ -97,22 +92,15 @@
                     outlined
                     class="col-6 col-sm-3"
                     :rules="FIELD_RULES[field.key]"
-                    aria-describedby="core-weeks-hint"
                 />
             </div>
-            <p
-                id="core-weeks-hint"
-                class="text-grey"
-            >
-                Set both minimum and maximum weeks, or neither.
-            </p>
             <q-select
                 v-model="form.serviceIds"
                 :options="serviceOptions"
                 emit-value
                 map-options
                 multiple
-                label="Services that satisfy this core"
+                label="Services"
                 dense
                 options-dense
                 outlined
@@ -126,10 +114,21 @@
                         :remove-aria-label="`Remove ${scope.opt.label}`"
                         @remove="scope.removeAtIndex(scope.index)"
                     >
-                        {{ scope.opt.label }}
+                        <div class="ellipsis">{{ scope.opt.label }}</div>
                     </q-chip>
                 </template>
             </q-select>
+            <StatusBanner
+                v-if="warnings.length"
+                type="warning"
+            >
+                <div
+                    v-for="warning in warnings"
+                    :key="warning"
+                >
+                    {{ warning }}
+                </div>
+            </StatusBanner>
             <template #actions>
                 <q-btn
                     v-if="editingCore"
@@ -157,20 +156,22 @@
 import { computed, onMounted, ref, useTemplateRef, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import type { QTableColumn, ValidationRule } from "quasar"
+import { inflect } from "inflection"
 import StatusBanner from "@/components/StatusBanner.vue"
 import { showStatusNotification } from "@/composables/status-notification"
 import { useConfirmDialog } from "@/composables/use-confirm-dialog"
 import EditNameButton from "../components/EditNameButton.vue"
 import ManagementDialog from "../components/ManagementDialog.vue"
+import ManagementTable from "../components/ManagementTable.vue"
 import { ManagementService } from "../services/management-service"
 import { required } from "../utils/form-rules"
 import type { ClinicalEmphasis, CoreService, CoreServiceSave, ManagedService } from "../types/management-types"
 
 type NumberKey = "numWeeks" | "minWeeks" | "maxWeeks" | "coreOrder"
 const NUMBER_FIELDS: { key: NumberKey; label: string }[] = [
-    { key: "numWeeks", label: "Default Weeks *" },
-    { key: "minWeeks", label: "Min Weeks" },
-    { key: "maxWeeks", label: "Max Weeks" },
+    { key: "numWeeks", label: "Weeks *" },
+    { key: "minWeeks", label: "Min weeks" },
+    { key: "maxWeeks", label: "Max weeks" },
     { key: "coreOrder", label: "Order *" },
 ]
 
@@ -190,7 +191,7 @@ const weeks = (c: CoreService) =>
 
 const columns: QTableColumn<CoreService>[] = [
     { name: "coreOrder", label: "Order", field: "coreOrder", align: "left" },
-    { name: "coreName", label: "Core Service", field: "coreName", align: "left" },
+    { name: "coreName", label: "Core name", field: "coreName", align: "left" },
     { name: "weeks", label: "Weeks", field: weeks, align: "left" },
     {
         name: "services",
@@ -201,6 +202,7 @@ const columns: QTableColumn<CoreService>[] = [
 ]
 
 const route = useRoute()
+const pagePath = route.path
 const router = useRouter()
 const { confirmAction } = useConfirmDialog()
 
@@ -222,11 +224,20 @@ const addButton = useTemplateRef<{ $el: HTMLElement }>("addButton")
 const isBlank = (v: number | null | undefined) => typeof v !== "number"
 const bothOrNeither: ValidationRule = () =>
     isBlank(form.value?.minWeeks) === isBlank(form.value?.maxWeeks) || "Set both, or neither"
+const minNotAboveMax: ValidationRule = () => {
+    const { minWeeks, maxWeeks } = form.value ?? {}
+    return typeof minWeeks !== "number" || typeof maxWeeks !== "number" || minWeeks <= maxWeeks || "Min is above max"
+}
+// The server's limits; a blank passes, as the other rules decide whether it may be blank
+const wholeUpTo =
+    (limit: number): ValidationRule =>
+    (v) =>
+        typeof v !== "number" || (Number.isInteger(v) && v >= 0 && v <= limit) || `Whole number, 0 to ${limit}`
 const FIELD_RULES: Record<NumberKey, ValidationRule[]> = {
-    numWeeks: [required],
-    minWeeks: [bothOrNeither],
-    maxWeeks: [bothOrNeither],
-    coreOrder: [required],
+    numWeeks: [required, wholeUpTo(52)],
+    minWeeks: [bothOrNeither, wholeUpTo(52), minNotAboveMax],
+    maxWeeks: [bothOrNeither, wholeUpTo(52)],
+    coreOrder: [required, wholeUpTo(999)],
 }
 
 const emphasisId = computed(() => {
@@ -236,13 +247,47 @@ const emphasisId = computed(() => {
 const allErrors = computed(() => [optionsError.value, loadError.value, error.value].filter(Boolean).join(" ") || null)
 // While the dialog is open it shows the errors itself
 const pageError = computed(() => (editing.value ? null : allErrors.value))
-const dialogTitle = computed(() => editingCore.value?.coreName ?? "New Core Service")
+const dialogTitle = computed(() => editingCore.value?.coreName ?? "New core service")
 // Active services, plus any inactive ones linked to the core when the editor opened
 const serviceOptions = computed(() => {
     const linked = new Set(editingCore.value?.services.map((s) => s.serviceId))
     return services.value
         .filter((s) => s.active || linked.has(s.serviceId))
         .map((s) => ({ label: s.serviceName, value: s.serviceId }))
+})
+
+// Unusual but possible settings, so they warn and do not block the save
+const warnings = computed(() => {
+    const current = form.value
+    if (!current) return []
+    const { numWeeks, minWeeks, maxWeeks, coreOrder } = current
+    const name = current.coreName.trim().toLowerCase()
+    const others = cores.value.filter((c) => c.coreId !== editingCore.value?.coreId)
+    const chosen = services.value.filter((s) => current.serviceIds.includes(s.serviceId))
+    const found: string[] = []
+
+    if (name && others.some((c) => c.coreName.trim().toLowerCase() === name)) {
+        found.push("Another core service has this name.")
+    }
+    const sameOrder = others.filter((c) => c.coreOrder === coreOrder).map((c) => c.coreName)
+    if (sameOrder.length) found.push(`Order ${coreOrder} is also used by ${sameOrder.join(", ")}.`)
+    if (name && !current.serviceIds.length) found.push("No service is selected, so students cannot meet this core.")
+    const inactive = chosen.filter((s) => !s.active).map((s) => s.serviceName)
+    if (inactive.length) found.push(`Inactive: ${inactive.join(", ")}.`)
+
+    if (typeof numWeeks !== "number") return found
+    const low = typeof minWeeks === "number" ? minWeeks : numWeeks
+    const high = typeof maxWeeks === "number" ? maxWeeks : numWeeks
+    if (low <= high && (numWeeks < low || numWeeks > high)) {
+        found.push(`Weeks (${numWeeks}) is outside ${low} to ${high}.`)
+    }
+    // A service's blank limit is no limit
+    const offered = chosen.some((s) => (s.minWeeks ?? low) <= high && (s.maxWeeks ?? high) >= low)
+    if (chosen.length && low <= high && !offered) {
+        const wanted = low === high ? `${low} ${inflect("week", low)}` : `${low} to ${high} weeks`
+        found.push(`No selected service offers ${wanted}.`)
+    }
+    return found
 })
 
 function setEmphasis(value: number) {
@@ -277,6 +322,9 @@ async function loadOptions() {
     services.value = serviceResponse.success ? serviceResponse.result : []
     const errors = [...emphasisResponse.errors, ...serviceResponse.errors]
     optionsError.value = errors.length ? errors.join(" ") : null
+    // Show a list right away, unless the URL names one or the user has already left the page
+    const first = emphases.value[0]
+    if (first && !emphasisId.value && route.path === pagePath) setEmphasis(first.clinicalEmphasisId)
 }
 
 function startEdit(core: CoreService | null) {
@@ -288,7 +336,7 @@ function startEdit(core: CoreService | null) {
         numWeeks: settings.numWeeks,
         minWeeks: settings.minWeeks,
         maxWeeks: settings.maxWeeks,
-        coreOrder: settings.coreOrder ?? cores.value.length + 1,
+        coreOrder: settings.coreOrder ?? Math.max(0, ...cores.value.map((c) => c.coreOrder ?? 0)) + 1,
         serviceIds: settings.services.map((s) => s.serviceId),
     }
     error.value = null
@@ -346,6 +394,14 @@ onMounted(loadOptions)
 </script>
 
 <style scoped>
+/* A gap, not Quasar's gutters, whose negative margins misalign the row with the heading and table */
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+}
+
 .emphasis-select {
     min-width: 16rem;
 }
