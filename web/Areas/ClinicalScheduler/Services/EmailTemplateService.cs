@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Viper.Areas.ClinicalScheduler.Models;
 using Viper.Areas.ClinicalScheduler.Models.DTOs.Requests;
@@ -54,7 +55,13 @@ namespace Viper.Areas.ClinicalScheduler.Services
             }
 
             ClinicalSchedulerMapper.ApplyEmailTemplate(request, template);
-            if (template.Html) template.Text = _sanitizer.Sanitize(template.Text);
+            if (template.Html)
+            {
+                template.Text = _sanitizer.Sanitize(template.Text);
+                // [Required] accepts markup with no words, which would send a blank email
+                var words = Regex.Replace(template.Text, "<[^>]*>|&nbsp;", " ", RegexOptions.None, TimeSpan.FromSeconds(1));
+                if (string.IsNullOrWhiteSpace(words)) throw new InvalidOperationException("Enter a body.");
+            }
             template.Label = request.Label.Trim();
             template.Modified = DateTime.Now;
             template.ModifiedBy = modifiedByMothraId;

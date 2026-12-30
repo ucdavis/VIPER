@@ -182,7 +182,7 @@ describe("email templates page", () => {
 
         const wrapper = createTestWrapper({ component: TemplatesPage, router })
 
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 2026-12-01 by mgr1"))
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 12/1/2026"))
         const deleteButton = wrapper.findAll("button").find((b) => b.text().includes("Delete"))
         expect(deleteButton?.attributes("disabled")).toBeDefined()
     })
@@ -209,12 +209,12 @@ describe("email templates page", () => {
         const { router } = setupTest()
         await router.replace({ query: { template: "1" } })
         const wrapper = createTestWrapper({ component: TemplatesPage, router })
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 2026-12-01 by mgr1"))
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 12/1/2026"))
 
         wrapper.findComponent({ name: "QForm" }).vm.$emit("submit")
 
         await vi.waitFor(() => expect(wrapper.text()).toContain("Boom"))
-        expect(wrapper.text()).toContain("Last changed 2026-12-01 by mgr1")
+        expect(wrapper.text()).toContain("Last changed 12/1/2026")
     })
 
     it("moves the evaluations role in the kept list when the refresh after a save fails", async () => {
@@ -226,7 +226,7 @@ describe("email templates page", () => {
         const { router } = setupTest()
         await router.replace({ query: { template: "2" } })
         const wrapper = createTestWrapper({ component: TemplatesPage, router })
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 2026-12-01 by mgr1"))
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 12/1/2026"))
 
         wrapper.findComponent({ name: "QForm" }).vm.$emit("submit")
 
@@ -248,13 +248,13 @@ describe("email templates page", () => {
         await router.replace({ query: { template: "1" } })
         const wrapper = createTestWrapper({ component: TemplatesPage, router })
         await router.replace({ query: {} })
-        await vi.waitFor(() => expect(wrapper.find("input[aria-label='Label *']").exists()).toBeTruthy())
-        await wrapper.find("input[aria-label='Label *']").setValue("Draft")
+        await vi.waitFor(() => expect(wrapper.find("input[aria-label='Name *']").exists()).toBeTruthy())
+        await wrapper.find("input[aria-label='Name *']").setValue("Draft")
 
         finish(ok([template(1, "Evaluation", true)]))
 
         await vi.waitFor(() => expect(wrapper.findComponent({ name: "QSelect" }).props("options")).toHaveLength(2))
-        expect(wrapper.find<HTMLInputElement>("input[aria-label='Label *']").element.value).toBe("Draft")
+        expect(wrapper.find<HTMLInputElement>("input[aria-label='Name *']").element.value).toBe("Draft")
     })
 })
 
@@ -272,7 +272,7 @@ describe("email templates page with overlapping requests", () => {
         const { router } = setupTest()
         await router.replace({ query: { template: "1" } })
         const wrapper = createTestWrapper({ component: TemplatesPage, router })
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 2026-12-01 by mgr1"))
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 12/1/2026"))
         wrapper.findComponent({ name: "QForm" }).vm.$emit("submit")
         // The keyboard cannot edit the form while the save runs
         await vi.waitFor(() => expect(wrapper.find("form").attributes("inert")).toBeDefined())
@@ -282,7 +282,7 @@ describe("email templates page with overlapping requests", () => {
 
         await vi.waitFor(() => expect(ManagementService.getTemplates).toHaveBeenCalledTimes(2))
         expect(router.currentRoute.value.query.template).toBe("2")
-        expect(wrapper.find<HTMLInputElement>("input[aria-label='Label *']").element.value).toBe("Welcome")
+        expect(wrapper.find<HTMLInputElement>("input[aria-label='Name *']").element.value).toBe("Welcome")
     })
 
     it("shows the saved values in the same template reopened while its save runs", async () => {
@@ -299,8 +299,8 @@ describe("email templates page with overlapping requests", () => {
         const { router } = setupTest()
         await router.replace({ query: { template: "1" } })
         const wrapper = createTestWrapper({ component: TemplatesPage, router })
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 2026-12-01 by mgr1"))
-        const label = () => wrapper.find<HTMLInputElement>("input[aria-label='Label *']")
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 12/1/2026"))
+        const label = () => wrapper.find<HTMLInputElement>("input[aria-label='Name *']")
         await label().setValue("Evaluation 2")
         wrapper.findComponent({ name: "QForm" }).vm.$emit("submit")
         await router.replace({ query: { template: "2" } })
@@ -329,7 +329,7 @@ describe("email templates page with overlapping requests", () => {
         const { router } = setupTest()
         await router.replace({ query: { template: "2" } })
         const wrapper = createTestWrapper({ component: TemplatesPage, router })
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 2026-12-01 by mgr1"))
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 12/1/2026"))
         await wrapper
             .findAll("button")
             .find((b) => b.text().includes("Delete"))
@@ -358,7 +358,7 @@ describe("email templates page with overlapping requests", () => {
         const { router } = setupTest()
         await router.replace({ query: { template: "2" } })
         const wrapper = createTestWrapper({ component: TemplatesPage, router })
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 2026-12-01 by mgr1"))
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 12/1/2026"))
         wrapper.findComponent({ name: "QForm" }).vm.$emit("submit")
         await router.replace({ query: { template: "1" } })
 
@@ -367,7 +367,7 @@ describe("email templates page with overlapping requests", () => {
         await vi.waitFor(() => expect(wrapper.text()).toContain("Boom"))
         const evaluationRole = wrapper
             .findAllComponents({ name: "QCheckbox" })
-            .find((c) => String(c.props("label")).startsWith("Use for scheduled evaluation"))!
+            .find((c) => String(c.props("label")).startsWith("Default for evaluation emails"))!
         expect(evaluationRole.props("modelValue")).toBeFalsy()
     })
 
@@ -387,7 +387,7 @@ describe("email templates page with overlapping requests", () => {
         await router.replace({ query: { template: "1" } })
         const wrapper = createTestWrapper({ component: TemplatesPage, router })
         await router.replace({ query: {} })
-        await vi.waitFor(() => expect(wrapper.find("input[aria-label='Label *']").exists()).toBeTruthy())
+        await vi.waitFor(() => expect(wrapper.find("input[aria-label='Name *']").exists()).toBeTruthy())
         wrapper.findComponent({ name: "QForm" }).vm.$emit("submit")
         await vi.waitFor(() => expect(wrapper.text()).toContain("Nope"))
 
@@ -411,8 +411,8 @@ describe("email templates page with overlapping requests", () => {
         await router.replace({ query: { template: "1" } })
         const wrapper = createTestWrapper({ component: TemplatesPage, router })
         await router.replace({ query: {} })
-        await vi.waitFor(() => expect(wrapper.find("input[aria-label='Label *']").exists()).toBeTruthy())
-        await wrapper.find("input[aria-label='Label *']").setValue("Draft")
+        await vi.waitFor(() => expect(wrapper.find("input[aria-label='Name *']").exists()).toBeTruthy())
+        await wrapper.find("input[aria-label='Name *']").setValue("Draft")
         // In the app the router guard can hold navigation to the saved template while the old list arrives
         let navigate!: () => void
         const removeGuard = router.beforeEach(() => new Promise<void>((resolve) => (navigate = resolve)))
@@ -426,7 +426,7 @@ describe("email templates page with overlapping requests", () => {
         await vi.waitFor(() => expect(router.currentRoute.value.query.template).toBe("2"))
         await flushPromises()
 
-        expect(wrapper.find<HTMLInputElement>("input[aria-label='Label *']").element.value).toBe("Draft")
+        expect(wrapper.find<HTMLInputElement>("input[aria-label='Name *']").element.value).toBe("Draft")
         await router.replace({ query: {} })
     })
 
@@ -444,7 +444,7 @@ describe("email templates page with overlapping requests", () => {
         const { router } = setupTest()
         await router.replace({ query: { template: "1" } })
         const wrapper = createTestWrapper({ component: TemplatesPage, router })
-        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 2026-12-01 by mgr1"))
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Last changed 12/1/2026"))
         wrapper.findComponent({ name: "QForm" }).vm.$emit("submit")
         await router.replace({ query: { template: "2" } })
 
@@ -468,8 +468,8 @@ describe("email templates page with overlapping requests", () => {
         await router.replace({ query: { template: "1" } })
         const wrapper = createTestWrapper({ component: TemplatesPage, router })
         await router.replace({ query: {} })
-        await vi.waitFor(() => expect(wrapper.find("input[aria-label='Label *']").exists()).toBeTruthy())
-        await wrapper.find("input[aria-label='Label *']").setValue("Welcome")
+        await vi.waitFor(() => expect(wrapper.find("input[aria-label='Name *']").exists()).toBeTruthy())
+        await wrapper.find("input[aria-label='Name *']").setValue("Welcome")
         wrapper.findComponent({ name: "QForm" }).vm.$emit("submit")
         await vi.waitFor(() => expect(ManagementService.getTemplates).toHaveBeenCalledTimes(2))
         await vi.waitFor(() => expect(router.currentRoute.value.query.template).toBe("2"))
@@ -479,7 +479,7 @@ describe("email templates page with overlapping requests", () => {
 
         expect(wrapper.findComponent({ name: "QSelect" }).props("options")).toHaveLength(3)
         expect(wrapper.text()).not.toContain("This template could not be found")
-        expect(wrapper.find<HTMLInputElement>("input[aria-label='Label *']").element.value).toBe("Welcome")
+        expect(wrapper.find<HTMLInputElement>("input[aria-label='Name *']").element.value).toBe("Welcome")
     })
 
     it("shows no form for a template that no longer exists", async () => {
@@ -507,9 +507,7 @@ describe("email templates page with overlapping requests", () => {
         const wrapper = createTestWrapper({ component: TemplatesPage, router })
         await vi.waitFor(() => expect(wrapper.find(".template-preview").text()).toContain("thanks"))
 
-        const htmlBox = wrapper
-            .findAllComponents({ name: "QCheckbox" })
-            .find((c) => c.props("label") === "Body is HTML")
+        const htmlBox = wrapper.findAllComponents({ name: "QCheckbox" }).find((c) => c.props("label") === "HTML")
         htmlBox?.vm.$emit("update:modelValue", true)
         await flushPromises()
 

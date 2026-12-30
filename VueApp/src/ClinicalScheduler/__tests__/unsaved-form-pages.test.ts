@@ -102,7 +102,7 @@ describe("leaving a scheduler form", () => {
 
     const PAGES: [string, Component, string, string][] = [
         ["year settings", YearSettingsPage, "/form?year=2027", "input[aria-label='Opens *']"],
-        ["email templates", TemplatesPage, "/form", "input[aria-label='Label *']"],
+        ["email templates", TemplatesPage, "/form", "input[aria-label='Name *']"],
         [
             "weekly preferences",
             WeeklyPrefsPage,
