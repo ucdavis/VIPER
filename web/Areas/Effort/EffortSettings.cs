@@ -18,7 +18,7 @@ public class EffortSettings
     /// <summary>
     /// When true, the harvest and on-demand effort entry auto-create the generic
     /// "RES 000R-001" resident-teaching course (CRN "RESID") and its effort records.
-    /// Defaults to false in PROD; Dev and Test enable it to exercise the path.
+    /// Defaults to false; each environment turns it on in its own appsettings file.
     /// </summary>
     public bool AutoCreateGenericRCourse { get; set; }
 }
